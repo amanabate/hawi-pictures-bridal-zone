@@ -41,6 +41,8 @@ import {
 } from '@/lib/capacity-store';
 import { useLanguage } from '@/lib/language-context';
 import { usePWA } from '@/lib/use-pwa';
+import { useServerDate } from '@/hooks/use-server-date';
+import { useAdminSettings } from '@/hooks/use-admin-settings';
 
 export default function BookingForm() {
   const { t, language, formatCurrency } = useLanguage();
@@ -49,6 +51,8 @@ export default function BookingForm() {
 
   const managedPackages = useManagedPackages();
   const capacitySettings = useCapacitySettings();
+  const { today: serverDate, loading: dateLoading } = useServerDate();
+  const { settings: adminSettings, loading: settingsLoading } = useAdminSettings();
 
   const activePackages = useMemo(() => {
     const list = managedPackages.filter((p) => p.status === 'active' && !p.deletedAt);
@@ -66,8 +70,15 @@ export default function BookingForm() {
     preSelectedPackageId || (activePackages[0]?.id || 'special-package')
   );
 
-  // Initial event date (default stable upcoming weekend date)
-  const [eventDate, setEventDate] = useState('2026-11-14');
+  // Initial event date (set to server date after loading)
+  const [eventDate, setEventDate] = useState('');
+  
+  // Update event date when server date loads
+  React.useEffect(() => {
+    if (serverDate && !eventDate) {
+      setEventDate(serverDate);
+    }
+  }, [serverDate, eventDate]);
   const [timeOfDay, setTimeOfDay] = useState('Full Day (All Day & Evening)');
   const [notes, setNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Commercial Bank of Ethiopia (CBE)');
@@ -357,23 +368,53 @@ export default function BookingForm() {
     }
   };
 
-  // Generate quick upcoming date suggestions with capacity badges
+  // Generate quick upcoming date suggestions with capacity badges and visual states
   const upcomingSampleDates = useMemo(() => {
-    const dates: Array<{ date: string; label: string; result: DateCapacityResult }> = [];
-    const base = new Date();
-    for (let i = 7; i < 28; i++) {
-      const d = new Date();
-      d.setDate(base.getDate() + i);
+    if (!serverDate) return [];
+    
+    const dates: Array<{ 
+      date: string; 
+      label: string; 
+      result: DateCapacityResult;
+      isPast: boolean;
+      isToday: boolean;
+      isTooSoon: boolean;
+    }> = [];
+    
+    const minDaysAhead = adminSettings?.minimumDaysAhead ?? 0;
+    const baseDate = new Date(serverDate + 'T00:00:00+03:00'); // Ethiopia timezone
+    
+    for (let i = 0; i < 45; i++) {
+      const d = new Date(baseDate);
+      d.setDate(baseDate.getDate() + i);
       const dayOfWeek = d.getDay();
+      
+      // Only show Fridays, Saturdays, and Sundays (typical wedding days)
       if (dayOfWeek === 0 || dayOfWeek === 5 || dayOfWeek === 6) {
         const dateStr = d.toISOString().slice(0, 10);
-        const dayName = d.toLocaleDateString(language === 'am' ? 'am-ET' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+        const dayName = d.toLocaleDateString(language === 'am' ? 'am-ET' : 'en-US', { 
+          weekday: 'short', 
+          month: 'short', 
+          day: 'numeric' 
+        });
         const res = getCapacityForDate(dateStr, undefined, capacitySettings);
-        dates.push({ date: dateStr, label: dayName, result: res });
+        
+        const isPast = dateStr < serverDate;
+        const isToday = dateStr === serverDate;
+        const isTooSoon = i < minDaysAhead && !isPast && !isToday;
+        
+        dates.push({ 
+          date: dateStr, 
+          label: dayName, 
+          result: res,
+          isPast,
+          isToday,
+          isTooSoon
+        });
       }
     }
     return dates.slice(0, 6);
-  }, [capacitySettings, language]);
+  }, [capacitySettings, language, serverDate, adminSettings]);
 
   return (
     <div className="py-12 sm:py-20 bg-[var(--bg)] text-[var(--text)] transition-colors duration-200">
@@ -600,33 +641,53 @@ export default function BookingForm() {
                     {upcomingSampleDates.map((item) => {
                       const isSelected = eventDate === item.date;
                       const res = item.result;
+                      
                       let badgeColor = 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
-                      let statusText = t('booking.capacityAvailable');
+                      let statusText = t('booking.capacityAvailable') || 'Available';
+                      let isDisabled = false;
 
-                      if (res.isBlocked) {
+                      // Visual state priority: past > blocked > full > today > too-soon > limited > available
+                      if (item.isPast) {
+                        badgeColor = 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20';
+                        statusText = 'Passed';
+                        isDisabled = true;
+                      } else if (res.isBlocked) {
                         badgeColor = 'bg-red-500/10 text-red-500 border-red-500/30';
-                        statusText = t('booking.capacityBlocked');
+                        statusText = t('booking.capacityBlocked') || 'Closed';
+                        isDisabled = true;
                       } else if (res.isFull) {
                         badgeColor = 'bg-zinc-500/10 text-zinc-500 border-zinc-500/30';
-                        statusText = t('booking.capacityFull');
+                        statusText = t('booking.capacityFull') || 'Full';
+                        isDisabled = true;
+                      } else if (item.isToday) {
+                        badgeColor = 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30';
+                        statusText = 'Today';
+                      } else if (item.isTooSoon) {
+                        badgeColor = 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/30';
+                        statusText = 'Too Soon';
+                        isDisabled = true;
                       } else if (res.isLimited) {
                         badgeColor = 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
-                        statusText = t('booking.capacityLimited');
+                        statusText = t('booking.capacityLimited') || 'Limited';
                       }
 
                       return (
                         <button
                           key={item.date}
                           type="button"
-                          disabled={res.isBlocked || res.isFull}
+                          disabled={isDisabled}
                           onClick={() => setEventDate(item.date)}
                           className={`p-2.5 rounded-xl border text-left transition-all relative ${
                             isSelected
                               ? 'border-[var(--gold)] bg-[var(--card-subtle)] ring-2 ring-[var(--gold)]/30'
                               : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--gold)]/50'
-                          } ${res.isBlocked || res.isFull ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                          } ${isDisabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}
+                          ${item.isToday && !isDisabled ? 'ring-2 ring-blue-500/40' : ''}`}
                         >
-                          <div className="font-semibold text-xs text-[var(--text)]">{item.label}</div>
+                          <div className="font-semibold text-xs text-[var(--text)]">
+                            {item.label}
+                            {item.isToday && <span className="ml-1 text-blue-600 dark:text-blue-400">(Today)</span>}
+                          </div>
                           <div className="flex items-center justify-between mt-1 text-[10px]">
                             <span className="font-mono text-[var(--text-muted)]">{item.date}</span>
                             <span className={`px-1.5 py-0.5 rounded-md font-semibold border ${badgeColor}`}>
@@ -667,6 +728,7 @@ export default function BookingForm() {
                       type="date"
                       required
                       value={eventDate}
+                      min={serverDate || undefined}
                       onChange={(e) => setEventDate(e.target.value)}
                       className={`w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border text-xs sm:text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)] transition-all font-mono [color-scheme:light] dark:[color-scheme:dark] ${
                         capacityInfo.isFull || capacityInfo.isBlocked
@@ -674,6 +736,11 @@ export default function BookingForm() {
                           : 'border-[var(--border)]'
                       }`}
                     />
+                    {adminSettings && adminSettings.minimumDaysAhead > 0 && (
+                      <p className="text-[10px] text-[var(--text-muted)]">
+                        Bookings require at least {adminSettings.minimumDaysAhead} day{adminSettings.minimumDaysAhead > 1 ? 's' : ''} advance notice
+                      </p>
+                    )}
                   </div>
 
                   {/* Period Selector */}

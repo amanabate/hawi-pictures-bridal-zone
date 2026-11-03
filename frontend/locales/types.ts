@@ -256,6 +256,9 @@ export interface TranslationSchema {
     capacityLimited: string;
     capacityFull: string;
     capacityBlocked: string;
+    capacityPassed: string;
+    capacityToday: string;
+    capacityTooSoon: string;
     quickDatesTitle: string;
     timeSectionTitle: string;
     morningLabel: string;
