@@ -29,6 +29,7 @@ import {
 } from '@/lib/capacity-store';
 import { useManagedPackages, logActivity } from '@/lib/data-store';
 import { useLanguage } from '@/lib/language-context';
+import { useServerDate } from '@/hooks/use-server-date';
 
 interface AdminCalendarViewProps {
   bookings: Booking[];
@@ -46,10 +47,24 @@ export default function AdminCalendarView({
   const { t, formatDate } = useLanguage();
   const capacitySettings = useCapacitySettings();
   const managedPackages = useManagedPackages();
+  const { today: serverToday } = useServerDate();
 
-  // Selected Month & Year (Default to November 2026 for demo or current date)
-  const [currentDate, setCurrentDate] = useState(new Date(2026, 10, 1)); // Month 10 is Nov
-  const [selectedDayStr, setSelectedDayStr] = useState<string>('2026-11-14');
+  // Selected Month & Year (Initialize to current server month or fallback to Nov 2026)
+  const [currentDate, setCurrentDate] = useState(() => {
+    // Will be updated when serverToday loads
+    return new Date(2026, 10, 1);
+  });
+  
+  // Update to server date when it loads
+  React.useEffect(() => {
+    if (serverToday) {
+      const [year, month] = serverToday.split('-').map(Number);
+      setCurrentDate(new Date(year, month - 1, 1));
+      setSelectedDayStr(serverToday);
+    }
+  }, [serverToday]);
+  
+  const [selectedDayStr, setSelectedDayStr] = useState<string>('');
 
   // Direct Booking Modal / Owner Override
   const [showAddModal, setShowAddModal] = useState(false);
@@ -72,8 +87,11 @@ export default function AdminCalendarView({
     setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
   };
   const handleToday = () => {
-    setCurrentDate(new Date(2026, 10, 1));
-    setSelectedDayStr('2026-11-14');
+    if (serverToday) {
+      const [year, month] = serverToday.split('-').map(Number);
+      setCurrentDate(new Date(year, month - 1, 1));
+      setSelectedDayStr(serverToday);
+    }
   };
 
   // Month label and first day index
@@ -105,14 +123,14 @@ export default function AdminCalendarView({
       days.push({
         dayNum: d,
         dateStr,
-        isToday: dateStr === '2026-11-14',
+        isToday: dateStr === serverToday,
         capacity: cap,
         dayBookings
       });
     }
 
     return days;
-  }, [currentDate, bookings, capacitySettings]);
+  }, [currentDate, bookings, capacitySettings, serverToday]);
 
   // Selected Day Details
   const selectedDayCapacity = useMemo(() => {

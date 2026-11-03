@@ -76,6 +76,7 @@ import GalleryManager from './GalleryManager';
 import ActivityLogView from './ActivityLogView';
 import CapacityManager from './CapacityManager';
 import AdminCalendarView from './AdminCalendarView';
+import BookingPoliciesManager from './BookingPoliciesManager';
 import { usePWA } from '@/lib/use-pwa';
 
 type NavTab =
@@ -1495,6 +1496,9 @@ export default function AdminDashboard() {
             </div>
 
             <div className="space-y-6">
+              {/* Booking Policies Manager */}
+              <BookingPoliciesManager />
+
               {/* Studio Contact Settings */}
               <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
                 <h3 className="font-serif text-lg font-bold text-[var(--text)] flex items-center gap-2">
