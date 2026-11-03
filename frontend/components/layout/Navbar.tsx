@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Phone, Calendar, Menu, X, Sparkles, Heart } from 'lucide-react';
@@ -14,6 +15,54 @@ export default function Navbar() {
   const { t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showCallDropdown, setShowCallDropdown] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const callButtonRef = useRef<HTMLButtonElement>(null);
+  const callDropdownRef = useRef<HTMLDivElement>(null);
+  const [callDropdownPosition, setCallDropdownPosition] = useState({ top: 0, right: 0 });
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Update call dropdown position when opened
+  useEffect(() => {
+    if (showCallDropdown && callButtonRef.current) {
+      const rect = callButtonRef.current.getBoundingClientRect();
+      setCallDropdownPosition({
+        top: rect.bottom + 8,
+        right: window.innerWidth - rect.right,
+      });
+    }
+  }, [showCallDropdown]);
+
+  // Close call dropdown when clicking outside or pressing Escape
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        callDropdownRef.current &&
+        !callDropdownRef.current.contains(event.target as Node) &&
+        callButtonRef.current &&
+        !callButtonRef.current.contains(event.target as Node)
+      ) {
+        setShowCallDropdown(false);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setShowCallDropdown(false);
+      }
+    }
+
+    if (showCallDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleEscape);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+        document.removeEventListener('keydown', handleEscape);
+      };
+    }
+  }, [showCallDropdown]);
 
   // Navigation Links with "About" placed between "Gallery" and "Contact"
   const navLinks = [
@@ -52,7 +101,7 @@ export default function Navbar() {
 
 
       {/* Main Navigation Bar */}
-      <header className="sticky top-0 z-40 bg-[var(--surface)]/95 backdrop-blur-md border-b border-[var(--border)] transition-colors duration-200">
+      <header className="sticky top-0 z-50 bg-[var(--surface)]/95 backdrop-blur-md border-b border-[var(--border)] transition-colors duration-200">
         <div className="max-w-7xl mx-auto px-2 sm:px-3 lg:px-6 h-16 sm:h-20 flex items-center justify-between gap-1 sm:gap-1.5 md:gap-2 lg:gap-3 overflow-hidden">
           {/* Zone 1: Brand title wordmark */}
           <Link
@@ -119,54 +168,63 @@ export default function Navbar() {
             <ThemeToggle />
 
             {/* Quick Call Pill - Only show on large screens */}
-            <div className="relative hidden xl:block">
-              <button
-                type="button"
-                onClick={() => setShowCallDropdown(!showCallDropdown)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[var(--text)] bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] rounded-full transition-colors whitespace-nowrap"
-              >
-                <Phone className="w-3.5 h-3.5 text-[var(--gold)]" />
-                <span className="hidden 2xl:inline">{t('common.callUs')}</span>
-              </button>
+            <button
+              ref={callButtonRef}
+              type="button"
+              onClick={() => setShowCallDropdown(!showCallDropdown)}
+              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[var(--text)] bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] rounded-full transition-colors whitespace-nowrap"
+            >
+              <Phone className="w-3.5 h-3.5 text-[var(--gold)]" />
+              <span className="hidden 2xl:inline">{t('common.callUs')}</span>
+            </button>
 
-              {showCallDropdown && (
-                <div className="absolute right-0 mt-2 w-64 bg-[var(--surface)] rounded-xl shadow-xl border border-[var(--border)] p-3 z-50 animate-in fade-in slide-in-from-top-2">
-                  <div className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2 px-2">
-                    {t('nav.directStudioLines')}
-                  </div>
-                  <a
-                    href={`tel:${CONTACT_PHONES[0].raw}`}
-                    className="flex items-center justify-between p-2 rounded-lg hover:bg-[var(--card-subtle)] transition-colors group"
-                    onClick={() => setShowCallDropdown(false)}
-                  >
-                    <div>
-                      <div className="text-xs font-semibold text-[var(--text)] group-hover:text-[var(--gold)]">
-                        {t('nav.callStudio')}
-                      </div>
-                      <div className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
-                        {CONTACT_PHONES[0].display}
-                      </div>
-                    </div>
-                    <Phone className="w-4 h-4 text-[var(--gold)]" />
-                  </a>
-                  <a
-                    href={`tel:${CONTACT_PHONES[1].raw}`}
-                    className="flex items-center justify-between p-2 rounded-lg hover:bg-[var(--card-subtle)] transition-colors group"
-                    onClick={() => setShowCallDropdown(false)}
-                  >
-                    <div>
-                      <div className="text-xs font-semibold text-[var(--text)] group-hover:text-[var(--gold)]">
-                        {t('nav.callSalon')}
-                      </div>
-                      <div className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
-                        {CONTACT_PHONES[1].display}
-                      </div>
-                    </div>
-                    <Phone className="w-4 h-4 text-[var(--gold)]" />
-                  </a>
+            {mounted && typeof document !== 'undefined' && showCallDropdown && createPortal(
+              <div
+                ref={callDropdownRef}
+                style={{
+                  position: 'fixed',
+                  top: `${callDropdownPosition.top}px`,
+                  right: `${callDropdownPosition.right}px`,
+                  zIndex: 9999,
+                }}
+                className="w-64 bg-[var(--surface)] rounded-xl shadow-xl border border-[var(--border)] p-3 animate-in fade-in slide-in-from-top-2 duration-200"
+              >
+                <div className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2 px-2">
+                  {t('nav.directStudioLines')}
                 </div>
-              )}
-            </div>
+                <a
+                  href={`tel:${CONTACT_PHONES[0].raw}`}
+                  className="flex items-center justify-between p-2 rounded-lg hover:bg-[var(--card-subtle)] transition-colors group"
+                  onClick={() => setShowCallDropdown(false)}
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-[var(--text)] group-hover:text-[var(--gold)]">
+                      {t('nav.callStudio')}
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
+                      {CONTACT_PHONES[0].display}
+                    </div>
+                  </div>
+                  <Phone className="w-4 h-4 text-[var(--gold)]" />
+                </a>
+                <a
+                  href={`tel:${CONTACT_PHONES[1].raw}`}
+                  className="flex items-center justify-between p-2 rounded-lg hover:bg-[var(--card-subtle)] transition-colors group"
+                  onClick={() => setShowCallDropdown(false)}
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-[var(--text)] group-hover:text-[var(--gold)]">
+                      {t('nav.callSalon')}
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
+                      {CONTACT_PHONES[1].display}
+                    </div>
+                  </div>
+                  <Phone className="w-4 h-4 text-[var(--gold)]" />
+                </a>
+              </div>,
+              document.body
+            )}
 
             {/* Book Now Primary CTA */}
             <Link
