@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { memDb } from '@/lib/supabase/db';
 import { BookingStatus, PaymentMethod } from '@/lib/supabase/types';
+import { validateRescheduleDate } from '@/lib/validate-date';
 
 export async function PATCH(
   req: NextRequest,
@@ -99,6 +100,24 @@ export async function PATCH(
                 code: 'MISSING_DATE',
                 messageKey: 'validation.new_date_required',
                 message: 'New event date is required.'
+              }
+            },
+            { status: 400 }
+          );
+        }
+
+        // Validate reschedule date (cannot reschedule to past)
+        const dateValidation = validateRescheduleDate(newDate);
+        if (!dateValidation.isValid && dateValidation.error) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: {
+                code: dateValidation.error.code,
+                messageKey: dateValidation.error.code === 'DATE_IN_PAST' 
+                  ? 'errors.dateInPast' 
+                  : 'errors.invalidDate',
+                message: dateValidation.error.message
               }
             },
             { status: 400 }

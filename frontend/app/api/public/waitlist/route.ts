@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { memDb } from '@/lib/supabase/db';
+import { validateBookingDate } from '@/lib/validate-date';
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,6 +15,24 @@ export async function POST(req: NextRequest) {
             code: 'MISSING_FIELDS',
             messageKey: 'validation.missing_fields',
             message: 'Name, Ethiopian phone number, and desired date are required for the waitlist.'
+          }
+        },
+        { status: 400 }
+      );
+    }
+
+    // Validate desired date is not in the past
+    const dateValidation = validateBookingDate(desiredDate, 0);
+    if (!dateValidation.isValid && dateValidation.error) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: dateValidation.error.code,
+            messageKey: dateValidation.error.code === 'DATE_IN_PAST' 
+              ? 'errors.dateInPast' 
+              : 'errors.invalidDate',
+            message: dateValidation.error.message
           }
         },
         { status: 400 }

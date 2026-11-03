@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createBookingAtomic } from '@/lib/supabase/db';
 import { getSupabaseServerClient } from '@/lib/supabase/server';
 import { BookingPeriod, PaymentMethod } from '@/lib/supabase/types';
+import { validateBookingDate } from '@/lib/validate-date';
 
 // Rate limiting in-memory map (per IP and per Phone)
 const rateLimitMap = new Map<string, { count: number; lastReset: number }>();
@@ -206,6 +207,25 @@ export async function POST(req: NextRequest) {
           }
         },
         { status: 429 }
+      );
+    }
+
+    // Validate event date (server-side check against Africa/Addis_Ababa timezone)
+    // TODO: Get minDaysAhead from admin settings (for now default to 0)
+    const dateValidation = validateBookingDate(eventDate, 0);
+    if (!dateValidation.isValid && dateValidation.error) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: dateValidation.error.code,
+            messageKey: dateValidation.error.code === 'DATE_IN_PAST' 
+              ? 'errors.dateInPast' 
+              : 'errors.invalidDate',
+            message: dateValidation.error.message
+          }
+        },
+        { status: 400 }
       );
     }
 

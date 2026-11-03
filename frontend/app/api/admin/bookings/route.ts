@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { memDb, createBookingAtomic } from '@/lib/supabase/db';
 import { BookingPeriod, PaymentMethod } from '@/lib/supabase/types';
+import { validateBookingDate, validateOwnerOverrideDate } from '@/lib/validate-date';
 
 export async function GET(req: NextRequest) {
   try {
@@ -109,6 +110,27 @@ export async function POST(req: NextRequest) {
             code: 'REASON_REQUIRED',
             messageKey: 'validation.override_reason_required',
             message: 'A mandatory reason is required to add a booking over the capacity limit.'
+          }
+        },
+        { status: 400 }
+      );
+    }
+
+    // Validate event date based on whether it's an owner override
+    const dateValidation = isOwnerOverride 
+      ? validateOwnerOverrideDate(eventDate)  // Owner can override capacity but not past dates
+      : validateBookingDate(eventDate, 0);     // Regular admin booking (no minimum days for manual)
+    
+    if (!dateValidation.isValid && dateValidation.error) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: dateValidation.error.code,
+            messageKey: dateValidation.error.code === 'DATE_IN_PAST' 
+              ? 'errors.dateInPast' 
+              : 'errors.invalidDate',
+            message: dateValidation.error.message
           }
         },
         { status: 400 }
