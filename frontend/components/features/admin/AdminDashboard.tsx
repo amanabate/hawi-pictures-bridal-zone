@@ -72,16 +72,12 @@ import { useLanguage } from '@/lib/language-context';
 import PackagesManager from './PackagesManager';
 import GalleryManager from './GalleryManager';
 import ActivityLogView from './ActivityLogView';
-import CapacityManager from './CapacityManager';
-import AdminCalendarView from './AdminCalendarView';
 import BookingPoliciesManager from './BookingPoliciesManager';
 import { usePWA } from '@/lib/use-pwa';
 
 type NavTab =
   | 'Dashboard'
   | 'Bookings'
-  | 'Calendar'
-  | 'Capacity'
   | 'Packages'
   | 'Gallery'
   | 'Activity Log'
@@ -893,7 +889,10 @@ export default function AdminDashboard() {
 
               {/* Card 2: Upcoming Events */}
               <div
-                onClick={() => setActiveTab('Calendar')}
+                onClick={() => {
+                  setActiveTab('Bookings');
+                  setStatusFilter('Confirmed');
+                }}
                 className="group p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm hover:border-[var(--gold)] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
               >
                 <div className="flex items-center justify-between">
@@ -1360,37 +1359,22 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* ==================== 3. CALENDAR VIEW ==================== */}
-        {activeTab === 'Calendar' && (
-          <AdminCalendarView
-            bookings={bookings}
-            currentRole={currentRole}
-            onShowToast={showToast}
-            onSelectBooking={(b) => setSelectedBooking(b)}
-          />
-        )}
-
-        {/* ==================== 4. CAPACITY & TELEGRAM VIEW ==================== */}
-        {activeTab === 'Capacity' && (
-          <CapacityManager onShowToast={showToast} />
-        )}
-
-        {/* ==================== 5. PACKAGES VIEW ==================== */}
+        {/* ==================== 3. PACKAGES VIEW ==================== */}
         {activeTab === 'Packages' && (
           <PackagesManager onShowToast={showToast} />
         )}
 
-        {/* ==================== 6. GALLERY VIEW ==================== */}
+        {/* ==================== 4. GALLERY VIEW ==================== */}
         {activeTab === 'Gallery' && (
           <GalleryManager onShowToast={showToast} />
         )}
 
-        {/* ==================== 7. ACTIVITY LOG VIEW ==================== */}
+        {/* ==================== 5. ACTIVITY LOG VIEW ==================== */}
         {activeTab === 'Activity Log' && (
           <ActivityLogView />
         )}
 
-        {/* ==================== 8. CUSTOMERS VIEW ==================== */}
+        {/* ==================== 6. CUSTOMERS VIEW ==================== */}
         {activeTab === 'Customers' && (
           <div className="space-y-6 max-w-7xl mx-auto">
             <div className="pb-6 border-b border-[var(--border)]">
@@ -1441,27 +1425,16 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* ==================== 10. SETTINGS VIEW ==================== */}
+        {/* ==================== 7. SETTINGS VIEW ==================== */}
         {activeTab === 'Settings' && (
           <div className="space-y-6 max-w-4xl mx-auto">
-            <div className="pb-6 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
-                  Studio & System Settings
-                </h1>
-                <p className="text-xs text-[var(--text-muted)] mt-1">
-                  Configure contact lines, capacity rules, Telegram templates, and accounts.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('Capacity')}
-                className="px-4 py-2 rounded-xl bg-[var(--gold)] text-black font-bold text-xs flex items-center gap-1.5 hover:opacity-90 shadow-sm"
-              >
-                <Shield className="w-4 h-4" />
-                <span>Open Capacity Manager →</span>
-              </button>
+            <div className="pb-6 border-b border-[var(--border)]">
+              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
+                Studio & System Settings
+              </h1>
+              <p className="text-xs text-[var(--text-muted)] mt-1">
+                Configure booking policies, contact lines, payment accounts, and system preferences.
+              </p>
             </div>
 
             <div className="space-y-6">
