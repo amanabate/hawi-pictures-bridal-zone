@@ -535,8 +535,6 @@ export default function AdminDashboard() {
   const sidebarItems: Array<{ id: NavTab; label: string; icon: React.ElementType; badge?: number | string }> = [
     { id: 'Dashboard', label: t('admin.nav.dashboard'), icon: LayoutDashboard },
     { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: pendingCount > 0 ? pendingCount : notNotifiedCount > 0 ? `${notNotifiedCount} unnotified` : undefined },
-    { id: 'Calendar', label: t('admin.nav.calendar'), icon: CalendarIcon, badge: upcomingEvents.length },
-    { id: 'Capacity', label: t('admin.nav.capacity'), icon: Shield },
     {
       id: 'Packages',
       label: t('admin.nav.packages'),
