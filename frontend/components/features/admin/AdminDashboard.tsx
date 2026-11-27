@@ -837,65 +837,66 @@ export default function AdminDashboard() {
       </aside>
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 bg-[var(--bg)] p-4 sm:p-6 lg:p-8 overflow-y-auto min-h-screen transition-colors duration-200">
+      <main className="flex-1 bg-[var(--bg)] overflow-y-auto min-h-screen transition-colors duration-200">
         
         {/* ==================== UNIVERSAL COMPACT HEADER ==================== */}
-        <div className="max-w-7xl mx-auto mb-6">
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl shadow-sm p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-4">
-              {/* Left: Title & Status */}
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <div className="relative flex-shrink-0">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[var(--gold)] to-[#AA771C] flex items-center justify-center shadow-md">
-                    <Crown className="w-5 h-5 text-white" />
-                  </div>
-                  <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-[var(--card)]">
-                    <div className="w-1.5 h-1.5 rounded-full bg-white m-0.5 animate-pulse" />
-                  </div>
+        <div className="sticky top-0 z-30 bg-[var(--surface)] border-b border-[var(--border)] shadow-sm">
+          <div className="flex items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 py-4">
+            {/* Left: Title & Status */}
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="relative flex-shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[var(--gold)] to-[#AA771C] flex items-center justify-center shadow-md">
+                  <Crown className="w-5 h-5 text-white" />
                 </div>
-                
-                <div className="min-w-0 flex-1">
-                  <h1 className="font-serif text-lg sm:text-xl font-bold text-[var(--text)] truncate">
-                    {activeTab === 'Dashboard' ? 'Studio Dashboard' : activeTab}
-                  </h1>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--gold)]/10 border border-[var(--gold)]/30">
-                      <Shield className="w-2.5 h-2.5 text-[var(--gold)]" />
-                      <span className="text-[10px] font-bold text-[var(--gold)] uppercase tracking-wide">
-                        {currentRole}
+                <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-[var(--surface)]">
+                  <div className="w-1.5 h-1.5 rounded-full bg-white m-0.5 animate-pulse" />
+                </div>
+              </div>
+              
+              <div className="min-w-0 flex-1">
+                <h1 className="font-serif text-lg sm:text-xl font-bold text-[var(--text)] truncate">
+                  {activeTab === 'Dashboard' ? 'Studio Dashboard' : activeTab}
+                </h1>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--gold)]/10 border border-[var(--gold)]/30">
+                    <Shield className="w-2.5 h-2.5 text-[var(--gold)]" />
+                    <span className="text-[10px] font-bold text-[var(--gold)] uppercase tracking-wide">
+                      {currentRole}
+                    </span>
+                  </span>
+                  {pendingCount > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30">
+                      <Clock className="w-2.5 h-2.5 text-amber-600" />
+                      <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                        {pendingCount}
                       </span>
                     </span>
-                    {pendingCount > 0 && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30">
-                        <Clock className="w-2.5 h-2.5 text-amber-600" />
-                        <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
-                          {pendingCount}
-                        </span>
-                      </span>
-                    )}
-                  </div>
+                  )}
                 </div>
               </div>
+            </div>
 
-              {/* Right: Actions */}
-              <div className="flex items-center gap-2 flex-shrink-0">
-                <LanguageSwitcher />
-                <ThemeToggle />
-                <Link
-                  to="/booking"
-                  className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>New Booking</span>
-                </Link>
-              </div>
+            {/* Right: Actions */}
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <LanguageSwitcher />
+              <ThemeToggle />
+              <Link
+                to="/booking"
+                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>New Booking</span>
+              </Link>
             </div>
           </div>
         </div>
 
+        {/* Content wrapper with padding */}
+        <div className="p-4 sm:p-6 lg:p-8">
+
         {/* ==================== 1. DASHBOARD VIEW ==================== */}
         {activeTab === 'Dashboard' && (
-          <div className="space-y-8 max-w-7xl mx-auto">
+          <div className="max-w-7xl mx-auto space-y-8">
             {/* CARDS ROW */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
               {/* Card 1: Pending Bookings */}
@@ -1692,6 +1693,8 @@ export default function AdminDashboard() {
             </div>
           </div>
         )}
+        
+        </div> {/* End content wrapper */}
       </main>
 
       {/* REASON MODAL (REQUIRED FOR REJECTION / CANCELLATION) */}
