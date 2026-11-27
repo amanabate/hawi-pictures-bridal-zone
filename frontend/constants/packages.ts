@@ -476,26 +476,49 @@ export const CONTACT_PHONES = [
   { display: '0914 87 80 07', raw: '0914878007', label: 'Bridal Salon & Gowns' }
 ];
 
-export const PAYMENT_METHODS = [
+export interface PaymentMethod {
+  name: string;
+  accountNumber: string;
+  accountName: string;
+  /** 'bank' account or 'mobile' money wallet; picks the icon shown in the booking form. */
+  kind: 'bank' | 'mobile';
+  /** Brand tint for the icon badge. */
+  accent: string;
+  /** Official logo (public/payment-logos/); falls back to the bank/mobile icon when absent. */
+  logo?: string;
+}
+
+export const PAYMENT_METHODS: PaymentMethod[] = [
   {
     name: 'Commercial Bank of Ethiopia (CBE)',
     accountNumber: '1000123456789',
-    accountName: 'Hawi Pictures & Bridal Zone'
+    accountName: 'Hawi Pictures & Bridal Zone',
+    kind: 'bank',
+    accent: '#7B2C8F',
+    logo: '/payment-logos/cbe.png'
   },
   {
     name: 'Telebirr',
     accountNumber: '0988018016',
-    accountName: 'Hawi Pictures / Hawi Habtamu'
+    accountName: 'Hawi Pictures / Hawi Habtamu',
+    kind: 'mobile',
+    accent: '#0B7BC1'
   },
   {
     name: 'Awash Bank',
     accountNumber: '01304567890100',
-    accountName: 'Hawi Pictures & Bridal Zone'
+    accountName: 'Hawi Pictures & Bridal Zone',
+    kind: 'bank',
+    accent: '#F18A1F',
+    logo: '/payment-logos/awash.png'
   },
   {
     name: 'Bank of Abyssinia',
     accountNumber: '89102345',
-    accountName: 'Hawi Pictures'
+    accountName: 'Hawi Pictures',
+    kind: 'bank',
+    accent: '#C9A227',
+    logo: '/payment-logos/abyssinia.png'
   }
 ];
 

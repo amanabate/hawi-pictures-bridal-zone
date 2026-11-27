@@ -53,6 +53,7 @@ export interface TranslationSchema {
     bookNowNav: string;
     bookShort: string;
     more: string;
+    login: string;
   };
   hero: {
     badge: string;
@@ -249,8 +250,6 @@ export interface TranslationSchema {
     telegramPlaceholder: string;
     telegramHint: string;
     phoneOnlyCheckbox: string;
-    clientLanguageLabel: string;
-    clientLanguageHint: string;
     dateSectionTitle: string;
     selectDateLabel: string;
     capacityAvailable: string;
@@ -260,7 +259,6 @@ export interface TranslationSchema {
     capacityPassed: string;
     capacityToday: string;
     capacityTooSoon: string;
-    quickDatesTitle: string;
     timeSectionTitle: string;
     morningLabel: string;
     morningDesc: string;

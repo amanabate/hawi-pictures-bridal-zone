@@ -2,15 +2,20 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { useLocation } from 'react-router';
-import { Phone, Calendar, Menu, X, Sparkles, Heart, ChevronDown } from 'lucide-react';
+import { Phone, Calendar, Menu, X, Sparkles, Heart, ChevronDown, LogIn, LayoutDashboard } from 'lucide-react';
 import { CONTACT_PHONES } from '@/data/packages';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { useLanguage } from '@/lib/language-context';
+import { useAdminAuth } from '@/lib/admin-auth-context';
 
 export default function Navbar() {
   const { pathname } = useLocation();
   const { t, language } = useLanguage();
+  const { isAuthenticated } = useAdminAuth();
+  // Studio staff sign in at /admin; once signed in the same button opens the dashboard.
+  const adminLabel = isAuthenticated ? t('nav.admin') : t('nav.login');
+  const AdminIcon = isAuthenticated ? LayoutDashboard : LogIn;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showCallDropdown, setShowCallDropdown] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -278,6 +283,16 @@ export default function Navbar() {
             {/* Theme Toggle Button */}
             <ThemeToggle />
 
+            {/* Staff login / dashboard */}
+            <Link
+              to="/admin"
+              title={adminLabel}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[var(--text)] bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] rounded-full transition-colors whitespace-nowrap"
+            >
+              <AdminIcon className="w-3.5 h-3.5 text-[var(--gold)]" />
+              <span className="hidden lg:inline">{adminLabel}</span>
+            </Link>
+
             {/* Quick Call Pill - Only show on large screens */}
             <button
               ref={callButtonRef}
@@ -399,6 +414,14 @@ export default function Navbar() {
                   </Link>
                 );
               })}
+              <Link
+                to="/admin"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-base font-medium text-[var(--text)] hover:bg-[var(--card-subtle)] transition-colors"
+              >
+                <AdminIcon className="w-4 h-4 text-[var(--gold)]" />
+                {adminLabel}
+              </Link>
             </div>
 
             {/* Mobile Call Buttons */}

@@ -18,7 +18,9 @@ import {
   UserCheck,
   Phone,
   WifiOff,
-  Search
+  Search,
+  Landmark,
+  Smartphone
 } from 'lucide-react';
 import {
   PACKAGES_DATA,
@@ -29,6 +31,7 @@ import {
   getPackageFeatures
 } from '@/data/packages';
 import { Booking, periodFromLabel } from '@/lib/storage';
+import { ETHIOPIA_COUNTRY_CODE, isValidLocalMobile, toInternationalMobile, toLocalMobileDigits } from '@/lib/phone';
 import { useManagedPackages, toPublicWeddingPackage } from '@/lib/data-store';
 import {
   useCapacitySettings,
@@ -60,10 +63,11 @@ export default function BookingForm() {
 
   // Form State (initialized cleanly to ensure 100% identical SSR & client hydration)
   const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(''); // 9 digits after +251, starting with 9
   const [telegramUsername, setTelegramUsername] = useState('');
   const [isPhoneOnly, setIsPhoneOnly] = useState(false);
-  const [clientLanguage, setClientLanguage] = useState<'en' | 'om' | 'am'>((language as 'en' | 'om' | 'am') || 'om');
+  // Notifications to the client use the language they are browsing the site in.
+  const clientLanguage = (language as 'en' | 'om' | 'am') || 'om';
 
   const [selectedPackageId, setSelectedPackageId] = useState(
     preSelectedPackageId || (activePackages[0]?.id || 'special-package')
@@ -108,7 +112,7 @@ export default function BookingForm() {
         if (saved) {
           const draft = JSON.parse(saved);
           if (draft.fullName) setFullName(draft.fullName);
-          if (draft.phone) setPhone(draft.phone);
+          if (draft.phone) setPhone(toLocalMobileDigits(draft.phone));
           if (draft.telegramUsername) setTelegramUsername(draft.telegramUsername);
           if (typeof draft.isPhoneOnly === 'boolean') setIsPhoneOnly(draft.isPhoneOnly);
           if (draft.eventDate) setEventDate(draft.eventDate);
@@ -192,11 +196,15 @@ export default function BookingForm() {
       setErrorMsg(t('booking.errors.enterName'));
       return;
     }
+    if (!isValidLocalMobile(phone)) {
+      setErrorMsg(t('booking.errors.validPhone'));
+      return;
+    }
 
     try {
       await joinWaitlist({
         fullName: fullName.trim(),
-        phone: phone.trim(),
+        phone: toInternationalMobile(phone),
         telegramUsername: isPhoneOnly ? undefined : telegramUsername.trim().replace(/^@+/, ''),
         eventDate,
         timeOfDay,
@@ -226,6 +234,10 @@ export default function BookingForm() {
     }
     if (!phone.trim()) {
       setErrorMsg(t('booking.errors.enterPhone'));
+      return;
+    }
+    if (!isValidLocalMobile(phone)) {
+      setErrorMsg(t('booking.errors.validPhone'));
       return;
     }
 
@@ -261,7 +273,7 @@ export default function BookingForm() {
 
       const formData = new FormData();
       formData.append('customerName', fullName.trim());
-      formData.append('phone', phone.trim());
+      formData.append('phone', toInternationalMobile(phone));
       if (cleanTelegram) formData.append('telegramUsername', cleanTelegram);
       formData.append('phoneOnly', String(isPhoneOnly));
       formData.append('packageId', currentPackage.id);
@@ -306,7 +318,7 @@ export default function BookingForm() {
         id: serverBooking.booking_code,
         bookingCode: serverBooking.booking_code,
         fullName: serverBooking.customer_name,
-        phone: phone.trim(),
+        phone: toInternationalMobile(phone),
         telegramUsername: cleanTelegram,
         isPhoneOnly: isPhoneOnly,
         clientLanguage,
@@ -353,54 +365,6 @@ export default function BookingForm() {
     }
   };
 
-  // Generate quick upcoming date suggestions with capacity badges and visual states
-  const upcomingSampleDates = useMemo(() => {
-    if (!serverDate) return [];
-    
-    const dates: Array<{ 
-      date: string; 
-      label: string; 
-      result: DateCapacityResult;
-      isPast: boolean;
-      isToday: boolean;
-      isTooSoon: boolean;
-    }> = [];
-    
-    const minDaysAhead = adminSettings?.minimumDaysAhead ?? 0;
-    const baseDate = new Date(serverDate + 'T00:00:00+03:00'); // Ethiopia timezone
-    
-    for (let i = 0; i < 45; i++) {
-      const d = new Date(baseDate);
-      d.setDate(baseDate.getDate() + i);
-      const dayOfWeek = d.getDay();
-      
-      // Only show Fridays, Saturdays, and Sundays (typical wedding days)
-      if (dayOfWeek === 0 || dayOfWeek === 5 || dayOfWeek === 6) {
-        const dateStr = d.toISOString().slice(0, 10);
-        const dayName = d.toLocaleDateString(language === 'am' ? 'am-ET' : 'en-US', { 
-          weekday: 'short', 
-          month: 'short', 
-          day: 'numeric' 
-        });
-        const res = getCapacityForDate(dateStr, undefined, capacitySettings);
-        
-        const isPast = dateStr < serverDate;
-        const isToday = dateStr === serverDate;
-        const isTooSoon = i < minDaysAhead && !isPast && !isToday;
-        
-        dates.push({ 
-          date: dateStr, 
-          label: dayName, 
-          result: res,
-          isPast,
-          isToday,
-          isTooSoon
-        });
-      }
-    }
-    return dates.slice(0, 6);
-  }, [capacitySettings, language, serverDate, adminSettings]);
-
   return (
     <div className="py-12 sm:py-20 bg-[var(--bg)] text-[var(--text)] transition-colors duration-200">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
@@ -439,52 +403,119 @@ export default function BookingForm() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-6">
+              {/* Deposit payment accounts (first in the form) */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--gold)] border-b border-[var(--border)] pb-2">
+                  <CreditCard className="w-4 h-4 text-[var(--gold)]" />
+                  <span>{t('booking.paymentSectionTitle')}</span>
+                </div>
+
+                {/* Payment account tabs: pick a logo, its account details show below */}
+                <div role="tablist" aria-label={t('booking.acceptedAccountsTitle')} className="grid grid-cols-4 gap-2">
+                  {PAYMENT_METHODS.map((method, idx) => {
+                    const selected = paymentMethod === method.name;
+                    return (
+                      <button
+                        key={method.name}
+                        type="button"
+                        role="tab"
+                        id={`payment-tab-${idx}`}
+                        aria-selected={selected}
+                        aria-controls="payment-account-panel"
+                        title={method.name}
+                        onClick={() => {
+                          setPaymentMethod(method.name);
+                          setCopiedAccountIndex(null);
+                        }}
+                        className={`flex flex-col items-center gap-1.5 p-2.5 sm:p-3 rounded-xl border transition-all ${
+                          selected
+                            ? 'border-[var(--gold)] bg-[var(--card-subtle)] ring-2 ring-[var(--gold)]/30'
+                            : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--gold)]/50'
+                        }`}
+                      >
+                        {method.logo ? (
+                          <img
+                            src={method.logo}
+                            alt=""
+                            aria-hidden="true"
+                            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white border border-[var(--border)] p-1 object-contain"
+                          />
+                        ) : (
+                          <span
+                            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center"
+                            style={{ backgroundColor: `${method.accent}1F`, color: method.accent }}
+                            aria-hidden="true"
+                          >
+                            {method.kind === 'mobile' ? <Smartphone className="w-5 h-5" /> : <Landmark className="w-5 h-5" />}
+                          </span>
+                        )}
+                        <span
+                          className={`text-[10px] sm:text-[11px] font-semibold leading-tight text-center ${
+                            selected ? 'text-[var(--gold)]' : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {method.name.replace(/\s*\(.*\)$/, '')}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(() => {
+                  const idx = Math.max(0, PAYMENT_METHODS.findIndex((m) => m.name === paymentMethod));
+                  const method = PAYMENT_METHODS[idx];
+                  const copied = copiedAccountIndex === idx;
+                  return (
+                    <div
+                      id="payment-account-panel"
+                      role="tabpanel"
+                      aria-labelledby={`payment-tab-${idx}`}
+                      className="p-4 sm:p-5 rounded-2xl border border-[var(--gold)]/40 bg-[var(--card-subtle)] space-y-3"
+                    >
+                      <div className="text-sm font-bold text-[var(--text)]">{method.name}</div>
+                      <div className="flex items-end justify-between gap-3 flex-wrap">
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase tracking-wider font-semibold text-[var(--text-muted)]">
+                            {t('booking.accountNumberLabel')}
+                          </div>
+                          <div className="font-mono text-lg sm:text-xl font-bold text-[var(--gold)] tracking-wider break-all">
+                            {method.accountNumber}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(method.accountNumber);
+                            setCopiedAccountIndex(idx);
+                            setTimeout(() => setCopiedAccountIndex(null), 2000);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                            copied
+                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600'
+                              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--gold)]/60'
+                          }`}
+                        >
+                          {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copied ? t('common.copied') : t('common.copy')}
+                        </button>
+                      </div>
+                      <div className="pt-2 border-t border-[var(--border)]">
+                        <div className="text-[10px] uppercase tracking-wider font-semibold text-[var(--text-muted)]">
+                          {t('booking.accountHolderLabel')}
+                        </div>
+                        <div className="text-sm font-semibold text-[var(--text)]">{method.accountName}</div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+
               {/* Step 1: Client Info & Telegram */}
               <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
+                <div className="flex items-center border-b border-[var(--border)] pb-2">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--gold)]">
                     <User className="w-4 h-4 text-[var(--gold)]" />
                     <span>{t('booking.coupleSectionTitle')}</span>
-                  </div>
-
-                  {/* Language Selector */}
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <span className="text-[var(--text-muted)] hidden sm:inline">{t('booking.clientLanguageLabel')}:</span>
-                    <div className="flex rounded-lg border border-[var(--border)] p-0.5 bg-[var(--card-subtle)]">
-                      <button
-                        type="button"
-                        onClick={() => setClientLanguage('en')}
-                        className={`px-2 py-0.5 text-[11px] font-semibold rounded ${
-                          clientLanguage === 'en'
-                            ? 'bg-[var(--surface)] text-[var(--gold)] shadow-xs'
-                            : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        English
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setClientLanguage('om')}
-                        className={`px-2 py-0.5 text-[11px] font-semibold rounded ${
-                          clientLanguage === 'om'
-                            ? 'bg-[var(--surface)] text-[var(--gold)] shadow-xs'
-                            : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        Oromoo
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setClientLanguage('am')}
-                        className={`px-2 py-0.5 text-[11px] font-semibold rounded ${
-                          clientLanguage === 'am'
-                            ? 'bg-[var(--surface)] text-[var(--gold)] shadow-xs'
-                            : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        አማርኛ
-                      </button>
-                    </div>
                   </div>
                 </div>
 
@@ -507,14 +538,34 @@ export default function BookingForm() {
                     <label className="text-xs font-semibold text-[var(--text)]">
                       {t('booking.phoneLabel')} <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="tel"
-                      required
-                      placeholder={t('booking.phonePlaceholder')}
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)] transition-all font-mono"
-                    />
+                    <div
+                      className={`flex items-stretch rounded-xl bg-[var(--input-bg)] border text-xs sm:text-sm font-mono focus-within:ring-2 focus-within:ring-[var(--gold)] transition-all ${
+                        phone && !isValidLocalMobile(phone) ? 'border-red-400' : 'border-[var(--border)]'
+                      }`}
+                    >
+                      <span className="flex items-center pl-4 pr-2 text-[var(--text-muted)] border-r border-[var(--border)] select-none">
+                        {ETHIOPIA_COUNTRY_CODE}
+                      </span>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        required
+                        pattern="0?9[0-9]{8}"
+                        title={t('booking.errors.validPhone')}
+                        placeholder={t('booking.phonePlaceholder')}
+                        value={phone}
+                        onChange={(e) => setPhone(toLocalMobileDigits(e.target.value))}
+                        onPaste={(e) => {
+                          e.preventDefault();
+                          setPhone(toLocalMobileDigits(e.clipboardData.getData('text')));
+                        }}
+                        className="w-full min-w-0 px-3 py-2.5 bg-transparent rounded-r-xl text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none"
+                      />
+                    </div>
+                    {phone && !isValidLocalMobile(phone) && (
+                      <p className="text-[11px] text-red-500">{t('booking.errors.validPhone')}</p>
+                    )}
                   </div>
                 </div>
 
@@ -614,75 +665,6 @@ export default function BookingForm() {
                   <span className="text-[11px] text-[var(--text-muted)] font-mono">
                     Live capacity
                   </span>
-                </div>
-
-                {/* Quick Date Availability Grid */}
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-[var(--text)] flex items-center justify-between">
-                    <span>{t('booking.quickDatesTitle')}:</span>
-                    <span className="text-[10px] text-[var(--text-muted)]">Click date to auto-fill</span>
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {upcomingSampleDates.map((item) => {
-                      const isSelected = eventDate === item.date;
-                      const res = item.result;
-                      
-                      let badgeColor = 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
-                      let statusText = t('booking.capacityAvailable') || 'Available';
-                      let isDisabled = false;
-
-                      // Visual state priority: past > blocked > full > today > too-soon > limited > available
-                      if (item.isPast) {
-                        badgeColor = 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20';
-                        statusText = 'Passed';
-                        isDisabled = true;
-                      } else if (res.isBlocked) {
-                        badgeColor = 'bg-red-500/10 text-red-500 border-red-500/30';
-                        statusText = t('booking.capacityBlocked') || 'Closed';
-                        isDisabled = true;
-                      } else if (res.isFull) {
-                        badgeColor = 'bg-zinc-500/10 text-zinc-500 border-zinc-500/30';
-                        statusText = t('booking.capacityFull') || 'Full';
-                        isDisabled = true;
-                      } else if (item.isToday) {
-                        badgeColor = 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30';
-                        statusText = 'Today';
-                      } else if (item.isTooSoon) {
-                        badgeColor = 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/30';
-                        statusText = 'Too Soon';
-                        isDisabled = true;
-                      } else if (res.isLimited) {
-                        badgeColor = 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
-                        statusText = t('booking.capacityLimited') || 'Limited';
-                      }
-
-                      return (
-                        <button
-                          key={item.date}
-                          type="button"
-                          disabled={isDisabled}
-                          onClick={() => setEventDate(item.date)}
-                          className={`p-2.5 rounded-xl border text-left transition-all relative ${
-                            isSelected
-                              ? 'border-[var(--gold)] bg-[var(--card-subtle)] ring-2 ring-[var(--gold)]/30'
-                              : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--gold)]/50'
-                          } ${isDisabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}
-                          ${item.isToday && !isDisabled ? 'ring-2 ring-blue-500/40' : ''}`}
-                        >
-                          <div className="font-semibold text-xs text-[var(--text)]">
-                            {item.label}
-                            {item.isToday && <span className="ml-1 text-blue-600 dark:text-blue-400">(Today)</span>}
-                          </div>
-                          <div className="flex items-center justify-between mt-1 text-[10px]">
-                            <span className="font-mono text-[var(--text-muted)]">{item.date}</span>
-                            <span className={`px-1.5 py-0.5 rounded-md font-semibold border ${badgeColor}`}>
-                              {statusText}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
                 </div>
 
                 {/* Primary Date Input */}
@@ -858,55 +840,8 @@ export default function BookingForm() {
                 </div>
               </div>
 
-              {/* Step 4: Payment Screenshot Upload */}
+              {/* Payment receipt upload */}
               <div className="space-y-4 pt-2">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--gold)] border-b border-[var(--border)] pb-2">
-                  <CreditCard className="w-4 h-4 text-[var(--gold)]" />
-                  <span>{t('booking.paymentSectionTitle')}</span>
-                </div>
-
-                {/* Bank Account Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {PAYMENT_METHODS.map((method, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setPaymentMethod(method.name);
-                        navigator.clipboard.writeText(method.accountNumber);
-                        setCopiedAccountIndex(idx);
-                        setTimeout(() => setCopiedAccountIndex(null), 2000);
-                      }}
-                      className={`p-4 rounded-xl border text-left transition-all ${
-                        paymentMethod === method.name
-                          ? 'border-[var(--gold)] bg-[var(--card-subtle)] ring-2 ring-[var(--gold)]/30'
-                          : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--gold)]/50'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex-1">
-                          <div className="text-xs font-semibold text-[var(--text)] mb-1">
-                            {method.name}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono text-[var(--gold)]">
-                              {method.accountNumber}
-                            </span>
-                            {copiedAccountIndex === idx ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-500" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                            )}
-                          </div>
-                        </div>
-                        {paymentMethod === method.name && (
-                          <CheckCircle2 className="w-4 h-4 text-[var(--gold)] shrink-0" />
-                        )}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-
                 {/* File Upload Box */}
                 <div className="space-y-2">
                   <label className="text-xs font-semibold text-[var(--text)]">
@@ -1229,14 +1164,27 @@ export default function BookingForm() {
 
                 <div className="space-y-1">
                   <label className="font-semibold text-[var(--text)]">{t('booking.waitlist.phoneLabel')}</label>
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="09..."
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-[var(--text)] font-mono focus:ring-1 focus:ring-[var(--gold)]"
-                  />
+                  <div className="flex items-stretch rounded-xl bg-[var(--input-bg)] border border-[var(--border)] font-mono focus-within:ring-1 focus-within:ring-[var(--gold)]">
+                    <span className="flex items-center pl-3 pr-2 text-[var(--text-muted)] border-r border-[var(--border)] select-none">
+                      {ETHIOPIA_COUNTRY_CODE}
+                    </span>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      required
+                      pattern="0?9[0-9]{8}"
+                      title={t('booking.errors.validPhone')}
+                      value={phone}
+                      onChange={(e) => setPhone(toLocalMobileDigits(e.target.value))}
+                      onPaste={(e) => {
+                        e.preventDefault();
+                        setPhone(toLocalMobileDigits(e.clipboardData.getData('text')));
+                      }}
+                      placeholder={t('booking.phonePlaceholder')}
+                      className="w-full min-w-0 px-3 py-2 bg-transparent rounded-r-xl text-[var(--text)] focus:outline-none"
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-1">

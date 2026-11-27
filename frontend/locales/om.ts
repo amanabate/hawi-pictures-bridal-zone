@@ -55,6 +55,7 @@ export const om: TranslationSchema = {
     bookNowNav: 'Amma Qabadhaa',
     bookShort: 'Qabadhaa',
     more: 'Dabalata', // REVIEW
+    login: 'Seeni', // REVIEW
   },
   hero: {
     badge: 'Isteediyoo Suuraa Cidhaa & Miidhagina Misirroo Itoophiyaa', // REVIEW
@@ -277,15 +278,13 @@ export const om: TranslationSchema = {
     fullNameLabel: 'Maqaa Guutuu (Misirroo fi Dhirsa)',
     fullNamePlaceholder: 'fkn. Lensa Desta & Biniyam T.',
     fullNameHint: 'Waliigaltee fi qophii barreeffamaatiif maqaa misirroo lamaanii guutaa.',
-    phoneLabel: 'Lakkoofsa Bilbilaa Guddaa',
-    phonePlaceholder: 'fkn. 0912 34 56 78',
+    phoneLabel: 'Lakkoofsa Bilbilaa',
+    phonePlaceholder: '9XX XXX XXX',
     phoneHint: 'Qabannaa fi nagahee kaffaltii keessan mirkaneessuuf lakkoofsa kanatti bilbilla.',
     telegramLabel: 'Maqaa Telegiraamii',
     telegramPlaceholder: '@username (fkn. @abebe_k)',
     telegramHint: 'Haala qabannaa fi beellama yeroodhaa gara yerootti isin beeksisuuf gargaara.',
     phoneOnlyCheckbox: 'Telegiraamii hin qabu (Bilbila qofaan na qunnamaa)',
-    clientLanguageLabel: 'Afaan Ergaan Ittiin Isin Qaqqabu',
-    clientLanguageHint: 'Ergaan gabaabaa (SMS) fi Telegiraamii afaan kanaan isiniif ergama.',
     dateSectionTitle: '2. Guyyaa Cidhaa Filachuu & Humna Waraabsaa',
     selectDateLabel: 'Guyyaa Cidhaa (Wedding / Melse)',
     capacityAvailable: 'Baniidha',
@@ -295,7 +294,6 @@ export const om: TranslationSchema = {
     capacityPassed: 'Darbe',
     capacityToday: 'Har\'a',
     capacityTooSoon: 'Dafee',
-    quickDatesTitle: 'Guyyoota Torbee Dhufanii Jaalataman:',
     timeSectionTitle: '3. Yeroo Guyyaa / Kutaa Sirnaa',
     morningLabel: 'Ganama (Qophii & Sirna Eebbaa)',
     morningDesc: 'Miidhagina rifeensaa, make-up fi sirna ganamaa waraabuu.',
@@ -336,7 +334,7 @@ export const om: TranslationSchema = {
     errors: {
       enterName: 'Maaloo maqaa keessan guutuu galchaa (Misirroo lamaanii).',
       enterPhone: 'Maaloo lakkoofsa bilbilaa sirrii ta\'e galchaa.',
-      validPhone: 'Lakkoofsi bilbilaa sirrii miti (09... ykn 07... fayyadamaa).',
+      validPhone: 'Lakkoofsa bilbilaa Itoophiyaa sirrii galchaa: lakkoofsa 9 kan 9n jalqabu (912 345 678) ykn lakkoofsa 10 kan 09n jalqabu (0912 345 678).', // REVIEW
       validTelegram: 'Maaloo maqaa Telegiraamii sirrii galchaa (qubee, lakkoofsa, 5-32).',
       selectDate: 'Maaloo guyyaa cidha keessanii filadhaa.',
       dateUnavailable: 'Guyyaan kun battaluma kanatti guutameera, maaloo guyyaa biraa filadhaa.',

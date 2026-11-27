@@ -55,6 +55,7 @@ export const am: TranslationSchema = {
     bookNowNav: 'አሁን ያስይዙ',
     bookShort: 'ያስይዙ',
     more: 'ተጨማሪ', // REVIEW
+    login: 'ግባ', // REVIEW
   },
   hero: {
     badge: 'በኢትዮጵያ ቀዳሚ የሰርግ ፎቶግራፍ እና የሙሽራ ሳሎን', // REVIEW
@@ -277,15 +278,13 @@ export const am: TranslationSchema = {
     fullNameLabel: 'ሙሉ ስም (ሙሽራ እና ሙሽሪት)',
     fullNamePlaceholder: 'ለምሳሌ ሌንሳ ደስታ እና ቢንያም ተ.',
     fullNameHint: 'እባክዎ ለውል እና ለህትመት እንዲሆን የሁለቱንም ሙሽሮች ስም ያስገቡ።',
-    phoneLabel: 'ዋና የስልክ ቁጥር',
-    phonePlaceholder: 'ለምሳሌ 0912 34 56 78',
+    phoneLabel: 'ስልክ ቁጥር',
+    phonePlaceholder: '9XX XXX XXX',
     phoneHint: 'ቦታ ማስያዝዎን እና የደረሰኝ ክፍያዎን ለማረጋገጥ በዚህ ቁጥር እንደውላለን።',
     telegramLabel: 'የቴሌግራም ተጠቃሚ ስም',
     telegramPlaceholder: '@username (ለምሳሌ @abebe_k)',
     telegramHint: 'የቀጠሮ ሁኔታን እና መረጃዎችን በቴሌግራም ለመላክ ይጠቅማል።',
     phoneOnlyCheckbox: 'የቴሌግራም አድራሻ የለኝም (በስልክ ብቻ ይደወልልኝ)',
-    clientLanguageLabel: 'የመልዕክት መቀበያ ቋንቋ ምርጫ',
-    clientLanguageHint: 'የማረጋገጫ አጭር የጽሁፍ መልዕክት (SMS) እና ቴሌግራም በዚህ ቋንቋ ይላካል።',
     dateSectionTitle: '2. የሰርግ ቀን መምረጫ እና የአቅም ማረጋገጫ',
     selectDateLabel: 'የሰርግ / የመልስ ቀን',
     capacityAvailable: 'ክፍት ነው',
@@ -295,7 +294,6 @@ export const am: TranslationSchema = {
     capacityPassed: 'አለፈ',
     capacityToday: 'ዛሬ',
     capacityTooSoon: 'በጣም ቀርፋፋ',
-    quickDatesTitle: 'በብዛት የሚመረጡ የቀጣይ ሳምንታት ቀናት፡',
     timeSectionTitle: '3. የቀኑ ክፍለ ጊዜ',
     morningLabel: 'ጥዋት (ዝግጅት እና ምርቃት)',
     morningDesc: 'የፀጉርና ሜካፕ ዝግጅት፣ እና የጥዋት ምርቃት ስነ-ስርዓት።',
@@ -336,7 +334,7 @@ export const am: TranslationSchema = {
     errors: {
       enterName: 'እባክዎ ሙሉ ስምዎን (የሁለቱንም ሙሽሮች) ያስገቡ።',
       enterPhone: 'እባክዎ ትክክለኛ የስልክ ቁጥር ያስገቡ።',
-      validPhone: 'እባክዎ ትክክለኛ የኢትዮጵያ ስልክ ቁጥር ያስገቡ (ለምሳሌ 09... ወይም 07...)።',
+      validPhone: 'እባክዎ ትክክለኛ የኢትዮጵያ ሞባይል ቁጥር ያስገቡ፦ በ9 የሚጀምር 9 አሃዝ (912 345 678) ወይም በ09 የሚጀምር 10 አሃዝ (0912 345 678)።', // REVIEW
       validTelegram: 'እባክዎ ትክክለኛ የቴሌግራም ተጠቃሚ ስም ያስገቡ (ከ5-32 ፊደላት/ቁጥሮች)።',
       selectDate: 'እባክዎ የሰርግ ቀንዎን ይምረጡ።',
       dateUnavailable: 'ይህ ቀን አሁን ተይዟል፣ እባክዎ ሌላ ቀን ይምረጡ።',

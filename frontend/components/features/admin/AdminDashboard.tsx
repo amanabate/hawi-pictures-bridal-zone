@@ -841,56 +841,85 @@ export default function AdminDashboard() {
         {/* ==================== 1. DASHBOARD VIEW ==================== */}
         {activeTab === 'Dashboard' && (
           <div className="space-y-8 max-w-7xl mx-auto">
-            {/* Professional Dashboard Header */}
-            <div className="bg-gradient-to-br from-[var(--card)] via-[var(--surface)] to-[var(--card)] border border-[var(--border)] rounded-2xl shadow-lg p-4 sm:p-6 lg:p-8 overflow-hidden">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-6">
-                {/* Left: Title & Status */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 sm:gap-3 mb-3">
-                    <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-xl bg-gradient-to-br from-[var(--gold)] to-[var(--gold-dark)] flex items-center justify-center shadow-md">
-                      <LayoutDashboard className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h1 className="font-serif text-xl sm:text-2xl lg:text-3xl font-bold text-[var(--text)] tracking-tight truncate">
-                        {t('admin.sidebarTitle')}
-                      </h1>
-                      <div className="flex items-center gap-1.5 sm:gap-2 mt-1 flex-wrap">
-                        <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--gold)]/10 border border-[var(--gold)]/30">
-                          <Shield className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[var(--gold)] flex-shrink-0" />
-                          <span className="text-[9px] sm:text-[10px] font-bold text-[var(--gold)] uppercase tracking-wider whitespace-nowrap">
-                            {currentRole}
+            {/* Executive Dashboard Header */}
+            <div className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--card)] shadow-lg">
+              {/* Subtle Background Pattern */}
+              <div className="absolute inset-0 bg-gradient-to-br from-[var(--gold)]/5 via-transparent to-transparent opacity-50" />
+              <div className="absolute top-0 right-0 w-96 h-96 bg-[var(--gold)]/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
+              
+              <div className="relative p-6 sm:p-8 lg:p-10">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                  {/* Left: Branding & Welcome */}
+                  <div className="flex-1 min-w-0">
+                    {/* Logo & Title */}
+                    <div className="flex items-start gap-4 mb-4">
+                      <div className="relative">
+                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[var(--gold)] via-[#D4AF37] to-[#AA771C] flex items-center justify-center shadow-xl">
+                          <Crown className="w-7 h-7 text-white" />
+                        </div>
+                        <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-[var(--card)] flex items-center justify-center">
+                          <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                        </div>
+                      </div>
+                      
+                      <div className="flex-1 min-w-0">
+                        <h1 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold text-[var(--text)] mb-1 tracking-tight">
+                          Studio Command Center
+                        </h1>
+                        <p className="text-sm text-[var(--text-muted)] mb-3">
+                          {user ? (
+                            <>Welcome back, <span className="font-semibold text-[var(--text)]">{user.username}</span></>
+                          ) : (
+                            'Real-time operations dashboard'
+                          )}
+                        </p>
+                        
+                        {/* Status Badges */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--gold)]/10 border border-[var(--gold)]/30">
+                            <Shield className="w-3.5 h-3.5 text-[var(--gold)]" />
+                            <span className="text-xs font-bold text-[var(--gold)] uppercase tracking-wide">
+                              {currentRole}
+                            </span>
                           </span>
-                        </span>
-                        <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30">
-                          <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
-                          <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider whitespace-nowrap">
-                            Live
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+                            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                              System Active
+                            </span>
                           </span>
-                        </span>
+                          {pendingCount > 0 && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30">
+                              <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                              <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                                {pendingCount} Pending Review
+                              </span>
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                  <p className="text-[11px] sm:text-xs text-[var(--text-muted)] leading-relaxed max-w-2xl line-clamp-2">
-                    Real-time booking management, capacity monitoring, and client notification dispatch system
-                  </p>
-                </div>
 
-                {/* Right: Actions */}
-                <div className="flex items-center gap-2 sm:gap-3 flex-wrap lg:flex-nowrap">
-                  <div className="flex items-center gap-2 sm:gap-3">
-                    <LanguageSwitcher />
-                    <ThemeToggle />
+                  {/* Right: Quick Actions */}
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    {/* Controls Group */}
+                    <div className="flex items-center gap-2 p-2 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                      <LanguageSwitcher />
+                      <div className="w-px h-6 bg-[var(--border)]" />
+                      <ThemeToggle />
+                    </div>
+                    
+                    {/* Primary Action */}
+                    <Link
+                      to="/booking"
+                      className="group relative inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-[var(--gold)] via-[#D4AF37] to-[#AA771C] hover:shadow-xl hover:shadow-[var(--gold)]/30 hover:-translate-y-0.5 active:translate-y-0 transition-all overflow-hidden"
+                    >
+                      <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform" />
+                      <Sparkles className="w-4 h-4 relative z-10" />
+                      <span className="relative z-10">Create Booking</span>
+                    </Link>
                   </div>
-                  
-                  <div className="hidden lg:block h-8 w-px bg-[var(--border)]" />
-                  
-                  <Link
-                    to="/booking"
-                    className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-110 active:scale-95 shadow-lg shadow-[var(--gold)]/25 transition-all uppercase tracking-wider whitespace-nowrap"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
-                    <span>New Booking</span>
-                  </Link>
                 </div>
               </div>
             </div>
