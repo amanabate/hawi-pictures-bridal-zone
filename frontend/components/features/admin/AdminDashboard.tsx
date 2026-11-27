@@ -840,7 +840,7 @@ export default function AdminDashboard() {
       <main className="flex-1 bg-[var(--bg)] overflow-y-auto min-h-screen transition-colors duration-200">
         
         {/* ==================== UNIVERSAL COMPACT HEADER ==================== */}
-        <div className="sticky top-0 z-30 bg-[var(--surface)] border-b border-[var(--border)] shadow-sm">
+        <div className="bg-[var(--surface)] border-b border-[var(--border)]">
           <div className="flex items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 py-4">
             {/* Left: Title & Status */}
             <div className="flex items-center gap-3 min-w-0 flex-1">
