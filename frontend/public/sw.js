@@ -1,27 +1,34 @@
 // Hawi Pictures & Bridal Zone - Progressive Web App Service Worker
-// Version: 1.1.0
 
-const CACHE_VERSION = 'hawi-v1.1.0';
+// Filled in by `npm run build` (see vite.config.ts): a hash of the build and the
+// list of its JS/CSS files. A new build therefore changes this file, which makes
+// browsers install the new worker, precache the new app shell and drop old caches.
+const BUILD_ID = 'dev';
+const BUILD_ASSETS = [];
+
+const CACHE_VERSION = `hawi-${BUILD_ID}`;
 const STATIC_CACHE = `hawi-static-${CACHE_VERSION}`;
 const IMAGE_CACHE = `hawi-images-${CACHE_VERSION}`;
-const PAGE_CACHE = `hawi-pages-${CACHE_VERSION}`;
 
 const MAX_IMAGE_CACHE_ENTRIES = 60;
 
-// Static assets precached on install (only core design, fonts, icons, offline fallbacks)
+// The single-page app's HTML shell. Every public route is rendered from it.
+const APP_SHELL = '/';
+
+// Static assets precached on install: the app shell, its JS/CSS, icons and offline fallbacks
 const PRECACHE_ASSETS = [
-  '/',
-  '/offline',
-  '/manifest.json',
-  '/icon.svg',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/icon-maskable-512.png',
-  '/apple-touch-icon.png',
-  '/admin-icon-192.png',
-  '/shortcut-booking.png',
-  '/shortcut-packages.png',
-  '/shortcut-admin.png',
+  APP_SHELL,
+  ...BUILD_ASSETS,
+  '/manifest.webmanifest',
+  '/icons/icon.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/icon-maskable-512.png',
+  '/icons/apple-touch-icon.png',
+  '/icons/admin-icon-192.png',
+  '/icons/shortcut-booking.png',
+  '/icons/shortcut-packages.png',
+  '/icons/shortcut-admin.png',
   '/placeholder-offline.png',
   '/placeholder-offline.svg'
 ];
@@ -83,23 +90,23 @@ async function trimCache(cacheName, maxItems) {
 // Installation event: precache essential shell assets
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(STATIC_CACHE)
-      .then((cache) => {
-        return Promise.allSettled(
-          PRECACHE_ASSETS.map((asset) =>
-            cache.add(asset).catch((err) => {
-              console.warn(`[Hawi SW] Precache omitted for ${asset}:`, err);
-            })
-          )
-        );
-      })
+    caches.open(STATIC_CACHE).then(async (cache) => {
+      // The shell and its bundles are required for offline use: fail the install if any is missing.
+      await cache.addAll([APP_SHELL, ...BUILD_ASSETS]);
+      await Promise.allSettled(
+        PRECACHE_ASSETS.filter((asset) => asset !== APP_SHELL && !BUILD_ASSETS.includes(asset)).map((asset) =>
+          cache.add(asset).catch((err) => {
+            console.warn(`[Hawi SW] Precache omitted for ${asset}:`, err);
+          })
+        )
+      );
+    })
   );
 });
 
 // Activation event: delete all legacy version caches and claim clients
 self.addEventListener('activate', (event) => {
-  const activeCaches = [STATIC_CACHE, IMAGE_CACHE, PAGE_CACHE];
+  const activeCaches = [STATIC_CACHE, IMAGE_CACHE];
   event.waitUntil(
     caches
       .keys()
@@ -128,7 +135,6 @@ self.addEventListener('message', (event) => {
 
   // Clear private caches on user logout
   if (event.data.type === 'CLEAR_USER_DATA') {
-    caches.delete(PAGE_CACHE);
     caches.delete(IMAGE_CACHE);
   }
 });
@@ -138,38 +144,27 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Directly pass through blacklisted requests without touching cache
-  if (isBlacklisted(url, request)) {
-    return;
-  }
-
-  // 1. NAVIGATION REQUESTS (Pages): Network-First with Offline Fallback
+  // 1. NAVIGATION REQUESTS (pages): network-first, falling back to the cached app shell.
+  // All public routes share the same HTML (the React app picks the page from the URL), so
+  // the shell is enough to render any page offline, including /booking with its offline notice.
+  // The admin area is never served from cache.
   if (request.mode === 'navigate') {
+    if (url.origin !== self.location.origin || url.pathname.startsWith('/admin')) {
+      return;
+    }
     event.respondWith(
       fetch(request)
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const responseClone = networkResponse.clone();
-            caches.open(PAGE_CACHE).then((cache) => cache.put(request, responseClone));
+            caches.open(STATIC_CACHE).then((cache) => cache.put(APP_SHELL, responseClone));
           }
           return networkResponse;
         })
         .catch(async () => {
-          // If offline, check if page was previously viewed
-          const cachedPage = await caches.match(request);
-          if (cachedPage) {
-            return cachedPage;
-          }
-
-          // Fallback to offline page
-          const offlineFallback = await caches.match('/offline');
-          if (offlineFallback) {
-            return offlineFallback;
-          }
-
-          const rootFallback = await caches.match('/');
-          if (rootFallback) {
-            return rootFallback;
+          const shell = await caches.match(APP_SHELL);
+          if (shell) {
+            return shell;
           }
 
           return new Response(
@@ -181,7 +176,41 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. IMAGE ASSETS: Stale-While-Revalidate with size limit & offline placeholder
+  // 2. STATIC BUILD ASSETS (Vite content-hashed /assets/*) & GOOGLE FONTS: Cache-First.
+  // Checked before the privacy blacklist: these are code bundles with no customer data,
+  // and their file names can contain blacklisted words (e.g. BookingPage-*.js).
+  const isStaticChunk =
+    (url.origin === self.location.origin && url.pathname.startsWith('/assets/')) ||
+    url.hostname === 'fonts.googleapis.com' ||
+    url.hostname === 'fonts.gstatic.com';
+
+  if (isStaticChunk) {
+    event.respondWith(
+      // ignoreVary: servers often send "Vary: Origin", and module imports carry an Origin
+      // header that the precached copies were stored without. Hashed files never change.
+      caches.match(request, { ignoreVary: true }).then((cachedResponse) => {
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+
+        return fetch(request).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, clone));
+          }
+          return networkResponse;
+        });
+      })
+    );
+    return;
+  }
+
+  // Directly pass through blacklisted requests without touching cache
+  if (isBlacklisted(url, request)) {
+    return;
+  }
+
+  // 3. IMAGE ASSETS: Stale-While-Revalidate with size limit & offline placeholder
   const isImage =
     request.destination === 'image' ||
     url.pathname.match(/\.(png|jpg|jpeg|svg|webp|gif|avif|ico)$/i);
@@ -230,30 +259,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. STATIC BUILD ASSETS (Vite content-hashed /assets/*) & GOOGLE FONTS: Cache-First
-  const isStaticChunk =
-    url.pathname.startsWith('/assets/') ||
-    url.hostname === 'fonts.googleapis.com' ||
-    url.hostname === 'fonts.gstatic.com';
-
-  if (isStaticChunk) {
-    event.respondWith(
-      caches.match(request).then((cachedResponse) => {
-        if (cachedResponse) {
-          return cachedResponse;
-        }
-
-        return fetch(request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const clone = networkResponse.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put(request, clone));
-          }
-          return networkResponse;
-        });
-      })
-    );
-    return;
-  }
 });
 
 // ==========================================
@@ -272,8 +277,8 @@ self.addEventListener('push', (event) => {
   let title = 'Hawi Pictures & Bridal Zone';
   let options = {
     body: 'A new wedding or bridal booking has been submitted!',
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
     vibrate: [100, 50, 100],
     data: {
       url: '/admin',

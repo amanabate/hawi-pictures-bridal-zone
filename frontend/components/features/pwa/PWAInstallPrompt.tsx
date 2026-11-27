@@ -82,7 +82,7 @@ export default function PWAInstallPrompt() {
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-[#0B0803] border border-[var(--gold)]/50 p-1 flex items-center justify-center shrink-0 shadow-md">
               <img
-                src="/icon-192.png"
+                src="/icons/icon-192.png"
                 alt="Hawi Logo"
                 width={40}
                 height={40}

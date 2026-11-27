@@ -277,15 +277,15 @@ export default function AdminDashboard() {
       const reg = await navigator.serviceWorker.ready;
       await reg.showNotification('Hawi Test Booking Alert', {
         body: 'New reservation test: Bethlehem Haile reserved Special Package for Nov 14.',
-        icon: '/icon-192.png',
-        badge: '/icon-192.png',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
         data: { url: '/admin' }
       });
       showToast('Test notification dispatched to your device!');
     } catch {
       new Notification('Hawi Test Booking Alert', {
         body: 'New reservation test from Hawi Bridal Zone.',
-        icon: '/icon-192.png'
+        icon: '/icons/icon-192.png'
       });
       showToast('Test notification dispatched!');
     }

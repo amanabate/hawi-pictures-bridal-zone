@@ -52,6 +52,7 @@ export const en: TranslationSchema = {
     callSalon: 'Bridal & Salon',
     bookNowNav: 'Book Now',
     bookShort: 'Book',
+    more: 'More',
   },
   hero: {
     badge: 'Wedding Photography & Bridal Zone in Ethiopia',

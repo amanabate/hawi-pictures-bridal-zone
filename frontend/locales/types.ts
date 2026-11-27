@@ -52,6 +52,7 @@ export interface TranslationSchema {
     callSalon: string;
     bookNowNav: string;
     bookShort: string;
+    more: string;
   };
   hero: {
     badge: string;

@@ -1,0 +1,15 @@
+{
+  "name": "hawi-pictures-bridal-zone-workspace",
+  "private": true,
+  "description": "Convenience commands for the React frontend (frontend/) and Laravel API (backend/).",
+  "scripts": {
+    "postinstall": "npm --prefix frontend install",
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "lint": "npm --prefix frontend run lint",
+    "api": "cd backend && composer serve",
+    "schedule": "cd backend && php artisan schedule:work",
+    "test": "cd backend && php artisan test"
+  }
+}

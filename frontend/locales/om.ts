@@ -54,6 +54,7 @@ export const om: TranslationSchema = {
     callSalon: 'Misirroo & Saalonii',
     bookNowNav: 'Amma Qabadhaa',
     bookShort: 'Qabadhaa',
+    more: 'Dabalata', // REVIEW
   },
   hero: {
     badge: 'Isteediyoo Suuraa Cidhaa & Miidhagina Misirroo Itoophiyaa', // REVIEW

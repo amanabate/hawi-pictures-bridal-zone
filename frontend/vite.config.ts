@@ -1,5 +1,43 @@
-import { defineConfig, loadEnv } from 'vite';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+
+/**
+ * Writes this build's id and JS/CSS file list into dist/sw.js so the service
+ * worker precaches the app shell for offline use, and so every deploy changes
+ * sw.js (browsers only install an updated worker when its bytes change).
+ */
+function serviceWorkerBuildManifest(): Plugin {
+  let assets: string[] = [];
+  let outDir = 'dist';
+  return {
+    name: 'hawi-service-worker-manifest',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    generateBundle(_options, bundle) {
+      assets = Object.keys(bundle)
+        .filter((file) => /\.(js|css)$/.test(file))
+        .map((file) => `/${file}`)
+        .sort();
+    },
+    closeBundle() {
+      const swPath = path.join(outDir, 'sw.js');
+      const source = fs.readFileSync(swPath, 'utf8');
+      const buildId = createHash('sha256').update(assets.join('\n')).digest('hex').slice(0, 12);
+      const output = source
+        .replace("const BUILD_ID = 'dev';", `const BUILD_ID = '${buildId}';`)
+        .replace('const BUILD_ASSETS = [];', `const BUILD_ASSETS = ${JSON.stringify(assets)};`);
+      if (output === source || !output.includes(buildId)) {
+        throw new Error('sw.js build placeholders not found; service worker would not precache the app.');
+      }
+      fs.writeFileSync(swPath, output);
+    },
+  };
+}
 
 // The browser only talks to this app; /api/* and uploaded files under
 // /storage/* are proxied to the Laravel backend (dev server and `vite preview`).
@@ -13,7 +51,7 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
-    plugins: [react()],
+    plugins: [react(), serviceWorkerBuildManifest()],
     resolve: { tsconfigPaths: true },
     server: { host: '127.0.0.1', port: 3000, proxy },
     preview: { host: '127.0.0.1', port: 3000, proxy },

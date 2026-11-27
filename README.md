@@ -63,6 +63,21 @@ npm run dev                     # http://127.0.0.1:3000, proxies /api and /stora
 
 `BACKEND_URL` (default `http://127.0.0.1:8000`) can be set in `frontend/.env.local`.
 
+### Shortcuts from the project root
+
+The root `package.json` forwards commands, so these work from the top folder:
+
+| Command | Does |
+|---|---|
+| `npm install` | Installs the frontend packages |
+| `npm run dev` | Frontend dev server on http://127.0.0.1:3000 |
+| `npm run api` | Laravel API on http://127.0.0.1:8000 (`composer serve`) |
+| `npm run schedule` | Booking-hold expiry scheduler (`php artisan schedule:work`) |
+| `npm run build` / `npm run lint` | Frontend production build / lint |
+| `npm test` | Backend test suite |
+
+Run `npm run api` and `npm run dev` in two terminals.
+
 ### Admin sign-in
 
 Seeded accounts (local environment, unless `ADMIN_*_PASSWORD` is set in `backend/.env` before seeding):
@@ -155,6 +170,19 @@ cd frontend && npm run lint
 ```
 
 The backend tests need a `hawi_test` database that the `.env` database user can access.
+
+## Progressive Web App
+
+The site is installable and works offline after the first visit.
+
+- `frontend/public/manifest.webmanifest` holds the app name, icons (`public/icons/`), shortcuts and screenshots.
+- `frontend/public/sw.js` is the service worker. `npm run build` writes the build id and the list of
+  JS/CSS bundles into `dist/sw.js` (plugin in `vite.config.ts`), so each deploy precaches the new app
+  and shows the "new version available" prompt to returning visitors.
+- Offline, every public page renders from the cached app (built-in package and gallery data, offline
+  banner, booking disabled). The admin area, API responses, receipts and booking data are never cached.
+
+Test it with `npm run build && npm run preview`. Service workers need HTTPS in production (or `localhost`).
 
 ## Production
 

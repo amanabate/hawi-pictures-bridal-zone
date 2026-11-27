@@ -54,6 +54,7 @@ export const am: TranslationSchema = {
     callSalon: 'ሙሽራ እና ሳሎን',
     bookNowNav: 'አሁን ያስይዙ',
     bookShort: 'ያስይዙ',
+    more: 'ተጨማሪ', // REVIEW
   },
   hero: {
     badge: 'በኢትዮጵያ ቀዳሚ የሰርግ ፎቶግራፍ እና የሙሽራ ሳሎን', // REVIEW
