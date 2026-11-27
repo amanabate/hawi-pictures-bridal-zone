@@ -1,7 +1,5 @@
-'use client';
-
 import React from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router';
 import {
   Sparkles,
   Check,
@@ -50,7 +48,7 @@ export default function FeaturedPackages() {
           </div>
 
           <Link
-            href="/packages"
+            to="/packages"
             className="inline-flex items-center gap-2 self-start md:self-auto text-sm font-bold text-[var(--gold)] hover:brightness-125 group shrink-0"
           >
             <span>{t('featuredPackages.exploreAll')}</span>
@@ -108,7 +106,7 @@ export default function FeaturedPackages() {
 
                       <div className="space-y-2">
                         <Link
-                          href={`/booking?package=${pkg.id}`}
+                          to={`/booking?package=${pkg.id}`}
                           className="w-full py-3.5 px-6 rounded-full text-xs sm:text-sm font-bold flex items-center justify-center gap-2 bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] hover:brightness-110 shadow-md"
                         >
                           <Calendar className="w-4 h-4 text-[#141008]" />
@@ -177,7 +175,7 @@ export default function FeaturedPackages() {
 
                     <div className="pt-6 mt-6 border-t border-dashed border-[var(--border)]">
                       <Link
-                        href={`/booking?package=${pkg.id}`}
+                        to={`/booking?package=${pkg.id}`}
                         className={`w-full py-3 px-4 rounded-full text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-sm ${
                           isPopular
                             ? 'bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] hover:brightness-110'

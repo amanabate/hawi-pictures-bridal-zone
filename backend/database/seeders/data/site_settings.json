@@ -1,0 +1,65 @@
+{
+  "id": "default",
+  "phones": [
+    "0988018016",
+    "0914878007"
+  ],
+  "social_links": {
+    "telegram": "https://t.me/hawipictures",
+    "instagram": "https://instagram.com/hawipictures",
+    "tiktok": "https://tiktok.com/@hawipictures",
+    "facebook": "https://facebook.com/hawipictures"
+  },
+  "address": {
+    "en": "Addis Ababa, Bole Road, Hawi Building 2nd Floor, Ethiopia",
+    "om": "Finfinnee, Daandii Boolee, Gamoo Hawii Abbaa Fooxaa 2ffaa, Itoophiyaa",
+    "am": "አዲስ አበባ፣ ቦሌ መንገድ፣ ሃዊ ህንፃ 2ኛ ፎቅ፣ ኢትዮጵያ"
+  },
+  "opening_hours": {
+    "weekdays": "8:30 AM - 7:00 PM",
+    "saturday": "8:00 AM - 8:00 PM",
+    "sunday": "8:00 AM - 6:00 PM"
+  },
+  "payment_accounts": {
+    "telebirr": {
+      "name": "Hawi Pictures",
+      "number": "0988018016"
+    },
+    "cbe": {
+      "name": "Hawi Pictures & Bridal Zone",
+      "account": "1000234567890"
+    },
+    "abyssinia": {
+      "name": "Hawi Pictures",
+      "account": "98765432"
+    },
+    "dashen": {
+      "name": "Hawi Pictures",
+      "account": "54321098"
+    }
+  },
+  "cancellation_policy": {
+    "en": "Deposits are fully refundable up to 30 days before the wedding date. Within 14-30 days, deposit may be credited toward rescheduling. Within 14 days, deposit is non-refundable.",
+    "om": "Kaffaltiin qabsiisaa guyyaa cidhaa dura hanga guyyaa 30tti guutummaatti deebi'a. Guyyoota 14-30 gidduutti, guyyaa biraatti jijjiirachuuf ni danda'ama. Guyyoota 14 gadi yoo ta'e garuu hin deebi'u.",
+    "am": "የቅድመ ክፍያ ተመላሽ ከሰርጉ ቀን 30 ቀናት በፊት ሙሉ በሙሉ ይመለሳል። ከ14-30 ቀናት ውስጥ ቀኑን ለመቀየር ይቻላል። ከ14 ቀናት በታች ከሆነ ተመላሽ አይሆንም።"
+  },
+  "telegram_templates": {
+    "en": "Hello {customer_name}! Your booking {booking_code} for {package_name} on {event_date} is now {status}. Reason/Notes: {reason}. Thank you for choosing Hawi Pictures!",
+    "om": "Akkam jirtu {customer_name}! Qabannaan keessan {booking_code} paakeejii {package_name} guyyaa {event_date} haala {status} irra jira. Sababa/Yaada: {reason}. Hawi Pictures filachuu keessaniif galatoomaa!",
+    "am": "ጤና ይስጥልን {customer_name}! የሰርግ ማስያዣዎ {booking_code} ለ{package_name} ቀን {event_date} ወደ {status} ተቀይሯል። ምክንያት/ማስታወሻ: {reason}። ሃዊ ፒክቸርስን ስለመረጡ እናመሰግናለን!"
+  },
+  "notice_text": {
+    "title": {
+      "en": "NOTICE (Hubachiisa)",
+      "om": "HUBACHIISA",
+      "am": "ማስታወሻ"
+    },
+    "en": "Not included in the packages: park entrance fee and other listed items (shirt, tie, shoes, and wig).",
+    "om": "Gatii seensa paarkii, geekiness fi Shamizii, kaarabaataa, kophee fi wiiggiin Paakeejjii keessa hin jiru.",
+    "am": "በጥቅሉ ውስጥ የማይካተቱ፡ የፓርክ መግቢያ ክፍያ፣ ሸሚዝ፣ ከረባት፣ ጫማ እና ዊግ።"
+  },
+  "hold_times": {
+    "reminder_hours": 24,
+    "expiry_hours": 48
+  }
+}

@@ -1,8 +1,6 @@
-'use client';
-
 import React, { useState, useMemo } from 'react';
-import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { Link } from 'react-router';
+import { useSearchParams } from 'react-router';
 import {
   Sparkles,
   Check,
@@ -26,7 +24,7 @@ import { useLanguage } from '@/lib/language-context';
 
 export default function PackagesList() {
   const { t, language, formatCurrency } = useLanguage();
-  const searchParams = useSearchParams();
+  const [searchParams] = useSearchParams();
   const initialCategory = searchParams.get('category') || 'all';
 
   const managedPackages = useManagedPackages();
@@ -207,7 +205,6 @@ export default function PackagesList() {
                   <>
                     {/* Special Image Side */}
                     <div className="lg:col-span-5 relative min-h-[320px] lg:min-h-full bg-[var(--card-subtle)]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={pkg.image}
                         alt={localizedName}
@@ -290,7 +287,7 @@ export default function PackagesList() {
                       {/* Card Action */}
                       <div className="pt-4 border-t border-[var(--border)] flex flex-col sm:flex-row items-center gap-3">
                         <Link
-                          href={`/booking?package=${pkg.id}`}
+                          to={`/booking?package=${pkg.id}`}
                           className="w-full sm:flex-1 py-3.5 px-6 rounded-full text-xs sm:text-sm font-bold flex items-center justify-center gap-2 bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] hover:brightness-110 transition-all shadow-md"
                         >
                           <Calendar className="w-4 h-4 text-[#141008]" />
@@ -360,7 +357,7 @@ export default function PackagesList() {
                     {/* Card Footer Action */}
                     <div className="pt-6 mt-6 border-t border-dashed border-[var(--border)] space-y-2">
                       <Link
-                        href={`/booking?package=${pkg.id}`}
+                        to={`/booking?package=${pkg.id}`}
                         className={`w-full py-3 px-4 rounded-full text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-sm ${
                           isPopular
                             ? 'bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] hover:brightness-110'
@@ -464,7 +461,7 @@ export default function PackagesList() {
               <span>{t('packagesPage.callButton')}</span>
             </a>
             <Link
-              href="/booking"
+              to="/booking"
               className="px-6 py-3.5 rounded-full text-xs font-bold bg-[var(--card-subtle)] text-[var(--text)] hover:bg-[var(--border)] border border-[var(--border)] flex items-center gap-2 transition-colors whitespace-nowrap"
             >
               <Calendar className="w-4 h-4 text-[var(--gold)]" />

@@ -1,8 +1,5 @@
-'use client';
-
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
+import { Link } from 'react-router';
 import { Calendar, Sparkles, Phone } from 'lucide-react';
 import { CONTACT_PHONES } from '@/data/packages';
 import { useLanguage } from '@/lib/language-context';
@@ -126,13 +123,11 @@ export default function HeroSection() {
     <section className="relative min-h-[580px] lg:min-h-[660px] flex items-center justify-center overflow-hidden bg-[var(--bg)] transition-colors duration-200">
       {/* Background Wedding Photography with scrim */}
       <div className="absolute inset-0 z-0">
-        <Image
+        <img
           src="/images/hawi_hero_wedding_1793302555646.jpg"
           alt="Hawi Pictures & Bridal Zone - Ethiopian Wedding Photography and Bridal Glamour"
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-center scale-105"
+          className="absolute inset-0 w-full h-full object-cover object-center scale-105"
+          fetchPriority="high"
         />
 
         {/* Adaptive scrim overlay: preserves readability in light and dark mode */}
@@ -178,7 +173,7 @@ export default function HeroSection() {
         <div className="pt-3 flex flex-row items-center justify-center gap-3 sm:gap-4 flex-wrap">
           {/* Left Gold Button: BOOK NOW */}
           <Link
-            href="/booking"
+            to="/booking"
             className="inline-flex items-center gap-2 px-6 sm:px-8 py-3 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-[#141008] bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-110 active:scale-95 shadow-lg shadow-[var(--gold)]/25 transition-all"
           >
             <Calendar className="w-4 h-4 text-[#141008]" />
@@ -187,7 +182,7 @@ export default function HeroSection() {
 
           {/* Right Frosted Button: VIEW PACKAGES */}
           <Link
-            href="/packages"
+            to="/packages"
             className="inline-flex items-center gap-2 px-6 sm:px-8 py-3 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-white bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 active:scale-95 shadow-md transition-all"
           >
             <Sparkles className="w-4 h-4 text-[var(--gold)]" />

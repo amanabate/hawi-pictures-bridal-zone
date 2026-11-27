@@ -1,3 +1,6 @@
+import { apiRequest, apiRequestRaw, hasAdminSession, notifyDataChanged, reportApiError } from '@/lib/api-client';
+import { createApiStore } from '@/lib/stores/api-store';
+
 export interface NotificationStatus {
   notified: boolean;
   notifiedAt?: string;
@@ -34,245 +37,171 @@ export interface Booking {
   adminNotes?: string;
 }
 
-const STORAGE_KEY = 'hawi_pictures_bookings_v3';
+/** Server snapshot / signed-out state: the admin booking list is never public. */
+export const EMPTY_BOOKINGS: Booking[] = [];
 
-export const INITIAL_DEMO_BOOKINGS: Booking[] = [
-  {
-    id: 'HAWI-2026-9142',
-    bookingCode: 'HAWI-2026-9142',
-    fullName: 'Selamawit Tadesse & Dawit Bekele',
-    phone: '0911245892',
-    telegramUsername: 'selam_tadesse',
-    isPhoneOnly: false,
-    clientLanguage: 'en',
-    packageId: 'special-package',
-    packageName: 'Special Package',
-    packagePrice: '60,000 Birr',
-    priceNumeric: 60000,
-    depositRequired: '',
-    eventDate: '2026-11-14',
-    timeOfDay: 'Full Day (All Day & Evening)',
-    venue: 'Ethiopian Skylight Hotel, Grand Ballroom',
-    notes: 'We want traditional Habesha Kemis photos in the garden before the reception. Bridal party consists of 6 bridesmaids.',
-    paymentScreenshot: '/images/hawi_bridal_makeup_1793302556782.jpg',
-    paymentMethod: 'Commercial Bank of Ethiopia (CBE)',
-    status: 'Confirmed',
-    assignedStaff: ['Abebe Kebede', 'Meron Tadesse'],
-    notificationStatus: {
-      notified: true,
-      notifiedAt: '2026-10-24T12:00:00Z',
-      notifiedBy: 'Studio Owner',
-      method: 'telegram'
-    },
-    createdAt: '2026-10-24T10:15:00Z',
-    adminNotes: 'CBE receipt confirmed (Ref #CBE984210). Assigned Lead Photographer Abebe & Salon Artist Meron.'
-  },
-  {
-    id: 'HAWI-2026-8319',
-    bookingCode: 'HAWI-2026-8319',
-    fullName: 'Bethlehem Haile & Yonas Girma',
-    phone: '0988018016',
-    telegramUsername: 'bethy_haile',
-    isPhoneOnly: false,
-    clientLanguage: 'am',
-    packageId: 'paakeejii-1ffaa',
-    packageName: 'Paakeejii 1ffaa',
-    packagePrice: '40,000 Birr',
-    priceNumeric: 40000,
-    depositRequired: '',
-    eventDate: '2026-12-05',
-    timeOfDay: 'Full Day (All Day & Evening)',
-    venue: 'Sheraton Addis Luxury Collection & Kuriftu Resort',
-    notes: '2-Day event: Day 1 at Sheraton, Day 2 Melse at Kuriftu Bishoftu. Need drone coverage for the lake.',
-    paymentScreenshot: '/images/hawi_reception_celebration_1793302558086.jpg',
-    paymentMethod: 'Telebirr',
-    status: 'Pending',
-    assignedStaff: ['Dawit Bekele'],
-    notificationStatus: {
-      notified: false
-    },
-    createdAt: '2026-10-28T16:40:00Z'
-  },
-  {
-    id: 'HAWI-2026-7840',
-    bookingCode: 'HAWI-2026-7840',
-    fullName: 'Meron Mengistu & Dr. Henok Assefa',
-    phone: '0914878007',
-    telegramUsername: 'meron_m_ethio',
-    isPhoneOnly: false,
-    clientLanguage: 'om',
-    packageId: 'paakeejii-2ffaa',
-    packageName: 'Paakeejii 2ffaa',
-    packagePrice: '36,000 Birr',
-    priceNumeric: 36000,
-    depositRequired: '',
-    eventDate: '2026-11-28',
-    timeOfDay: '3 Full Days (VIP Extended)',
-    venue: 'Haile Grand Hotel Addis Ababa & Entoto Natural Park',
-    notes: 'VIP 3-day coverage. Cathedral veil and imported European gown fitting scheduled for Nov 10.',
-    paymentScreenshot: '/images/hawi_bridal_gown_1793302558528.jpg',
-    paymentMethod: 'Commercial Bank of Ethiopia (CBE)',
-    status: 'Confirmed',
-    assignedStaff: ['Abebe Kebede', 'Dawit Bekele', 'Meron Tadesse'],
-    notificationStatus: {
-      notified: true,
-      notifiedAt: '2026-10-26T16:00:00Z',
-      notifiedBy: 'Studio Owner',
-      method: 'telegram'
-    },
-    createdAt: '2026-10-26T14:20:00Z',
-    adminNotes: 'VIP contract signed. 36,000 Birr package selected.'
-  },
-  {
-    id: 'HAWI-2026-6412',
-    bookingCode: 'HAWI-2026-6412',
-    fullName: 'Helina Kebede & Fikadu Worku',
-    phone: '0930129845',
-    telegramUsername: null,
-    isPhoneOnly: true,
-    clientLanguage: 'en',
-    packageId: 'paakeejii-3ffaa',
-    packageName: 'Paakeejii 3ffaa',
-    packagePrice: '32,000 Birr',
-    priceNumeric: 32000,
-    depositRequired: '',
-    eventDate: '2026-11-08',
-    timeOfDay: 'Morning (8:00 AM - 12:00 PM)',
-    venue: 'Bole Studio Salon Suite & Hyatt Regency',
-    notes: 'Bride + 4 bridesmaids hair styling and airbrush makeup. Trial completed.',
-    paymentScreenshot: '/images/hawi_bridal_makeup_1793302556782.jpg',
-    paymentMethod: 'Telebirr',
-    status: 'Pending',
-    notificationStatus: {
-      notified: false
-    },
-    createdAt: '2026-10-29T08:30:00Z'
-  },
-  {
-    id: 'HAWI-2026-5198',
-    bookingCode: 'HAWI-2026-5198',
-    fullName: 'Eden Solomon & Abel Tefera',
-    phone: '0911839201',
-    telegramUsername: 'eden_solomon_a',
-    isPhoneOnly: false,
-    clientLanguage: 'am',
-    packageId: 'paakeejii-4ffaa',
-    packageName: 'Paakeejii 4ffaa',
-    packagePrice: '28,000 Birr',
-    priceNumeric: 28000,
-    depositRequired: '',
-    eventDate: '2026-10-18',
-    timeOfDay: 'Full Day (All Day & Evening)',
-    venue: 'Capital Hotel and Spa Addis Ababa',
-    notes: 'Drone coverage and cinematic film. Event finished successfully.',
-    paymentScreenshot: '/images/hawi_wedding_photography_1793302557354.jpg',
-    paymentMethod: 'Commercial Bank of Ethiopia (CBE)',
-    status: 'Completed',
-    createdAt: '2026-09-25T11:00:00Z',
-    adminNotes: 'Albums printed and delivered to couple. Positive 5-star review received!'
-  },
-  {
-    id: 'HAWI-2026-7201',
-    bookingCode: 'HAWI-2026-7201',
-    fullName: 'Tsion Alemu & Henok Fisseha',
-    phone: '0922894103',
-    telegramUsername: 'tsion_alemu22',
-    isPhoneOnly: false,
-    clientLanguage: 'en',
-    packageId: 'paakeejii-5ffaa',
-    packageName: 'Paakeejii 5ffaa',
-    packagePrice: '24,000 Birr',
-    priceNumeric: 24000,
-    depositRequired: '',
-    eventDate: '2026-11-01',
-    timeOfDay: 'Morning (8:00 AM - 12:00 PM)',
-    venue: 'St. George Cathedral Addis Ababa',
-    notes: 'Urgent weekend booking. Small church ceremony.',
-    paymentScreenshot: '/images/hawi_wedding_photography_1793302557354.jpg',
-    paymentMethod: 'Awash Bank',
-    status: 'Rejected',
-    rejectionReason: 'Date unavailable - studio crews booked for Special Package at Skylight.',
-    notificationStatus: {
-      notified: false
-    },
-    createdAt: '2026-10-20T09:10:00Z',
-    adminNotes: 'Date fully booked with Special Package at Skylight.'
-  },
-  {
-    id: 'HAWI-2026-3044',
-    bookingCode: 'HAWI-2026-3044',
-    fullName: 'Genet Bekele & Tadesse W.',
-    phone: '0944112233',
-    telegramUsername: 'genet_bekele',
-    isPhoneOnly: false,
-    clientLanguage: 'om',
-    packageId: 'paakeejii-6ffaa',
-    packageName: 'Paakeejii 6ffaa',
-    packagePrice: '20,000 Birr',
-    priceNumeric: 20000,
-    depositRequired: '',
-    eventDate: '2026-10-25',
-    timeOfDay: 'Afternoon (1:00 PM - 5:00 PM)',
-    venue: 'Monarch Hotel Bole',
-    notes: 'Inquiry for small afternoon reception.',
-    paymentMethod: 'Telebirr',
-    status: 'Expired',
-    rejectionReason: 'Payment window exceeded (48 hours elapsed without deposit verification).',
-    notificationStatus: {
-      notified: false
-    },
-    createdAt: '2026-10-22T08:00:00Z',
-    adminNotes: 'Auto-expired due to no response on Telebirr reference.'
-  }
-];
+// ------------------------------------------------------------------ mapping
 
-let listeners: Array<() => void> = [];
-let cachedBookings: Booking[] | null = null;
+export const PERIOD_LABELS: Record<string, string> = {
+  full_day: 'Full Day (All Day & Evening)',
+  morning: 'Morning (8:00 AM - 12:00 PM)',
+  afternoon: 'Afternoon (1:00 PM - 5:00 PM)',
+  evening: 'Evening Reception (5:00 PM - 11:00 PM)',
+};
 
-function notify() {
-  for (const listener of listeners) {
-    listener();
-  }
+/** Maps a time-of-day label to an API period. Full-day labels mention "Evening", so check them first. */
+export function periodFromLabel(label: string): 'morning' | 'afternoon' | 'evening' | 'full_day' {
+  const l = (label || '').toLowerCase();
+  if (!l || l.includes('full day') || l.includes('days')) return 'full_day';
+  if (l.includes('morning')) return 'morning';
+  if (l.includes('afternoon')) return 'afternoon';
+  if (l.includes('evening')) return 'evening';
+  return 'full_day';
 }
 
-export function subscribeBookings(listener: () => void) {
-  listeners.push(listener);
-  return () => {
-    listeners = listeners.filter((l) => l !== listener);
+interface ApiBooking {
+  id: string;
+  booking_code: string;
+  customer_name: string;
+  phone: string;
+  telegram_username: string | null;
+  phone_only: boolean;
+  language: 'en' | 'om' | 'am';
+  package_id: string;
+  package_name_snapshot: string;
+  package_price_snapshot: number;
+  package_price_display: string | null;
+  deposit_display: string | null;
+  event_date: string;
+  period: string;
+  time_of_day: string | null;
+  venue: string;
+  notes: string | null;
+  status: string;
+  payment_method: string;
+  payment_method_label: string | null;
+  rejection_reason: string | null;
+  cancellation_reason: string | null;
+  assigned_staff_names: string[] | null;
+  notified_at: string | null;
+  notified_by: string | null;
+  notification_method: NotificationStatus['method'] | null;
+  is_overridden_by_owner: boolean;
+  admin_private_notes: string | null;
+  screenshot_url: string | null;
+  created_at: string;
+}
+
+const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+export function bookingFromApi(b: ApiBooking): Booking {
+  return {
+    id: b.id,
+    bookingCode: b.booking_code,
+    fullName: b.customer_name,
+    phone: b.phone,
+    telegramUsername: b.telegram_username,
+    isPhoneOnly: b.phone_only,
+    clientLanguage: b.language,
+    packageId: b.package_id,
+    packageName: b.package_name_snapshot,
+    packagePrice: b.package_price_display ?? `${Number(b.package_price_snapshot).toLocaleString('en-US')} Birr`,
+    priceNumeric: Number(b.package_price_snapshot),
+    depositRequired: b.deposit_display ?? '',
+    eventDate: b.event_date,
+    timeOfDay: b.time_of_day ?? PERIOD_LABELS[b.period] ?? b.period,
+    venue: b.venue,
+    notes: b.notes ?? '',
+    paymentScreenshot: b.screenshot_url ?? undefined,
+    paymentMethod: b.payment_method_label ?? b.payment_method,
+    status: capitalize(b.status) as Booking['status'],
+    rejectionReason: b.rejection_reason ?? undefined,
+    cancellationReason: b.cancellation_reason ?? undefined,
+    assignedStaff: b.assigned_staff_names ?? [],
+    notificationStatus: b.notified_at
+      ? { notified: true, notifiedAt: b.notified_at, notifiedBy: b.notified_by ?? undefined, method: b.notification_method ?? undefined }
+      : { notified: false },
+    isOverriddenByOwner: b.is_overridden_by_owner,
+    createdAt: b.created_at,
+    adminNotes: b.admin_private_notes ?? undefined,
   };
 }
 
-export function getBookings(): Booking[] {
-  if (typeof window === 'undefined') {
-    return INITIAL_DEMO_BOOKINGS;
-  }
-  if (cachedBookings) {
-    return cachedBookings;
-  }
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_DEMO_BOOKINGS));
-      cachedBookings = INITIAL_DEMO_BOOKINGS;
-      return INITIAL_DEMO_BOOKINGS;
-    }
-    const parsed = JSON.parse(raw);
-    cachedBookings = Array.isArray(parsed) ? parsed : INITIAL_DEMO_BOOKINGS;
-    return cachedBookings;
-  } catch (e) {
-    console.error('Error reading bookings from localStorage:', e);
-    cachedBookings = INITIAL_DEMO_BOOKINGS;
-    return INITIAL_DEMO_BOOKINGS;
+async function loadAllBookings(): Promise<Booking[]> {
+  if (!hasAdminSession()) return EMPTY_BOOKINGS;
+  const all: Booking[] = [];
+  for (let page = 1; ; page++) {
+    const res = await apiRequestRaw<{ data: ApiBooking[]; meta: { hasMore: boolean } }>(
+      `/api/admin/bookings?limit=500&page=${page}`
+    );
+    all.push(...res.data.map(bookingFromApi));
+    if (!res.meta.hasMore) return all;
   }
 }
 
-export function saveBooking(booking: Booking): void {
-  if (typeof window === 'undefined') return;
-  const current = getBookings();
-  const updated = [booking, ...current];
-  cachedBookings = updated;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-  notify();
+const store = createApiStore<Booking[]>(EMPTY_BOOKINGS, loadAllBookings);
+
+const replaceBooking = (list: Booking[], updated: Booking) => list.map((b) => (b.id === updated.id ? updated : b));
+
+/** PATCH /api/admin/bookings/{id} with an action; optimistic local update first. */
+function patchBooking(id: string, body: Record<string, unknown>, optimistic: Partial<Booking>): Booking[] {
+  store.mutate(
+    (list) => list.map((b) => (b.id === id ? { ...b, ...optimistic } : b)),
+    () => apiRequest<ApiBooking>(`/api/admin/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+    (saved, list) => replaceBooking(list, bookingFromApi(saved))
+  );
+  return store.getSnapshot();
+}
+
+// ------------------------------------------------------------- public API
+
+export const subscribeBookings = store.subscribe;
+export const getBookings = store.getSnapshot;
+
+export interface NewAdminBooking {
+  fullName: string;
+  phone: string;
+  telegramUsername?: string;
+  packageId: string;
+  eventDate: string;
+  timeOfDay: string;
+  venue: string;
+  notes: string;
+  paymentMethod: string;
+  status: 'Pending' | 'Confirmed';
+  assignedStaff: string[];
+  isOverriddenByOwner: boolean;
+  overrideReason?: string;
+}
+
+/** Studio-created booking (calendar "Add booking"). Resolves with the saved booking. */
+export async function createAdminBooking(input: NewAdminBooking): Promise<Booking> {
+  const saved = await apiRequest<ApiBooking>('/api/admin/bookings', {
+    method: 'POST',
+    body: {
+      customerName: input.fullName,
+      phone: input.phone,
+      telegramUsername: input.telegramUsername || null,
+      phoneOnly: !input.telegramUsername,
+      packageId: input.packageId,
+      eventDate: input.eventDate,
+      period: periodFromLabel(input.timeOfDay),
+      timeOfDay: input.timeOfDay,
+      venue: input.venue,
+      notes: input.notes,
+      language: 'en',
+      paymentMethod: 'cash',
+      paymentMethodLabel: input.paymentMethod,
+      status: input.status.toLowerCase(),
+      assignedStaff: input.assignedStaff,
+      isOwnerOverride: input.isOverriddenByOwner,
+      overrideReason: input.overrideReason,
+    },
+  });
+  const booking = bookingFromApi(saved);
+  store.set([booking, ...store.getSnapshot()]);
+  notifyDataChanged();
+  return booking;
 }
 
 export interface UpdateBookingOptions {
@@ -285,22 +214,30 @@ export interface UpdateBookingOptions {
   isOverriddenByOwner?: boolean;
 }
 
+const STATUS_ACTIONS: Partial<Record<Booking['status'], string>> = {
+  Confirmed: 'confirm',
+  Rejected: 'reject',
+  Cancelled: 'cancel',
+  Completed: 'mark_completed',
+};
+
 export function updateBooking(id: string, updates: UpdateBookingOptions): Booking[] {
-  if (typeof window === 'undefined') return [];
-  const current = getBookings();
-  const updated = current.map((item) => {
-    if (item.id === id) {
-      return {
-        ...item,
-        ...updates
-      };
-    }
-    return item;
-  });
-  cachedBookings = updated;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-  notify();
-  return updated;
+  const current = getBookings().find((b) => b.id === id);
+  const optimistic: Partial<Booking> = { ...updates };
+
+  if (updates.status && updates.status !== current?.status) {
+    const action = STATUS_ACTIONS[updates.status];
+    if (!action) throw new Error(`Status ${updates.status} cannot be set manually.`);
+    const reason = updates.status === 'Rejected' ? updates.rejectionReason : updates.cancellationReason;
+    return patchBooking(id, { action, reason, adminNotes: updates.adminNotes }, optimistic);
+  }
+  if (updates.assignedStaff) {
+    return patchBooking(id, { action: 'assign_staff', staffNames: updates.assignedStaff }, optimistic);
+  }
+  if (updates.adminNotes !== undefined) {
+    return patchBooking(id, { action: 'admin_notes', notes: updates.adminNotes }, optimistic);
+  }
+  return getBookings();
 }
 
 export function updateBookingStatus(
@@ -328,26 +265,11 @@ export function markBookingNotified(
   adminName: string = 'Studio Admin',
   method: 'telegram' | 'phone_call' | 'copied' = 'telegram'
 ): Booking[] {
-  if (typeof window === 'undefined') return [];
-  const current = getBookings();
-  const updated = current.map((b) => {
-    if (b.id === id) {
-      return {
-        ...b,
-        notificationStatus: {
-          notified: true,
-          notifiedAt: new Date().toISOString(),
-          notifiedBy: adminName,
-          method
-        }
-      };
-    }
-    return b;
-  });
-  cachedBookings = updated;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-  notify();
-  return updated;
+  return patchBooking(
+    id,
+    { action: 'mark_notified', notifiedBy: adminName, method },
+    { notificationStatus: { notified: true, notifiedAt: new Date().toISOString(), notifiedBy: adminName, method } }
+  );
 }
 
 export function assignStaffToBooking(id: string, staff: string[]): Booking[] {
@@ -355,25 +277,28 @@ export function assignStaffToBooking(id: string, staff: string[]): Booking[] {
 }
 
 export function deleteBooking(id: string): Booking[] {
-  if (typeof window === 'undefined') return [];
-  const current = getBookings();
-  const updated = current.filter((item) => item.id !== id);
-  cachedBookings = updated;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-  notify();
-  return updated;
+  store.mutate(
+    (list) => list.filter((b) => b.id !== id),
+    () => apiRequest(`/api/admin/bookings/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  );
+  return store.getSnapshot();
 }
 
+/** Replaces all bookings with the demo set (server must run with HAWI_DEMO_MODE=true). */
 export function resetDemoBookings(): Booking[] {
-  if (typeof window === 'undefined') return INITIAL_DEMO_BOOKINGS;
-  cachedBookings = INITIAL_DEMO_BOOKINGS;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_DEMO_BOOKINGS));
-  notify();
-  return INITIAL_DEMO_BOOKINGS;
+  apiRequest('/api/admin/bookings/reset-demo', { method: 'POST' })
+    .then(() => store.reload())
+    .then(notifyDataChanged)
+    .catch(reportApiError);
+  return store.getSnapshot();
 }
 
-export function generateBookingCode(): string {
-  const year = new Date().getFullYear();
-  const random = Math.floor(1000 + Math.random() * 9000);
-  return `HAWI-${year}-${random}`;
+/** Expires stale pending holds on the server; resolves with the number expired. */
+export async function expireStaleBookings(): Promise<number> {
+  const result = await apiRequest<{ expiredCount: number }>('/api/admin/bookings/expire', { method: 'POST' });
+  if (result.expiredCount > 0) {
+    await store.reload();
+    notifyDataChanged();
+  }
+  return result.expiredCount;
 }

@@ -1,0 +1,57 @@
+{
+  "defaultMaxEventsPerDay": 3,
+  "defaultPeriodLimits": {
+    "morning": 1,
+    "afternoon": 1,
+    "evening": 1
+  },
+  "weekdayLimits": {
+    "0": 3,
+    "1": 1,
+    "2": 1,
+    "3": 1,
+    "4": 2,
+    "5": 3,
+    "6": 4
+  },
+  "dateOverrides": {
+    "2026-11-14": {
+      "date": "2026-11-14",
+      "maxEvents": 3,
+      "notes": "Peak November wedding weekend"
+    },
+    "2026-12-05": {
+      "date": "2026-12-05",
+      "maxEvents": 4,
+      "notes": "Holiday season high demand"
+    }
+  },
+  "blockedDates": {
+    "2026-12-25": {
+      "date": "2026-12-25",
+      "reason": "Christmas Holiday - Studio Closed",
+      "blockedAt": "2026-10-25T08:00:00Z"
+    },
+    "2027-01-07": {
+      "date": "2027-01-07",
+      "reason": "Ethiopian Genna Celebration",
+      "blockedAt": "2026-10-25T08:00:00Z"
+    },
+    "2026-11-03": {
+      "date": "2026-11-03",
+      "reason": "Camera equipment calibration & drone fleet maintenance",
+      "blockedAt": "2026-10-28T12:00:00Z"
+    }
+  },
+  "serviceLimits": {
+    "photographyTeams": 3,
+    "makeupArtists": 2,
+    "studioSessions": 2
+  },
+  "expirationHours": 48,
+  "telegramTemplates": {
+    "en": "Hello [Name], this is Hawi Pictures & Bridal Zone. Your booking [BookingCode] for [Package] on [Date] has been [Status]. Reason: [Reason]. You can book again on our website or call 0988018016.",
+    "om": "Akkam [Name], kun Hawi Pictures & Bridal Zone irraayi. Qabannaan keessan [BookingCode] kan [Package] guyyaa [Date] [Status] ta'eera. Sababni: [Reason]. Marsariitii keenya irra deebitanii qabachuu ykn bilbila 0988018016 fayyadamuu dandeessu.",
+    "am": "ሰላም [Name]፣ ይህ ከሀዊ ፒክቸርስ እና ብራይዳል ዞን ነው። ለ[Package] የተያዘው የቦታ ማስያዣ ቁጥር [BookingCode] ለቀን [Date] [Status] ሆኗል። ምክንያት፦ [Reason]። በእኛ ድህረ ገጽ ላይ እንደገና መያዝ ወይም በ0988018016 መደወል ይችላሉ።"
+  }
+}

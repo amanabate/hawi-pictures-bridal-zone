@@ -1,8 +1,6 @@
-'use client';
-
 import React, { useState, useMemo } from 'react';
-import { useSearchParams } from 'next/navigation';
-import Link from 'next/link';
+import { useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 import {
   Calendar,
   Clock,
@@ -30,13 +28,14 @@ import {
   getPackageTagline,
   getPackageFeatures
 } from '@/data/packages';
-import { saveBooking, generateBookingCode, Booking } from '@/lib/storage';
-import { useManagedPackages, toPublicWeddingPackage, logActivity } from '@/lib/data-store';
+import { Booking, periodFromLabel } from '@/lib/storage';
+import { useManagedPackages, toPublicWeddingPackage } from '@/lib/data-store';
 import {
   useCapacitySettings,
   getCapacityForDate,
   validateTelegramUsername,
-  addWaitlistEntry,
+  joinWaitlist,
+  invalidateAvailability,
   DateCapacityResult
 } from '@/lib/capacity-store';
 import { useLanguage } from '@/lib/language-context';
@@ -46,7 +45,7 @@ import { useAdminSettings } from '@/hooks/use-admin-settings';
 
 export default function BookingForm() {
   const { t, language, formatCurrency } = useLanguage();
-  const searchParams = useSearchParams();
+  const [searchParams] = useSearchParams();
   const preSelectedPackageId = searchParams.get('package');
 
   const managedPackages = useManagedPackages();
@@ -195,21 +194,12 @@ export default function BookingForm() {
     }
 
     try {
-      await fetch('/api/waitlist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: fullName.trim(),
-          phone: phone.trim(),
-          desiredDate: eventDate
-        })
-      });
-
-      addWaitlistEntry({
+      await joinWaitlist({
         fullName: fullName.trim(),
         phone: phone.trim(),
         telegramUsername: isPhoneOnly ? undefined : telegramUsername.trim().replace(/^@+/, ''),
         eventDate,
+        timeOfDay,
         packageId: currentPackage.id,
         packageName: getPackageName(currentPackage, language),
         notes: waitlistNotes.trim()
@@ -221,6 +211,7 @@ export default function BookingForm() {
       }, 3000);
     } catch (err) {
       console.warn('[Waitlist API Error]', err);
+      setErrorMsg(err instanceof Error ? err.message : t('booking.errors.saveFailed'));
     }
   };
 
@@ -258,17 +249,14 @@ export default function BookingForm() {
 
     try {
       // Determine period
-      let period = 'full_day';
-      const timeLower = timeOfDay.toLowerCase();
-      if (timeLower.includes('morning')) period = 'morning';
-      else if (timeLower.includes('afternoon')) period = 'afternoon';
-      else if (timeLower.includes('evening')) period = 'evening';
+      const period = periodFromLabel(timeOfDay);
 
       let normPaymentMethod = 'cbe';
       const pmLower = paymentMethod.toLowerCase();
       if (pmLower.includes('telebirr')) normPaymentMethod = 'telebirr';
       else if (pmLower.includes('abyssinia')) normPaymentMethod = 'abyssinia';
       else if (pmLower.includes('dashen')) normPaymentMethod = 'dashen';
+      else if (pmLower.includes('awash')) normPaymentMethod = 'awash';
       else if (pmLower.includes('cash')) normPaymentMethod = 'cash';
 
       const formData = new FormData();
@@ -279,25 +267,28 @@ export default function BookingForm() {
       formData.append('packageId', currentPackage.id);
       formData.append('eventDate', eventDate);
       formData.append('period', period);
+      formData.append('timeOfDay', timeOfDay);
       formData.append('venue', '');
       formData.append('city', 'Addis Ababa');
       formData.append('notes', notes.trim());
       formData.append('language', clientLanguage);
       formData.append('paymentMethod', normPaymentMethod);
+      formData.append('paymentMethodLabel', paymentMethod);
       formData.append('referenceNumber', referenceNumber.trim() || `TXN-${Date.now().toString().slice(-6)}`);
 
       if (screenshotFile) {
         formData.append('screenshot', screenshotFile);
       }
 
-      const res = await fetch('/api/bookings', {
+      const res = await fetch('/api/public/bookings', {
         method: 'POST',
+        headers: { Accept: 'application/json' },
         body: formData
       });
 
-      const resJson = await res.json();
+      const resJson = await res.json().catch(() => null);
 
-      if (!res.ok || !resJson.success) {
+      if (!res.ok || !resJson?.success) {
         const errObj = resJson?.error;
         let displayError = errObj?.message || t('booking.errors.saveFailed');
         if (errObj?.code === 'DATE_UNAVAILABLE') {
@@ -337,19 +328,13 @@ export default function BookingForm() {
         createdAt: new Date().toISOString()
       };
 
-      // Save client cache
-      saveBooking(newBooking);
+      // The booking now lives on the server; refresh the calendar's availability.
+      invalidateAvailability();
       try {
         localStorage.removeItem('hawi_booking_draft_v1');
       } catch {
         // ignore
       }
-
-      logActivity(
-        'New Booking Received',
-        'bookings',
-        `Reservation ${newBooking.bookingCode} submitted by ${newBooking.fullName} for ${newBooking.eventDate}.`
-      );
 
       setConfirmedBooking(newBooking);
       setIsSubmitting(false);
@@ -433,7 +418,7 @@ export default function BookingForm() {
           </p>
           <div className="pt-2">
             <Link
-              href="/booking/check"
+              to="/booking/check"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--card-subtle)] border border-[var(--border)] text-xs font-semibold text-[var(--gold)] hover:border-[var(--gold)] hover:bg-[var(--surface)] transition-all"
             >
               <Search className="w-3.5 h-3.5" />
@@ -589,7 +574,7 @@ export default function BookingForm() {
                     <span>{t('booking.packageSectionTitle')}</span>
                   </div>
                   <Link
-                    href="/packages"
+                    to="/packages"
                     className="text-xs text-[var(--gold)] hover:underline font-bold"
                   >
                     Compare all packages →
@@ -932,7 +917,6 @@ export default function BookingForm() {
                     <div className="relative rounded-2xl overflow-hidden border border-[var(--gold)] bg-[var(--card-subtle)] p-3 flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3">
                         <div className="w-12 h-12 rounded-lg bg-[var(--surface)] overflow-hidden border border-[var(--border)] shrink-0">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={screenshotPreview}
                             alt="Receipt preview"
@@ -1186,7 +1170,7 @@ export default function BookingForm() {
             {/* Actions */}
             <div className="space-y-2 pt-2">
               <Link
-                href="/admin"
+                to="/admin"
                 className="block w-full py-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#AA771C] text-black font-bold text-xs uppercase tracking-wider hover:opacity-90 shadow-md"
               >
                 {t('booking.confirmation.viewAdminButton')}

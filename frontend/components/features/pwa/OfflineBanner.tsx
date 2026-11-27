@@ -1,5 +1,3 @@
-'use client';
-
 import React from 'react';
 import { WifiOff, RotateCcw } from 'lucide-react';
 import { usePWA } from '@/lib/use-pwa';

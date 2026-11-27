@@ -1,8 +1,6 @@
-'use client';
-
 import React, { useState, useSyncExternalStore, useMemo, useEffect, useCallback } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import { useAdminAuth } from '@/lib/admin-auth-context';
 import {
   LayoutDashboard,
@@ -47,7 +45,8 @@ import {
   Booking,
   getBookings,
   subscribeBookings,
-  INITIAL_DEMO_BOOKINGS,
+  EMPTY_BOOKINGS,
+  expireStaleBookings,
   updateBookingStatus,
   updateBooking,
   markBookingNotified,
@@ -57,17 +56,16 @@ import {
 import {
   useManagedPackages,
   useManagedGallery,
-  useActivityLogs,
-  logActivity
+  useActivityLogs
 } from '@/lib/data-store';
 import {
   useCapacitySettings,
-  checkAndExpireBookings,
   formatTelegramMessage,
   buildTelegramUrl,
   STAFF_ROSTER
 } from '@/lib/capacity-store';
 import { CONTACT_PHONES, PAYMENT_METHODS } from '@/data/packages';
+import { API_ERROR_EVENT } from '@/lib/api-client';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { useLanguage } from '@/lib/language-context';
@@ -106,13 +104,13 @@ const COMMON_REASONS = [
 ];
 
 export default function AdminDashboard() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { logout, user } = useAdminAuth();
   const { t, language, formatCurrency, formatDate } = useLanguage();
   const bookings = useSyncExternalStore(
     subscribeBookings,
     getBookings,
-    () => INITIAL_DEMO_BOOKINGS
+    () => EMPTY_BOOKINGS
   );
   const managedPackages = useManagedPackages();
   const managedGallery = useManagedGallery();
@@ -162,13 +160,24 @@ export default function AdminDashboard() {
 
   // Check and auto-expire timed out bookings on component mount
   useEffect(() => {
-    const expiredCount = checkAndExpireBookings();
-    if (expiredCount > 0) {
-      const timer = setTimeout(() => {
-        showToast(`${expiredCount} pending reservation(s) past time limit marked as Expired.`);
-      }, 500);
-      return () => clearTimeout(timer);
-    }
+    let cancelled = false;
+    expireStaleBookings()
+      .then((expiredCount) => {
+        if (!cancelled && expiredCount > 0) {
+          showToast(`${expiredCount} pending reservation(s) past time limit marked as Expired.`);
+        }
+      })
+      .catch((err) => console.warn('[Expire Bookings]', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
+
+  // Background saves that the server rejected (permissions, validation, conflicts) are rolled back; say why.
+  useEffect(() => {
+    const onApiError = (e: Event) => showToast(`⚠️ ${(e as CustomEvent<{ message: string }>).detail.message}`);
+    window.addEventListener(API_ERROR_EVENT, onApiError);
+    return () => window.removeEventListener(API_ERROR_EVENT, onApiError);
   }, [showToast]);
 
   // PWA Push Notifications state & subscription for new bookings
@@ -299,7 +308,7 @@ export default function AdminDashboard() {
       sessionStorage.clear();
     } catch {}
     logout();
-    router.push('/admin');
+    navigate('/admin');
   };
 
   const confirmLogout = () => {
@@ -314,7 +323,6 @@ export default function AdminDashboard() {
     if (selectedBooking && selectedBooking.id === id) {
       setSelectedBooking({ ...selectedBooking, status: 'Confirmed' });
     }
-    logActivity('Booking Confirmed', 'bookings', `Booking ${id} marked Confirmed by ${currentRole}.`);
     showToast(`Booking ${id} marked as Confirmed!`);
   };
 
@@ -360,11 +368,6 @@ export default function AdminDashboard() {
       setSelectedBooking(updatedBooking);
     }
 
-    logActivity(
-      `Booking ${action}`,
-      'bookings',
-      `Booking ${booking.bookingCode} changed to ${action} (Reason: ${effectiveReason}). Date capacity released.`
-    );
 
     setReasonModalTarget(null);
     showToast(`Booking ${booking.bookingCode} marked as ${action}. Date capacity released.`);
@@ -405,7 +408,6 @@ export default function AdminDashboard() {
       });
     }
 
-    logActivity('Client Notified via Telegram', 'bookings', `Client ${telegramModalBooking.fullName} (${telegramModalBooking.bookingCode}) notified on Telegram by ${currentRole}.`);
     showToast(`Client ${telegramModalBooking.fullName} marked as Notified!`);
     setTelegramModalBooking(null);
   };
@@ -710,7 +712,7 @@ export default function AdminDashboard() {
         <div className="flex-1 overflow-y-auto">
           {/* Studio Brand Header */}
           <div className="p-6 border-b border-[var(--border)]">
-            <Link href="/" className="flex items-center gap-3 group">
+            <Link to="/" className="flex items-center gap-3 group">
               <div className="w-10 h-10 rounded-full bg-[var(--card-subtle)] border border-[var(--gold)] flex items-center justify-center text-[var(--gold)] shadow-sm">
                 <Sparkles className="w-5 h-5 text-[var(--gold)]" />
               </div>
@@ -883,7 +885,7 @@ export default function AdminDashboard() {
                   <div className="hidden lg:block h-8 w-px bg-[var(--border)]" />
                   
                   <Link
-                    href="/booking"
+                    to="/booking"
                     className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-110 active:scale-95 shadow-lg shadow-[var(--gold)]/25 transition-all uppercase tracking-wider whitespace-nowrap"
                   >
                     <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
@@ -2046,7 +2048,6 @@ export default function AdminDashboard() {
               </div>
               {selectedBooking.paymentScreenshot ? (
                 <div className="rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--card-subtle)] max-h-72 flex items-center justify-center p-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={selectedBooking.paymentScreenshot}
                     alt="Payment receipt proof"

@@ -230,9 +230,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. STATIC NEXT.JS CHUNKS & GOOGLE FONTS: Cache-First
+  // 3. STATIC BUILD ASSETS (Vite content-hashed /assets/*) & GOOGLE FONTS: Cache-First
   const isStaticChunk =
-    url.pathname.startsWith('/_next/static/') ||
+    url.pathname.startsWith('/assets/') ||
     url.hostname === 'fonts.googleapis.com' ||
     url.hostname === 'fonts.gstatic.com';
 
@@ -262,7 +262,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   /**
    * PLACEHOLDER: Server-Side Web Push Notification Payload
-   * When the backend server (Node.js/Next API/Firebase) issues a push:
+   * When the backend server (Laravel API or a push service) issues a push:
    * webpush.sendNotification(subscription, JSON.stringify({
    *   title: "New Booking Received",
    *   body: "Bride: Bethlehem - Special Package on Nov 14",

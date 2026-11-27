@@ -1,7 +1,5 @@
-'use client';
-
 import React from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router';
 import { Phone, MapPin, Clock, Sparkles, Heart, Camera, Send, MessageCircle, ExternalLink } from 'lucide-react';
 import { OWNER_PLACEHOLDERS } from '@/data/about';
 import { useLanguage } from '@/lib/language-context';
@@ -86,42 +84,42 @@ export default function Footer() {
             </h4>
             <ul className="space-y-2 text-xs text-[var(--text-muted)]">
               <li>
-                <Link href="/" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/" className="hover:text-[var(--gold)] transition-colors">
                   {t('nav.home')}
                 </Link>
               </li>
               <li>
-                <Link href="/#services" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/#services" className="hover:text-[var(--gold)] transition-colors">
                   {t('nav.services')}
                 </Link>
               </li>
               <li>
-                <Link href="/#gallery" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/#gallery" className="hover:text-[var(--gold)] transition-colors">
                   {t('nav.gallery')}
                 </Link>
               </li>
               <li>
-                <Link href="/#about" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/#about" className="hover:text-[var(--gold)] transition-colors">
                   {t('nav.about')}
                 </Link>
               </li>
               <li>
-                <Link href="/#contact" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/#contact" className="hover:text-[var(--gold)] transition-colors">
                   {t('nav.contact')}
                 </Link>
               </li>
               <li>
-                <Link href="/packages" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/packages" className="hover:text-[var(--gold)] transition-colors">
                   {t('nav.packages')}
                 </Link>
               </li>
               <li>
-                <Link href="/booking" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/booking" className="hover:text-[var(--gold)] transition-colors">
                   {t('nav.booking')}
                 </Link>
               </li>
               <li>
-                <Link href="/admin" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/admin" className="hover:text-[var(--gold)] transition-colors">
                   {t('nav.admin')}
                 </Link>
               </li>
@@ -202,13 +200,13 @@ export default function Footer() {
           </div>
           <div className="flex flex-wrap items-center gap-4 sm:gap-6">
             <PWAInstallButton variant="footer" />
-            <Link href="/packages" className="hover:text-[var(--gold)] transition-colors">
+            <Link to="/packages" className="hover:text-[var(--gold)] transition-colors">
               {t('footer.pricingLink')}
             </Link>
-            <Link href="/booking" className="hover:text-[var(--gold)] transition-colors">
+            <Link to="/booking" className="hover:text-[var(--gold)] transition-colors">
               {t('footer.reservationsLink')}
             </Link>
-            <Link href="/admin" className="hover:text-[var(--gold)] transition-colors">
+            <Link to="/admin" className="hover:text-[var(--gold)] transition-colors">
               {t('footer.adminLink')}
             </Link>
           </div>

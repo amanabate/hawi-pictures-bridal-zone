@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useState, useMemo } from 'react';
 import {
   Calendar as CalendarIcon,
@@ -19,7 +17,7 @@ import {
   X,
   AlertCircle
 } from 'lucide-react';
-import { Booking, saveBooking, generateBookingCode, assignStaffToBooking } from '@/lib/storage';
+import { Booking, createAdminBooking, assignStaffToBooking } from '@/lib/storage';
 import {
   useCapacitySettings,
   getCapacityForDate,
@@ -27,7 +25,7 @@ import {
   StaffMember,
   DateCapacityResult
 } from '@/lib/capacity-store';
-import { useManagedPackages, logActivity } from '@/lib/data-store';
+import { useManagedPackages } from '@/lib/data-store';
 import { useLanguage } from '@/lib/language-context';
 import { useServerDate } from '@/hooks/use-server-date';
 
@@ -186,7 +184,6 @@ export default function AdminCalendarView({
     }
 
     assignStaffToBooking(bookingId, updatedStaff);
-    logActivity('Staff Assigned', 'bookings', `Assigned staff [${updatedStaff.join(', ')}] to booking ${targetBooking.bookingCode}.`);
     onShowToast(`Updated crew for ${targetBooking.bookingCode}`);
   };
 
@@ -214,7 +211,7 @@ export default function AdminCalendarView({
     setShowAddModal(true);
   };
 
-  const handleCreateBookingSubmit = (e: React.FormEvent) => {
+  const handleCreateBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newClientName.trim() || !newClientPhone.trim()) {
       onShowToast('Client name and phone are required.');
@@ -224,46 +221,32 @@ export default function AdminCalendarView({
     const pkg = managedPackages.find((p) => p.id === newPackageId) || managedPackages[0];
     const isOverridden = selectedDayCapacity.isFull;
 
-    const newBooking: Booking = {
-      id: generateBookingCode(),
-      bookingCode: generateBookingCode(),
-      fullName: newClientName.trim(),
-      phone: newClientPhone.trim(),
-      telegramUsername: newClientTelegram.trim().replace(/^@+/, '') || undefined,
-      isPhoneOnly: !newClientTelegram.trim(),
-      clientLanguage: 'en',
-      packageId: pkg.id,
-      packageName: pkg.name,
-      packagePrice: pkg.priceDisplay,
-      priceNumeric: pkg.price,
-      depositRequired: pkg.depositAmount,
-      eventDate: selectedDayStr,
-      timeOfDay: newPeriod,
-      venue: newVenue.trim(),
-      notes: isOverridden ? `[Owner Override on Full Date] Created by ${currentRole}` : 'Admin direct entry',
-      paymentMethod: 'In-Studio Cash Deposit',
-      status: 'Confirmed',
-      assignedStaff: newStaff,
-      isOverriddenByOwner: isOverridden,
-      notificationStatus: {
-        notified: false
-      },
-      createdAt: new Date().toISOString()
-    };
+    try {
+      const newBooking = await createAdminBooking({
+        fullName: newClientName.trim(),
+        phone: newClientPhone.trim(),
+        telegramUsername: newClientTelegram.trim().replace(/^@+/, '') || undefined,
+        packageId: pkg.id,
+        eventDate: selectedDayStr,
+        timeOfDay: newPeriod,
+        venue: newVenue.trim(),
+        notes: isOverridden ? `[Owner Override on Full Date] Created by ${currentRole}` : 'Admin direct entry',
+        paymentMethod: 'In-Studio Cash Deposit',
+        status: 'Confirmed',
+        assignedStaff: newStaff,
+        isOverriddenByOwner: isOverridden,
+        overrideReason: isOverridden ? `Capacity override on full date by ${currentRole}` : undefined
+      });
 
-    saveBooking(newBooking);
-    logActivity(
-      isOverridden ? 'Capacity Override Booking Created' : 'Direct Booking Created',
-      'bookings',
-      `${currentRole} added reservation ${newBooking.bookingCode} for ${newBooking.eventDate} (${isOverridden ? 'OVER CAPACITY' : 'Normal capacity'}).`
-    );
-
-    onShowToast(`Booking ${newBooking.bookingCode} added successfully!`);
-    setShowAddModal(false);
-    setNewClientName('');
-    setNewClientPhone('');
-    setNewClientTelegram('');
-    setNewStaff([]);
+      onShowToast(`Booking ${newBooking.bookingCode} added successfully!`);
+      setShowAddModal(false);
+      setNewClientName('');
+      setNewClientPhone('');
+      setNewClientTelegram('');
+      setNewStaff([]);
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : 'Could not add booking.');
+    }
   };
 
   return (

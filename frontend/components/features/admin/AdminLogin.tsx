@@ -1,14 +1,11 @@
-'use client';
-
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useNavigate } from 'react-router';
 import { useAdminAuth } from '@/lib/admin-auth-context';
 import { Sparkles, Lock, User, AlertCircle, Eye, EyeOff, Camera, Heart } from 'lucide-react';
 import { useLanguage } from '@/lib/language-context';
-import Image from 'next/image';
 
 export default function AdminLogin() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { login } = useAdminAuth();
   const { t } = useLanguage();
   const [identifier, setIdentifier] = useState('');
@@ -25,7 +22,7 @@ export default function AdminLogin() {
     try {
       const success = await login(identifier, password);
       if (success) {
-        router.push('/admin');
+        navigate('/admin');
       } else {
         setError('Invalid credentials. Please check your username/email/phone and password.');
       }

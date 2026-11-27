@@ -1,7 +1,5 @@
-'use client';
-
 import React from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router';
 import { Camera, Crown, Sparkles, Palette, Heart, ArrowRight, Calendar } from 'lucide-react';
 import { SERVICES_SECTION_DATA, ServiceItem, getServiceName, getServiceDescription } from '@/data/services';
 import { useLanguage } from '@/lib/language-context';
@@ -87,7 +85,7 @@ export default function ServicesSection() {
                 {/* Bottom CTA: Book Now Button */}
                 <div className="relative z-10 pt-5 mt-4 border-t border-[var(--border)]/70">
                   <Link
-                    href={service.bookingUrl}
+                    to={service.bookingUrl}
                     className="w-full py-2.5 px-4 rounded-full text-xs font-bold flex items-center justify-center gap-2 bg-[var(--card-subtle)] text-[var(--text)] border border-[var(--border)] hover:bg-[var(--gold)] hover:text-[#141008] hover:border-[var(--gold)] transition-all duration-200 shadow-sm group/btn"
                   >
                     <Calendar className="w-3.5 h-3.5 text-[var(--gold)] group-hover/btn:text-[#141008] transition-colors" />
@@ -103,7 +101,7 @@ export default function ServicesSection() {
         {/* View Packages Button under the Grid */}
         <div className="text-center pt-2">
           <Link
-            href={viewPackagesUrl}
+            to={viewPackagesUrl}
             className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-[#141008] bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-110 active:scale-95 shadow-md hover:shadow-lg hover:shadow-[var(--gold)]/25 transition-all"
           >
             <Sparkles className="w-4 h-4 text-[#141008]" />

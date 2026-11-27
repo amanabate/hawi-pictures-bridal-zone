@@ -1,6 +1,5 @@
-'use client';
-
 import { useEffect, useState } from 'react';
+import { apiRequest } from '@/lib/api-client';
 
 export interface AdminSettings {
   minimumDaysAhead: number;
@@ -9,6 +8,11 @@ export interface AdminSettings {
     afternoon: string;  // "17:00"
     evening: string;    // "23:59"
   };
+}
+
+interface ApiBookingPolicies {
+  booking_min_days_ahead: number;
+  period_end_times: AdminSettings['periodEndTimes'];
 }
 
 interface UseAdminSettingsResult {
@@ -27,20 +31,13 @@ export function useAdminSettings(): UseAdminSettingsResult {
     try {
       setLoading(true);
       setError(null);
-      
-      const response = await fetch('/api/admin/settings', {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+
+      // Public endpoint: the booking form reads these policies too.
+      const data = await apiRequest<ApiBookingPolicies>('/api/admin/settings', { auth: false });
+      setSettings({
+        minimumDaysAhead: data.booking_min_days_ahead,
+        periodEndTimes: data.period_end_times,
       });
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch settings: ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      setSettings(data.settings);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to fetch admin settings';
       setError(message);

@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useState } from 'react';
 import {
   Calendar,
@@ -22,7 +20,6 @@ import {
   DEFAULT_CAPACITY_SETTINGS,
   formatTelegramMessage
 } from '@/lib/capacity-store';
-import { logActivity } from '@/lib/data-store';
 import { useLanguage } from '@/lib/language-context';
 
 interface CapacityManagerProps {
@@ -48,7 +45,6 @@ export default function CapacityManager({ onShowToast }: CapacityManagerProps) {
 
   const handleSaveAll = () => {
     saveCapacitySettings(settings);
-    logActivity('Capacity Settings Updated', 'system', 'Admin modified studio capacity limits and Telegram notification templates.');
     onShowToast('Capacity and Telegram settings saved successfully.');
   };
 
@@ -66,7 +62,6 @@ export default function CapacityManager({ onShowToast }: CapacityManagerProps) {
     const newSettings = { ...settings, dateOverrides: updatedOverrides };
     setSettings(newSettings);
     saveCapacitySettings(newSettings);
-    logActivity('Date Override Added', 'bookings', `Custom capacity (${overrideMax} events) set for ${overrideDate}.`);
     setOverrideDate('');
     setOverrideNotes('');
     onShowToast(`Capacity override set for ${overrideDate}`);
@@ -95,7 +90,6 @@ export default function CapacityManager({ onShowToast }: CapacityManagerProps) {
     const newSettings = { ...settings, blockedDates: updatedBlocked };
     setSettings(newSettings);
     saveCapacitySettings(newSettings);
-    logActivity('Date Blocked', 'bookings', `Date ${blockDate} blocked with reason: "${blockReason}".`);
     setBlockDate('');
     setBlockReason('');
     onShowToast(`Date ${blockDate} is now blocked for reservations.`);
@@ -107,7 +101,6 @@ export default function CapacityManager({ onShowToast }: CapacityManagerProps) {
     const newSettings = { ...settings, blockedDates: updatedBlocked };
     setSettings(newSettings);
     saveCapacitySettings(newSettings);
-    logActivity('Date Unblocked', 'bookings', `Date ${dateKey} unblocked.`);
     onShowToast(`Unblocked ${dateKey}`);
   };
 

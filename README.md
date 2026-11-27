@@ -1,175 +1,177 @@
-# Hawi Pictures & Bridal Zone - Backend Architecture & Integration Guide
-**Wedding Photography, Bridal Salon & Aadaa Cultural Wear (Addis Ababa, Ethiopia)**
+# Hawi Pictures & Bridal Zone
 
----
+Wedding photography, bridal salon and Aadaa cultural wear studio in Addis Ababa, Ethiopia.
+Public website with online booking, plus a studio admin dashboard (bookings, calendar,
+capacity, packages, gallery, activity log, reports). Trilingual: Afaan Oromoo, English, Amharic.
 
-## 1. Executive Summary
+## Architecture
 
-This document describes the complete production-grade backend for **Hawi Pictures & Bridal Zone**, integrating PostgreSQL via Supabase, Row Level Security (RLS), atomic concurrency-locked booking creation, dual storage buckets (private receipts & public gallery), role-based administration (Owner, Receptionist, Staff), Telegram notification tracking, and automated 15-minute hold expiration.
+| Component | Technology |
+|---|---|
+| Frontend | React 19 + TypeScript, Vite 8, React Router 7, Tailwind CSS 4 (`frontend/`) |
+| Backend | PHP 8.5, Laravel 13 (`backend/`) |
+| Database | MySQL 8 |
+| ORM | Laravel Eloquent |
+| Auth | Laravel Sanctum bearer tokens (12-hour expiry) |
 
-The existing frontend design, light/dark themes, trilingual support (**Afaan Oromoo (OM)**, **English (EN)**, **Amharic (AM)**), and Progressive Web App (PWA) offline capabilities are fully preserved.
+The browser only talks to the frontend origin. `/api/*` and uploaded files under `/storage/*`
+are proxied to Laravel (Vite dev/preview proxy locally; your web server in production).
 
----
+```
+frontend/   React app: src/ (entry, routes, layouts, pages), components/, lib/ (API client + stores), constants/, locales/
+backend/    Laravel API: app/ (controllers, services, models), database/ (migrations, seeders, seed data), tests/
+```
 
-## 2. Database Architecture (PostgreSQL / Supabase)
+## Local setup
 
-### 2.1 Table Schemas & Relations
-1. **`profiles`**: User profiles linked to `auth.users(id)` with roles: `owner`, `receptionist`, `staff`, `client`.
-2. **`packages`**: The 9 real flyer packages with complete Afaan Oromoo flyer item lists, codes (`PKG-SPECIAL`, `PKG-01` to `PKG-08`), pricing in Ethiopian Birr (ETB), deposit rules, badges (`special`, `popular`), sort order, and soft-delete (`deleted_at`) with 30-day restore.
-3. **`services`**: Photography (Studio and 4K Video), Bridal, Beauty, Makeup, and Aadaa (Traditional).
-4. **`gallery_items`**: Portfolio media by category (`wedding`, `bridal`, `makeup`, `traditional`, `studio`), type (`image`, `video_link`), captions in 3 languages, and soft-delete.
-5. **`bookings`**: Customer bookings with unique sequence-generated code (`HAWI-0001`), customer phone (Ethiopian `09xxxxxxxx`), optional Telegram handle, snapshot of package details at booking time, date, period (`morning`, `afternoon`, `evening`, `full_day`), venue, hold expiration (`hold_expires_at = now() + 48 hours`), assigned staff, and notification logs.
-6. **`payments`**: Transaction records linked to bookings, amount, payment method (`telebirr`, `cbe`, `abyssinia`, `dashen`, `cash`), reference number, private screenshot storage path, and duplicate reference number detection flag (`is_duplicate_ref`).
-7. **`capacity_rules`**: Base studio daily limits (`default_per_day: 4`, `default_per_period: 2`) and day-of-week limits (`per_weekday` where Fri=5, Sat=6).
-8. **`capacity_overrides`**: Date-specific capacity overrides (`max_per_day`, `max_per_period`, `note`).
-9. **`blocked_dates`**: Studio maintenance or holiday blocks (`date`, `reason`).
-10. **`waitlist`**: Priority waitlist submissions when desired dates are at full capacity.
-11. **`reviews`**: Customer ratings (1-5) and testimonials with moderation (`pending`, `approved`, `hidden`).
-12. **`site_settings`**: Studio phone numbers (`0988018016`, `0914878007`), social links, bank and Telebirr account numbers, cancellation policy, Telegram templates, and Hubachiisa notice.
-13. **`activity_log`**: Strictly **insert-only** immutable audit log (`id`, `actor_name`, `action`, `entity`, `entity_id`, `before`, `after`, `created_at`). Updates and deletes are permanently forbidden via triggers.
+Requirements: PHP 8.3+ (8.5 used) with `pdo_mysql mbstring xml curl zip bcmath gd intl`, Composer,
+MySQL 8, Node.js 20.19+ (or 22.12+) with npm.
 
-### 2.2 Migrations Directory Structure
-All ordered SQL migration files are located in `/supabase/migrations/`:
-- `001_initial_schema.sql` - Core tables, enums, sequences, indexes, and updated_at triggers.
-- `002_row_level_security.sql` - Comprehensive RLS policies and immutable log trigger.
-- `003_storage_buckets.sql` - Storage bucket definitions and object policies.
-- `004_functions_and_triggers.sql` - `get_availability()`, `create_booking_atomic()`, `check_and_expire_bookings()`.
-- `005_seed_data.sql` - Real flyer package prices, flyer notice, services, contacts, and bank accounts.
-- `seed.sql` - Master reset seed file for Supabase CLI.
+### 1. Database
 
----
-
-## 3. Security & Storage (Row Level Security)
-
-### 3.1 Role Hierarchy & Permissions
-- **Public**:
-  - Read-only access to active packages, visible services, visible gallery items, approved reviews, and public settings.
-  - No direct write access to bookings or payments tables. All submissions route through server API handlers.
-- **Client**:
-  - Read access to their own bookings via authenticated profile phone matching.
-- **Staff**:
-  - Read access only to bookings assigned to them.
-- **Receptionist**:
-  - Manage bookings, calendar, gallery, reviews, waitlist, and edit package content.
-  - Cannot delete packages, alter package prices, change staff roles, or override capacity.
-- **Owner**:
-  - Full administrative access: pricing, capacity overrides with mandatory reason, staff assignments, activity logs.
-
-### 3.2 Storage Buckets
-- **`payment-screenshots` (Private)**:
-  - Accessible only by Owner and Receptionist via short-lived signed URLs (15 minutes).
-  - Maximum size: 10MB.
-  - Validated by content magic bytes (JPG, PNG, WEBP).
-- **`gallery` (Public)**:
-  - Public read access for portfolio images.
-  - Upload and deletion restricted to Owner and Receptionist.
-
----
-
-## 4. API Endpoints Inventory
-
-| Method | Endpoint | Description | Auth / Role |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/bookings` | Atomic booking creation with concurrency lock & file check | Public (Rate-limited) |
-| `GET` | `/api/bookings/check` | Check status by `code` AND `phone` | Public |
-| `GET` | `/api/availability` | Monthly date & period availability (`?month=YYYY-MM`) | Public |
-| `GET` | `/api/packages` | List active, non-deleted packages | Public |
-| `GET` | `/api/services` | List visible services | Public |
-| `GET` | `/api/gallery` | List visible gallery items (`?category=...`) | Public |
-| `GET` | `/api/reviews` | List approved customer reviews | Public |
-| `POST` | `/api/reviews` | Submit a customer review (status: pending) | Public |
-| `POST` | `/api/waitlist` | Join priority waitlist for full dates | Public |
-| `GET` | `/api/settings/public` | Public contacts, accounts, and flyer notice | Public |
-| `POST` | `/api/admin/auth` | Verify admin PIN & session role | Staff / Admin |
-| `GET` | `/api/admin/bookings` | Filtered, searchable, paginated bookings list | Staff / Admin |
-| `POST` | `/api/admin/bookings` | Manual booking creation with optional owner override | Receptionist / Owner |
-| `PATCH`| `/api/admin/bookings/[id]` | Status updates (confirm, reject, cancel, balance, staff) | Receptionist / Owner |
-| `GET` | `/api/admin/bookings/[id]/screenshot` | Generate short-lived signed URL for payment receipt | Receptionist / Owner |
-| `GET` | `/api/admin/packages` | List all packages (including drafts/trash) | Staff / Admin |
-| `POST` | `/api/admin/packages` | Create new package | Owner |
-| `PATCH`| `/api/admin/packages/[id]` | Update, duplicate, or restore package | Receptionist / Owner |
-| `DELETE`| `/api/admin/packages/[id]` | Soft delete (blocked if package has bookings) | Owner |
-| `GET` | `/api/admin/gallery` | List all gallery items | Staff / Admin |
-| `POST` | `/api/admin/gallery` | Upload new photo or video link | Receptionist / Owner |
-| `PATCH`| `/api/admin/gallery` | Bulk hide, show, delete, move, or reorder gallery items | Receptionist / Owner |
-| `GET` | `/api/admin/capacity` | Get capacity rules, overrides, and blocked dates | Staff / Admin |
-| `POST` | `/api/admin/capacity` | Update rules, set overrides, or block dates | Owner |
-| `GET` | `/api/admin/reports` | Summary reports or downloadable Excel/CSV (`?export=excel`) | Receptionist / Owner |
-| `GET` | `/api/admin/activity-log` | View immutable audit logs | Receptionist / Owner |
-| `GET/POST`| `/api/cron/expire-bookings` | 15-minute cron for 24h reminders & 48h expiration | System / Cron |
-| `GET` | `/api/admin/tests` | Execute automated backend test suite | Admin |
-
----
-
-## 5. Automated Verification Tests
-
-Automated backend unit and integration tests are located in `/tests/backend.test.ts`. Run them via API at:
-`GET /api/admin/tests`
-
-The test suite validates:
-1. **Concurrency lock**: Two customers attempting to book the final slot simultaneously (one succeeds, the other receives `DATE_UNAVAILABLE`).
-2. **Capacity counting by status**: Verifies `pending` and `confirmed` bookings count towards daily limits; `rejected`, `cancelled`, and `expired` do not.
-3. **Blocked date enforcement**: Blocks booking attempts on studio maintenance dates.
-4. **Owner capacity override**: Requires mandatory reason and logs to immutable activity log.
-5. **Duplicate reference number detection**: Flags duplicate transaction numbers.
-6. **File validation**: Validates magic bytes (JPG, PNG, WEBP) and 10MB size limit.
-7. **Status check authorization**: Proves wrong phone number rejects access.
-8. **Role permission boundaries**: Enforces that Receptionist cannot delete packages or change prices.
-9. **48-hour expiration cron**: Verifies pending reservations past 48 hours are transitioned to `expired`, date capacity is freed, and booking is flagged as "not notified".
-
----
-
-## 6. Supabase Deployment & Setup Guide
-
-### Step 1: Create Supabase Project
-1. Log in to [supabase.com](https://supabase.com) and create a new project.
-2. Select your closest region (e.g. `eu-central-1` Frankfurt or `me-central-1` Dubai).
-
-### Step 2: Apply SQL Migrations
-In the Supabase Dashboard, open the **SQL Editor** and run the migration files in numerical order:
-1. Copy & run `supabase/migrations/001_initial_schema.sql`
-2. Copy & run `supabase/migrations/002_row_level_security.sql`
-3. Copy & run `supabase/migrations/003_storage_buckets.sql`
-4. Copy & run `supabase/migrations/004_functions_and_triggers.sql`
-5. Copy & run `supabase/migrations/005_seed_data.sql`
-
-Alternatively, using the Supabase CLI:
 ```bash
-supabase db push
-# or
-supabase db reset
+sudo mysql -e "CREATE DATABASE hawi CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'hawi'@'localhost' IDENTIFIED BY 'choose-a-password';
+GRANT ALL ON hawi.* TO 'hawi'@'localhost'; FLUSH PRIVILEGES;"
 ```
 
-### Step 3: Configure Environment Variables
-Copy `.env.example` to `.env.local` and provide your project keys:
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+### 2. Backend
+
+```bash
+cd backend
+composer install
+cp .env.example .env            # set DB_PASSWORD (and DB_HOST/PORT if different)
+php artisan key:generate
+php artisan migrate --seed      # schema + packages, services, gallery, settings, capacity, reviews, admin accounts
+php artisan storage:link
+sudo mysql hawi < database/sql/activity_log_triggers.sql   # once: makes the audit log append-only in MySQL
+composer serve                  # API on http://127.0.0.1:8000 (12 MB upload limit)
+php artisan schedule:work       # separate terminal: expires stale booking holds every 15 minutes
 ```
 
-### Step 4: Schedule the 15-Minute Expiry Cron
-In Supabase Dashboard -> **Database** -> **Extensions**, enable `pg_cron`.
-Then run:
-```sql
-SELECT cron.schedule(
-  'expire-hawi-bookings-every-15-mins',
-  '*/15 * * * *',
-  $$ SELECT public.check_and_expire_bookings(); $$
-);
+The trigger step is separate because MySQL requires the SUPER privilege to create triggers when
+binary logging is on; the migration creates them itself when the app user is allowed to, and the
+application refuses audit-log edits either way.
+
+### 3. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev                     # http://127.0.0.1:3000, proxies /api and /storage to BACKEND_URL
 ```
-Alternatively, configure a webhook in Vercel Cron or GitHub Actions calling `POST /api/cron/expire-bookings`.
 
----
+`BACKEND_URL` (default `http://127.0.0.1:8000`) can be set in `frontend/.env.local`.
 
-## 7. Go-Live Checklist & Human Decisions Required
+### Admin sign-in
 
-| Item | Status | Action Required |
-| :--- | :--- | :--- |
-| Database Schema & RLS | **Completed** | Run migrations on target Supabase instance. |
-| Real Flyer Seed Packages | **Completed** | Flyer packages 1ffaa to 8ffaa and Special Package seeded. |
-| Deposit Values | **Decision Needed** | Deposit amounts were left empty as requested; owner can set either fixed Birr or percentage per package in Admin -> Packages. |
-| Telegram Bot Token | **Decision Needed** | Register bot with `@BotFather` on Telegram and set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_CHAT_ID` in `.env.local`. |
-| Admin PINs | **Ready** | Default PINs are configured (`hawi2026`, `reception123`, `staff123`). Change to custom private PINs in production. |
-| Telebirr & Bank Accounts | **Configured** | Populated with real studio contact (`0988018016`) and placeholder bank accounts. Update in Admin -> Settings if bank accounts change. |
-# hawi-pictures-bridal-zone
+Seeded accounts (local environment, unless `ADMIN_*_PASSWORD` is set in `backend/.env` before seeding):
+
+| Username / email / phone | Password | Role |
+|---|---|---|
+| `admin` / `admin@hawipictures.com` / `0988018016` | `admin123` | Studio Owner |
+| `receptionist` / `reception@hawipictures.com` / `0914878007` | `reception123` | Receptionist |
+
+Outside the local environment, seeding generates random passwords and prints them once. Change
+local passwords before going live.
+
+`HAWI_DEMO_MODE=true` also seeds sample bookings and enables "Reset demo bookings" in the dashboard.
+Never enable it on a live studio: the reset deletes all bookings.
+
+## Roles
+
+| Action | Owner | Receptionist | Staff |
+|---|---|---|---|
+| View bookings | all | all | only bookings assigned to them |
+| Create / confirm / reject / cancel / reschedule bookings, record payments, assign staff | ✓ | ✓ | |
+| Book over capacity (with a reason) | ✓ | | |
+| Delete bookings | ✓ | | |
+| Edit package content | ✓ | ✓ | |
+| Create packages, change prices, trash or delete packages | ✓ | | |
+| Manage gallery | ✓ | ✓ | |
+| Block / unblock dates, edit Telegram templates | ✓ | ✓ | |
+| Change capacity limits and date overrides | ✓ | | |
+| Change booking policies (minimum notice, period end times) | ✓ | | |
+| Activity log, reports, CSV export | ✓ | ✓ | |
+
+All rules are enforced by the API.
+
+## API
+
+Responses use `{ "success": true, "data": ... }`, or
+`{ "success": false, "error": { "code", "messageKey", "message" } }` on failure.
+
+Public:
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/server-date` | Current date/time in Africa/Addis_Ababa |
+| GET | `/api/public/packages` | Active packages |
+| GET | `/api/public/services` | Visible services |
+| GET | `/api/public/gallery?category=` | Visible gallery items |
+| GET | `/api/public/settings/public` | Phones, social links, address, hours, payment accounts, policies |
+| GET | `/api/public/availability?month=YYYY-MM` | Per-day capacity status (no customer data) |
+| POST | `/api/public/bookings` | Multipart (optional JPG/PNG/WEBP screenshot, max 10 MB) or JSON; 5/min per IP and per phone |
+| GET | `/api/public/bookings/check?code=&phone=` | Booking status (code and phone must both match) |
+| POST | `/api/public/waitlist` | Join the waitlist for a full date |
+| GET, POST | `/api/public/reviews` | Approved reviews; new reviews wait for moderation |
+| GET | `/api/admin/settings` | Booking policies (read by the booking form) |
+
+Admin (send `Authorization: Bearer <token>`):
+
+| Method | Path |
+|---|---|
+| POST | `/api/admin/login` (`identifier`, `password`), `/api/admin/auth` (PIN, disabled unless `ADMIN_*_PIN` set), `/api/admin/logout` |
+| GET | `/api/admin/me` |
+| GET, POST | `/api/admin/bookings` |
+| PATCH, DELETE | `/api/admin/bookings/{id}` (`action`: confirm, reject, cancel, reschedule, record_balance, assign_staff, mark_notified, admin_notes, mark_completed) |
+| GET | `/api/admin/bookings/{id}/screenshot` (15-minute signed link) |
+| POST | `/api/admin/bookings/expire`, `/api/admin/bookings/reset-demo` |
+| GET, POST, PATCH | `/api/admin/packages`; PATCH, DELETE `/api/admin/packages/{id}` |
+| GET, POST, PATCH | `/api/admin/gallery`; PATCH `/api/admin/gallery/{id}` |
+| GET, POST | `/api/admin/capacity` (`action`: update_rules, update_templates, set_override, delete_override, block_date, unblock_date) |
+| GET | `/api/admin/activity-log`, `/api/admin/reports` (`?export=csv`) |
+| PUT | `/api/admin/settings` |
+| GET, POST | `/api/cron/expire-bookings` (needs `Authorization: Bearer $CRON_SECRET`; only for external schedulers) |
+
+## Business rules
+
+- Capacity per date: a blocked date comes first, then a date override, then the weekday limit, then the default.
+  Pending and confirmed bookings hold a slot. Each period (morning, afternoon, evening) has its own limit,
+  and a full-day booking occupies all three.
+- Bookings are created under a per-date MySQL lock, so two customers cannot take the last slot at once.
+- Pending bookings hold their date for 48 hours (configurable), then expire automatically. They also
+  expire if the event date passes unconfirmed.
+- Booking codes are `HAWI-<year>-<sequence>`. A deposit is snapshotted at booking time (30% unless the
+  package defines one). Duplicate payment reference numbers are flagged.
+- The activity log is append-only.
+
+## Tests
+
+```bash
+cd backend && php artisan test     # 65 feature tests against MySQL database `hawi_test`
+cd frontend && npm run build       # type check + production build
+cd frontend && npm run lint
+```
+
+The backend tests need a `hawi_test` database that the `.env` database user can access.
+
+## Production
+
+1. Backend: run under PHP-FPM with `APP_ENV=production`, `APP_DEBUG=false`, and real passwords in `.env`.
+   Set `upload_max_filesize=12M` and `post_max_size=16M`. Add the scheduler cron:
+   `* * * * * cd /path/backend && php artisan schedule:run`.
+2. Frontend: `npm run build`, then serve `frontend/dist/`. Send unknown paths to `index.html` and
+   proxy `/api/` and `/storage/` to Laravel. Example nginx:
+
+```nginx
+server {
+    root /path/frontend/dist;
+    location /api/     { proxy_pass http://127.0.0.1:8000; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; client_max_body_size 16m; }
+    location /storage/ { proxy_pass http://127.0.0.1:8000; }
+    location /         { try_files $uri /index.html; }
+}
+```
+
+If the proxy is not on the same machine as Laravel, add its address to `trustProxies` in
+`backend/bootstrap/app.php` so rate limiting sees real client IPs.

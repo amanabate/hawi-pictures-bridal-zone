@@ -1,8 +1,7 @@
-'use client';
-
 import { useSyncExternalStore } from 'react';
-import { Booking, getBookings } from '@/lib/storage';
-import { logActivity } from '@/lib/data-store';
+import { apiRequest, hasAdminSession, notifyDataChanged, reportApiError } from '@/lib/api-client';
+import { createApiStore } from '@/lib/stores/api-store';
+import { Booking, getBookings, periodFromLabel } from '@/lib/storage';
 
 // ==========================================
 // 1. CAPACITY SETTINGS & TYPES
@@ -45,19 +44,6 @@ export interface CapacitySettings {
   };
 }
 
-export interface WaitlistEntry {
-  id: string;
-  fullName: string;
-  phone: string;
-  telegramUsername?: string;
-  eventDate: string;
-  packageId?: string;
-  packageName?: string;
-  notes?: string;
-  createdAt: string;
-  status: 'waiting' | 'contacted' | 'resolved';
-}
-
 export interface StaffMember {
   id: string;
   name: string;
@@ -73,11 +59,7 @@ export const STAFF_ROSTER: StaffMember[] = [
   { id: 'staff-5', name: 'Henok Fisseha', role: 'Lead Photographer', phone: '0930129845' }
 ];
 
-// Default storage keys
-const CAPACITY_KEY = 'hawi_capacity_settings_v1';
-const WAITLIST_KEY = 'hawi_booking_waitlist_v1';
-
-// Initial default settings
+/** Fallback before the server responds; date overrides and blocked dates come from the API. */
 export const DEFAULT_CAPACITY_SETTINGS: CapacitySettings = {
   defaultMaxEventsPerDay: 3,
   defaultPeriodLimits: {
@@ -94,35 +76,8 @@ export const DEFAULT_CAPACITY_SETTINGS: CapacitySettings = {
     5: 3, // Friday: 3 events
     6: 4  // Saturday: 4 events (Peak)
   },
-  dateOverrides: {
-    '2026-11-14': {
-      date: '2026-11-14',
-      maxEvents: 3,
-      notes: 'Peak November wedding weekend'
-    },
-    '2026-12-05': {
-      date: '2026-12-05',
-      maxEvents: 4,
-      notes: 'Holiday season high demand'
-    }
-  },
-  blockedDates: {
-    '2026-12-25': {
-      date: '2026-12-25',
-      reason: 'Christmas Holiday - Studio Closed',
-      blockedAt: '2026-10-25T08:00:00Z'
-    },
-    '2027-01-07': {
-      date: '2027-01-07',
-      reason: 'Ethiopian Genna Celebration',
-      blockedAt: '2026-10-25T08:00:00Z'
-    },
-    '2026-11-03': {
-      date: '2026-11-03',
-      reason: 'Camera equipment calibration & drone fleet maintenance',
-      blockedAt: '2026-10-28T12:00:00Z'
-    }
-  },
+  dateOverrides: {},
+  blockedDates: {},
   serviceLimits: {
     photographyTeams: 3,
     makeupArtists: 2,
@@ -136,143 +91,121 @@ export const DEFAULT_CAPACITY_SETTINGS: CapacitySettings = {
   }
 };
 
-const INITIAL_WAITLIST: WaitlistEntry[] = [
-  {
-    id: 'wait-1',
-    fullName: 'Lensa Desta & Biniyam T.',
-    phone: '0912345678',
-    telegramUsername: 'lensa_desta',
-    eventDate: '2026-11-03',
-    packageId: 'gold-royal',
-    packageName: 'Gold Royal',
-    notes: 'Inquiring if maintenance date opens for afternoon ceremony.',
-    createdAt: '2026-10-29T14:00:00Z',
-    status: 'waiting'
-  }
-];
-
 // ==========================================
-// 2. PUB / SUB OBSERVERS
+// 2. SETTINGS STORE (GET /api/admin/capacity)
 // ==========================================
 
-let capacityListeners: Array<() => void> = [];
-let waitlistListeners: Array<() => void> = [];
+const settingsStore = createApiStore<CapacitySettings>(DEFAULT_CAPACITY_SETTINGS, async () => {
+  if (!hasAdminSession()) return DEFAULT_CAPACITY_SETTINGS;
+  const data = await apiRequest<{ settings: CapacitySettings }>('/api/admin/capacity');
+  return data.settings;
+});
 
-let cachedSettings: CapacitySettings | null = null;
-let cachedWaitlist: WaitlistEntry[] | null = null;
+export const subscribeCapacitySettings = settingsStore.subscribe;
+export const getCapacitySettings = settingsStore.getSnapshot;
 
-function notifyCapacity() {
-  for (const l of capacityListeners) l();
-}
-function notifyWaitlist() {
-  for (const l of waitlistListeners) l();
-}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => {
-    if (e.key === CAPACITY_KEY) {
-      cachedSettings = null;
-      notifyCapacity();
-    } else if (e.key === WAITLIST_KEY) {
-      cachedWaitlist = null;
-      notifyWaitlist();
-    }
-  });
-}
-
-export function subscribeCapacitySettings(listener: () => void) {
-  capacityListeners.push(listener);
-  return () => {
-    capacityListeners = capacityListeners.filter((l) => l !== listener);
-  };
-}
-
-export function subscribeWaitlist(listener: () => void) {
-  waitlistListeners.push(listener);
-  return () => {
-    waitlistListeners = waitlistListeners.filter((l) => l !== listener);
-  };
-}
-
-// ==========================================
-// 3. STORAGE GETTERS & SETTERS
-// ==========================================
-
-export function getCapacitySettings(): CapacitySettings {
-  if (typeof window === 'undefined') return DEFAULT_CAPACITY_SETTINGS;
-  if (cachedSettings) return cachedSettings;
-
-  try {
-    const raw = localStorage.getItem(CAPACITY_KEY);
-    if (!raw) {
-      localStorage.setItem(CAPACITY_KEY, JSON.stringify(DEFAULT_CAPACITY_SETTINGS));
-      cachedSettings = DEFAULT_CAPACITY_SETTINGS;
-      return DEFAULT_CAPACITY_SETTINGS;
-    }
-    const parsed = JSON.parse(raw);
-    cachedSettings = { ...DEFAULT_CAPACITY_SETTINGS, ...parsed };
-    return cachedSettings as CapacitySettings;
-  } catch (e) {
-    console.error('Failed to read capacity settings:', e);
-    cachedSettings = DEFAULT_CAPACITY_SETTINGS;
-    return DEFAULT_CAPACITY_SETTINGS;
-  }
-}
-
+/**
+ * Saves the edited settings. Only the parts that changed are sent, each as its
+ * own action, so receptionists can block dates and edit templates while limit
+ * changes remain owner-only on the server.
+ */
 export function saveCapacitySettings(settings: CapacitySettings): void {
-  if (typeof window === 'undefined') return;
-  cachedSettings = settings;
-  localStorage.setItem(CAPACITY_KEY, JSON.stringify(settings));
-  notifyCapacity();
-}
+  const prev = getCapacitySettings();
+  const actions: Array<Record<string, unknown>> = [];
 
-export function getWaitlist(): WaitlistEntry[] {
-  if (typeof window === 'undefined') return INITIAL_WAITLIST;
-  if (cachedWaitlist) return cachedWaitlist;
-
-  try {
-    const raw = localStorage.getItem(WAITLIST_KEY);
-    if (!raw) {
-      localStorage.setItem(WAITLIST_KEY, JSON.stringify(INITIAL_WAITLIST));
-      cachedWaitlist = INITIAL_WAITLIST;
-      return INITIAL_WAITLIST;
+  if (
+    prev.defaultMaxEventsPerDay !== settings.defaultMaxEventsPerDay ||
+    !same(prev.defaultPeriodLimits, settings.defaultPeriodLimits) ||
+    !same(prev.weekdayLimits, settings.weekdayLimits) ||
+    !same(prev.serviceLimits, settings.serviceLimits) ||
+    prev.expirationHours !== settings.expirationHours
+  ) {
+    actions.push({
+      action: 'update_rules',
+      defaultPerDay: settings.defaultMaxEventsPerDay,
+      defaultPeriodLimits: settings.defaultPeriodLimits,
+      perWeekday: settings.weekdayLimits,
+      serviceLimits: settings.serviceLimits,
+      expirationHours: settings.expirationHours
+    });
+  }
+  if (!same(prev.telegramTemplates, settings.telegramTemplates)) {
+    actions.push({ action: 'update_templates', telegramTemplates: settings.telegramTemplates });
+  }
+  for (const [date, o] of Object.entries(settings.dateOverrides)) {
+    if (!same(prev.dateOverrides[date], o)) {
+      actions.push({ action: 'set_override', date, maxPerDay: o.maxEvents, note: o.notes ?? null });
     }
-    const parsed = JSON.parse(raw);
-    cachedWaitlist = Array.isArray(parsed) ? parsed : INITIAL_WAITLIST;
-    return cachedWaitlist;
-  } catch (e) {
-    console.error('Failed to read waitlist:', e);
-    cachedWaitlist = INITIAL_WAITLIST;
-    return INITIAL_WAITLIST;
   }
+  for (const date of Object.keys(prev.dateOverrides)) {
+    if (!settings.dateOverrides[date]) actions.push({ action: 'delete_override', date });
+  }
+  for (const [date, b] of Object.entries(settings.blockedDates)) {
+    if (!prev.blockedDates[date] || prev.blockedDates[date].reason !== b.reason) {
+      actions.push({ action: 'block_date', date, reason: b.reason });
+    }
+  }
+  for (const date of Object.keys(prev.blockedDates)) {
+    if (!settings.blockedDates[date]) actions.push({ action: 'unblock_date', date });
+  }
+
+  if (actions.length === 0) return;
+  settingsStore.mutate(
+    () => settings,
+    async () => {
+      let latest: CapacitySettings = settings;
+      for (const body of actions) {
+        latest = (await apiRequest<{ settings: CapacitySettings }>('/api/admin/capacity', { method: 'POST', body })).settings;
+      }
+      invalidateAvailability();
+      return latest;
+    },
+    (saved) => saved
+  );
 }
 
-export function addWaitlistEntry(entry: Omit<WaitlistEntry, 'id' | 'createdAt' | 'status'>): WaitlistEntry {
-  const current = getWaitlist();
-  const newEntry: WaitlistEntry = {
-    ...entry,
-    id: `wait-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-    createdAt: new Date().toISOString(),
-    status: 'waiting'
-  };
-  const updated = [newEntry, ...current];
-  cachedWaitlist = updated;
-  if (typeof window !== 'undefined') {
-    localStorage.setItem(WAITLIST_KEY, JSON.stringify(updated));
-  }
-  notifyWaitlist();
-  logActivity('Waitlist Joined', 'bookings', `Client ${newEntry.fullName} joined waitlist for ${newEntry.eventDate}.`);
-  return newEntry;
+// ==========================================
+// 3. PUBLIC AVAILABILITY (GET /api/public/availability)
+// ==========================================
+
+interface ApiAvailabilityDay {
+  date: string;
+  bookedCount: number;
+  maxCapacity: number;
+  remainingSlots: number;
+  isFull: boolean;
+  isLimited: boolean;
+  isAvailable: boolean;
+  isBlocked: boolean;
+  blockedReason: string | null;
+  hasOverride: boolean;
+  overrideNote: string | null;
+  periodStats: DateCapacityResult['periodStats'];
 }
 
-export function updateWaitlistStatus(id: string, status: 'waiting' | 'contacted' | 'resolved'): void {
-  const current = getWaitlist();
-  const updated = current.map((item) => (item.id === id ? { ...item, status } : item));
-  cachedWaitlist = updated;
-  if (typeof window !== 'undefined') {
-    localStorage.setItem(WAITLIST_KEY, JSON.stringify(updated));
-  }
-  notifyWaitlist();
+const availability = new Map<string, Map<string, ApiAvailabilityDay>>();
+const pendingMonths = new Set<string>();
+
+function requestMonth(month: string): void {
+  if (pendingMonths.has(month) || !/^\d{4}-\d{2}$/.test(month)) return;
+  pendingMonths.add(month);
+  apiRequest<{ days: ApiAvailabilityDay[] }>(`/api/public/availability?month=${month}`, { auth: false })
+    .then((data) => {
+      availability.set(month, new Map(data.days.map((d) => [d.date, d])));
+      // New snapshot object so useCapacitySettings() subscribers re-render.
+      settingsStore.set({ ...getCapacitySettings() });
+    })
+    .catch(reportApiError)
+    .finally(() => pendingMonths.delete(month));
+}
+
+/** Drops cached availability (e.g. after a booking) so it is fetched again. */
+export function invalidateAvailability(): void {
+  const months = [...availability.keys()];
+  availability.clear();
+  months.forEach(requestMonth);
 }
 
 // ==========================================
@@ -309,7 +242,11 @@ export function doesStatusConsumeCapacity(status: Booking['status']): boolean {
 }
 
 /**
- * Evaluates the date's booking capacity against current bookings & settings
+ * Evaluates a date's capacity.
+ *
+ * With a bookings list (or a signed-in admin, whose bookings are loaded) it is
+ * computed locally. Public visitors get the server's computed availability,
+ * fetched per month; until it arrives the date is evaluated without bookings.
  */
 export function getCapacityForDate(
   dateStr: string,
@@ -317,11 +254,35 @@ export function getCapacityForDate(
   settings?: CapacitySettings
 ): DateCapacityResult {
   const cfg = settings || getCapacitySettings();
-  const allBookings = bookingsList || getBookings();
-
-  // Normalize date string (YYYY-MM-DD)
   const cleanDate = dateStr.slice(0, 10);
 
+  if (!bookingsList && !hasAdminSession()) {
+    const day = availability.get(cleanDate.slice(0, 7))?.get(cleanDate);
+    if (day) {
+      return {
+        date: day.date,
+        bookedCount: day.bookedCount,
+        maxCapacity: day.maxCapacity,
+        remainingSlots: day.remainingSlots,
+        isFull: day.isFull,
+        isLimited: day.isLimited,
+        isAvailable: day.isAvailable,
+        isBlocked: day.isBlocked,
+        blockedReason: day.blockedReason ?? undefined,
+        hasOverride: day.hasOverride,
+        overrideNote: day.overrideNote ?? undefined,
+        periodStats: day.periodStats,
+        activeBookings: []
+      };
+    }
+    requestMonth(cleanDate.slice(0, 7));
+    return evaluateLocally(cleanDate, [], cfg);
+  }
+
+  return evaluateLocally(cleanDate, bookingsList || getBookings(), cfg);
+}
+
+function evaluateLocally(cleanDate: string, allBookings: Booking[], cfg: CapacitySettings): DateCapacityResult {
   // Check if date is blocked
   const blockedInfo = cfg.blockedDates[cleanDate];
   const isBlocked = !!blockedInfo;
@@ -339,17 +300,10 @@ export function getCapacityForDate(
     overrideNote = cfg.dateOverrides[cleanDate].notes;
   } else {
     // 2. Fallback to weekday limit
-    try {
-      // Parse with noon time to avoid UTC day boundary shift
-      const d = new Date(`${cleanDate}T12:00:00Z`);
-      if (!isNaN(d.getTime())) {
-        const dayOfWeek = d.getUTCDay();
-        if (cfg.weekdayLimits[dayOfWeek] !== undefined) {
-          maxCapacity = cfg.weekdayLimits[dayOfWeek];
-        }
-      }
-    } catch {
-      // Keep default
+    // Parse with noon time to avoid UTC day boundary shift
+    const d = new Date(`${cleanDate}T12:00:00Z`);
+    if (!isNaN(d.getTime()) && cfg.weekdayLimits[d.getUTCDay()] !== undefined) {
+      maxCapacity = cfg.weekdayLimits[d.getUTCDay()];
     }
   }
 
@@ -364,44 +318,24 @@ export function getCapacityForDate(
   const isLimited = !isFull && remainingSlots <= 1;
   const isAvailable = !isFull && !isLimited && !isBlocked;
 
-  // Evaluate Period Limits (Morning, Afternoon, Evening)
-  let morningCount = 0;
-  let afternoonCount = 0;
-  let eveningCount = 0;
-
+  // Evaluate Period Limits (Morning, Afternoon, Evening); a full-day booking takes all three.
+  const counts = { morning: 0, afternoon: 0, evening: 0 };
   for (const b of activeBookings) {
-    const timeStr = (b.timeOfDay || '').toLowerCase();
-    if (timeStr.includes('morning')) {
-      morningCount++;
-    } else if (timeStr.includes('afternoon')) {
-      afternoonCount++;
-    } else if (timeStr.includes('evening')) {
-      eveningCount++;
-    } else if (timeStr.includes('full day') || timeStr.includes('days')) {
-      // Full day consumes all 3 periods
-      morningCount++;
-      afternoonCount++;
-      eveningCount++;
+    const period = periodFromLabel(b.timeOfDay);
+    if (period === 'full_day') {
+      counts.morning++;
+      counts.afternoon++;
+      counts.evening++;
+    } else {
+      counts[period]++;
     }
   }
 
-  const periodStats = {
-    morning: {
-      count: morningCount,
-      max: cfg.defaultPeriodLimits.morning,
-      isFull: morningCount >= cfg.defaultPeriodLimits.morning || isFull
-    },
-    afternoon: {
-      count: afternoonCount,
-      max: cfg.defaultPeriodLimits.afternoon,
-      isFull: afternoonCount >= cfg.defaultPeriodLimits.afternoon || isFull
-    },
-    evening: {
-      count: eveningCount,
-      max: cfg.defaultPeriodLimits.evening,
-      isFull: eveningCount >= cfg.defaultPeriodLimits.evening || isFull
-    }
-  };
+  const stat = (p: keyof PeriodLimits) => ({
+    count: counts[p],
+    max: cfg.defaultPeriodLimits[p],
+    isFull: counts[p] >= cfg.defaultPeriodLimits[p] || isFull
+  });
 
   return {
     date: cleanDate,
@@ -415,77 +349,42 @@ export function getCapacityForDate(
     blockedReason,
     hasOverride,
     overrideNote,
-    periodStats,
+    periodStats: { morning: stat('morning'), afternoon: stat('afternoon'), evening: stat('evening') },
     activeBookings
   };
 }
 
 // ==========================================
-// 5. AUTO-EXPIRATION ROUTINE
+// 5. WAITLIST (POST /api/public/waitlist)
 // ==========================================
 
-/**
- * Automatically marks unconfirmed/pending bookings past expiration time or event date as Expired.
- * Returns count of newly expired bookings.
- */
-export function checkAndExpireBookings(): number {
-  if (typeof window === 'undefined') return 0;
-  const bookings = getBookings();
-  const cfg = getCapacitySettings();
-  const now = new Date();
-  let expiredCount = 0;
+export interface WaitlistRequest {
+  fullName: string;
+  phone: string;
+  telegramUsername?: string;
+  eventDate: string;
+  timeOfDay?: string;
+  packageId?: string;
+  packageName?: string;
+  notes?: string;
+}
 
-  const updated = bookings.map((b) => {
-    // Only check Pending bookings
-    if (b.status !== 'Pending') return b;
-
-    let shouldExpire = false;
-    let reason = '';
-
-    // Condition A: Event date has already passed
-    const eventDate = new Date(`${b.eventDate}T23:59:59`);
-    if (!isNaN(eventDate.getTime()) && eventDate < now) {
-      shouldExpire = true;
-      reason = 'Event date passed without confirmation deposit verification.';
+export async function joinWaitlist(entry: WaitlistRequest): Promise<void> {
+  await apiRequest('/api/public/waitlist', {
+    method: 'POST',
+    auth: false,
+    body: {
+      name: entry.fullName,
+      phone: entry.phone,
+      desiredDate: entry.eventDate,
+      telegramUsername: entry.telegramUsername,
+      timeOfDay: entry.timeOfDay,
+      packageId: entry.packageId,
+      packageName: entry.packageName,
+      notes: entry.notes
     }
-
-    // Condition B: Pending for longer than configured expiration hours
-    if (!shouldExpire && b.createdAt) {
-      const createdDate = new Date(b.createdAt);
-      if (!isNaN(createdDate.getTime())) {
-        const hoursElapsed = (now.getTime() - createdDate.getTime()) / (1000 * 60 * 60);
-        if (hoursElapsed > cfg.expirationHours) {
-          shouldExpire = true;
-          reason = `Payment window exceeded (${cfg.expirationHours} hours elapsed).`;
-        }
-      }
-    }
-
-    if (shouldExpire) {
-      expiredCount++;
-      return {
-        ...b,
-        status: 'Expired' as const,
-        rejectionReason: reason,
-        adminNotes: b.adminNotes ? `${b.adminNotes} · Auto-expired: ${reason}` : `Auto-expired: ${reason}`,
-        notificationStatus: {
-          notified: false
-        }
-      };
-    }
-    return b;
   });
-
-  if (expiredCount > 0) {
-    localStorage.setItem('hawi_pictures_bookings_v2', JSON.stringify(updated));
-    logActivity(
-      'Bookings Auto-Expired',
-      'bookings',
-      `${expiredCount} pending reservation(s) expired due to time-out or past event date and released capacity.`
-    );
-  }
-
-  return expiredCount;
+  notifyDataChanged();
 }
 
 // ==========================================
@@ -542,8 +441,4 @@ export function buildTelegramUrl(username: string, text: string): string {
 
 export function useCapacitySettings() {
   return useSyncExternalStore(subscribeCapacitySettings, getCapacitySettings, () => DEFAULT_CAPACITY_SETTINGS);
-}
-
-export function useWaitlist() {
-  return useSyncExternalStore(subscribeWaitlist, getWaitlist, () => INITIAL_WAITLIST);
 }

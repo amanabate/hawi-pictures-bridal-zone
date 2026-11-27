@@ -1,9 +1,7 @@
-'use client';
-
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { Link } from 'react-router';
+import { useLocation } from 'react-router';
 import { Phone, Calendar, Menu, X, Sparkles, Heart } from 'lucide-react';
 import { CONTACT_PHONES } from '@/data/packages';
 import ThemeToggle from '@/components/ThemeToggle';
@@ -11,7 +9,7 @@ import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { useLanguage } from '@/lib/language-context';
 
 export default function Navbar() {
-  const pathname = usePathname();
+  const { pathname } = useLocation();
   const { t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showCallDropdown, setShowCallDropdown] = useState(false);
@@ -105,7 +103,7 @@ export default function Navbar() {
         <div className="max-w-7xl mx-auto px-2 sm:px-3 lg:px-6 h-16 sm:h-20 flex items-center justify-between gap-1 sm:gap-1.5 md:gap-2 lg:gap-3 overflow-hidden">
           {/* Zone 1: Brand title wordmark */}
           <Link
-            href="/"
+            to="/"
             className="flex items-center gap-1 sm:gap-1.5 group whitespace-nowrap flex-shrink min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold)] rounded-lg p-0.5 sm:p-1 max-w-[100px] sm:max-w-[140px] md:max-w-none"
           >
             <div className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 lg:w-10 lg:h-10 rounded-full bg-gradient-to-br from-[var(--gold)] via-[var(--gold-dark)] to-[#785414] p-0.5 shadow-sm group-hover:scale-105 transition-transform flex items-center justify-center flex-shrink-0">
@@ -130,7 +128,7 @@ export default function Navbar() {
               return (
                 <Link
                   key={link.href}
-                  href={link.href}
+                  to={link.href}
                   onClick={(e) => handleLinkClick(link.href, e)}
                   className={`relative py-1 whitespace-nowrap transition-colors hover:text-[var(--text)] ${
                     active ? 'text-[var(--gold)] font-bold' : 'text-[var(--text-muted)]'
@@ -150,7 +148,7 @@ export default function Navbar() {
             {navLinks.slice(1, 6).map((link) => (
               <Link
                 key={link.href}
-                href={link.href}
+                to={link.href}
                 onClick={(e) => handleLinkClick(link.href, e)}
                 className="py-1 whitespace-nowrap hover:text-[var(--text)] transition-colors"
               >
@@ -228,7 +226,7 @@ export default function Navbar() {
 
             {/* Book Now Primary CTA */}
             <Link
-              href="/booking"
+              to="/booking"
               className="inline-flex items-center gap-1 lg:gap-1.5 px-2.5 lg:px-3 py-1.5 text-[11px] lg:text-xs font-bold text-[#141008] bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-110 shadow-sm rounded-full transition-all hover:shadow-md whitespace-nowrap max-w-[120px] lg:max-w-none"
               title={t('nav.bookNowNav')}
             >
@@ -242,7 +240,7 @@ export default function Navbar() {
             <LanguageSwitcher compact />
             <ThemeToggle />
             <Link
-              href="/booking"
+              to="/booking"
               className="inline-flex items-center px-2 py-1 text-[10px] font-bold text-[#141008] bg-[var(--gold)] rounded-full whitespace-nowrap"
             >
               <Calendar className="w-3 h-3 mr-1" />
@@ -276,7 +274,7 @@ export default function Navbar() {
                 return (
                   <Link
                     key={link.href}
-                    href={link.href}
+                    to={link.href}
                     onClick={(e) => handleLinkClick(link.href, e)}
                     className={`block px-3 py-2.5 rounded-lg text-base font-medium transition-colors ${
                       active

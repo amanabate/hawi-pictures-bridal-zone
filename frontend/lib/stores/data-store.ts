@@ -1,8 +1,8 @@
-'use client';
-
 import { useSyncExternalStore } from 'react';
 import { PACKAGES_DATA, WeddingPackage } from '@/data/packages';
 import { GALLERY_SECTION_DATA } from '@/data/gallery';
+import { apiRequest, DATA_CHANGED_EVENT, hasAdminSession } from '@/lib/api-client';
+import { createApiStore } from '@/lib/stores/api-store';
 import { getBookings } from '@/lib/storage';
 
 // ==========================================
@@ -68,14 +68,7 @@ export interface ActivityLogItem {
 }
 
 // ==========================================
-// 2. STORAGE KEYS
-// ==========================================
-const PACKAGES_KEY = 'hawi_managed_packages_v2';
-const GALLERY_KEY = 'hawi_managed_gallery_v2';
-const ACTIVITY_KEY = 'hawi_activity_log_v1';
-
-// ==========================================
-// 3. INITIAL SEED DATA
+// 2. INITIAL SNAPSHOTS (server render / before the API responds)
 // ==========================================
 
 const INITIAL_PACKAGES: ManagedPackage[] = PACKAGES_DATA.map((p, idx) => ({
@@ -111,124 +104,227 @@ const INITIAL_GALLERY: ManagedGalleryItem[] = GALLERY_SECTION_DATA.photos.map((p
   featured: idx < 4,
   status: 'active',
   order: idx,
-  createdAt: new Date(Date.now() - (10 - idx) * 86400000).toISOString()
+  createdAt: new Date(0).toISOString()
 }));
 
-const INITIAL_LOGS: ActivityLogItem[] = [
-  {
-    id: 'log-1',
-    action: 'System Initialized',
-    category: 'system',
-    details: 'Hawi Pictures & Bridal Zone management ledger initialized with 9 standard packages and 6 gallery items.',
-    timestamp: '2026-10-28T09:00:00Z'
+const NO_LOGS: ActivityLogItem[] = [];
+
+// ==========================================
+// 3. API <-> UI MAPPING
+// ==========================================
+
+type I18n = { en?: string | null; om?: string | null; am?: string | null };
+
+interface ApiPackage {
+  id: string;
+  display_name: string;
+  name: I18n;
+  tagline: string | null;
+  price_birr: number;
+  price_display: string | null;
+  deposit_display: string | null;
+  badge: PackageBadge;
+  status: string;
+  category: ManagedPackage['category'];
+  category_label: string | null;
+  days_coverage: string | null;
+  team: string | null;
+  image: string | null;
+  features: string[];
+  deliverables: string[];
+  ideal_for: string | null;
+  sort_order: number;
+  deleted_at: string | null;
+}
+
+function packageFromApi(p: ApiPackage): ManagedPackage {
+  return {
+    id: p.id,
+    name: p.display_name,
+    nameEnglish: p.name?.en ?? p.display_name,
+    nameAfaanOromoo: p.name?.om ?? '',
+    nameAmharic: p.name?.am ?? '',
+    tagline: p.tagline ?? '',
+    price: Number(p.price_birr),
+    priceDisplay: p.price_display ?? '',
+    depositAmount: p.deposit_display ?? '',
+    badge: p.badge,
+    status: p.status === 'active' ? 'active' : 'hidden',
+    category: p.category,
+    categoryLabel: p.category_label ?? '',
+    daysCoverage: p.days_coverage ?? '',
+    team: p.team ?? '',
+    image: p.image ?? '',
+    features: p.features ?? [],
+    deliverables: p.deliverables ?? [],
+    idealFor: p.ideal_for ?? '',
+    order: p.sort_order,
+    deletedAt: p.deleted_at
+  };
+}
+
+function packageToApi(p: ManagedPackage): Record<string, unknown> {
+  return {
+    display_name: p.name,
+    name: { en: p.nameEnglish || p.name, om: p.nameAfaanOromoo || '', am: p.nameAmharic || '' },
+    tagline: p.tagline,
+    price_birr: p.price,
+    price_display: p.priceDisplay,
+    deposit_display: p.depositAmount,
+    badge: p.badge,
+    status: p.status,
+    category: p.category,
+    category_label: p.categoryLabel,
+    days_coverage: p.daysCoverage,
+    team: p.team,
+    image: p.image,
+    features: p.features,
+    deliverables: p.deliverables,
+    ideal_for: p.idealFor
+  };
+}
+
+interface ApiGalleryItem {
+  id: string;
+  category: string;
+  type: 'image' | 'video_link';
+  url: string;
+  video_embed_url: string | null;
+  title: string;
+  caption: I18n | null;
+  description: string | null;
+  description_i18n: I18n | null;
+  is_featured: boolean;
+  is_visible: boolean;
+  sort_order: number;
+  created_at: string;
+  deleted_at: string | null;
+}
+
+const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+function galleryFromApi(g: ApiGalleryItem): ManagedGalleryItem {
+  return {
+    id: g.id,
+    title: g.title,
+    titleEnglish: g.caption?.en ?? undefined,
+    titleAfaanOromoo: g.caption?.om ?? undefined,
+    titleAmharic: g.caption?.am ?? undefined,
+    description: g.description ?? '',
+    descriptionEnglish: g.description_i18n?.en ?? undefined,
+    descriptionAfaanOromoo: g.description_i18n?.om ?? undefined,
+    descriptionAmharic: g.description_i18n?.am ?? undefined,
+    category: capitalize(g.category) as GalleryCategory,
+    type: g.type === 'video_link' ? 'video' : 'image',
+    url: g.url,
+    videoEmbedUrl: g.video_embed_url ?? undefined,
+    featured: g.is_featured,
+    status: g.is_visible ? 'active' : 'hidden',
+    order: g.sort_order,
+    createdAt: g.created_at,
+    deletedAt: g.deleted_at
+  };
+}
+
+/** Maps the UI fields present in `item` to API fields (for partial updates too). */
+function galleryToApi(item: Partial<ManagedGalleryItem>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (item.id !== undefined) out.id = item.id;
+  if (item.title !== undefined) {
+    out.title = item.title;
+    out.caption = { en: item.titleEnglish ?? item.title, om: item.titleAfaanOromoo ?? '', am: item.titleAmharic ?? '' };
   }
-];
+  if (item.description !== undefined) {
+    out.description = item.description;
+    out.description_i18n = {
+      en: item.descriptionEnglish ?? item.description,
+      om: item.descriptionAfaanOromoo ?? '',
+      am: item.descriptionAmharic ?? ''
+    };
+  }
+  if (item.category !== undefined) out.category = item.category.toLowerCase();
+  if (item.type !== undefined) out.type = item.type === 'video' ? 'video_link' : 'image';
+  if (item.url !== undefined) out.url = item.url;
+  if (item.videoEmbedUrl !== undefined) out.video_embed_url = item.videoEmbedUrl || null;
+  if (item.featured !== undefined) out.is_featured = item.featured;
+  if (item.status !== undefined) out.is_visible = item.status === 'active';
+  return out;
+}
+
+interface ApiActivity {
+  id: string;
+  title: string;
+  category: ActivityLogItem['category'];
+  details: string;
+  created_at: string;
+}
 
 // ==========================================
-// 4. PUB / SUB STATE & OBSERVERS
+// 4. STORES
 // ==========================================
-let packagesListeners: Array<() => void> = [];
-let galleryListeners: Array<() => void> = [];
-let activityListeners: Array<() => void> = [];
 
-let cachedPackages: ManagedPackage[] | null = null;
-let cachedGallery: ManagedGalleryItem[] | null = null;
-let cachedLogs: ActivityLogItem[] | null = null;
+const sortByOrder = <T extends { order: number }>(items: T[]) => [...items].sort((a, b) => a.order - b.order);
 
-function notifyPackages() {
-  for (const l of packagesListeners) l();
-}
-function notifyGallery() {
-  for (const l of galleryListeners) l();
-}
-function notifyActivity() {
-  for (const l of activityListeners) l();
-}
+const packagesStore = createApiStore<ManagedPackage[]>(INITIAL_PACKAGES, async () => {
+  const rows = hasAdminSession()
+    ? await apiRequest<ApiPackage[]>('/api/admin/packages?includeDeleted=true')
+    : await apiRequest<ApiPackage[]>('/api/public/packages', { auth: false });
+  return sortByOrder(rows.map(packageFromApi));
+});
 
-// Multi-tab sync & window storage observer
+const galleryStore = createApiStore<ManagedGalleryItem[]>(INITIAL_GALLERY, async () =>
+  hasAdminSession() ? sortByOrder((await apiRequest<ApiGalleryItem[]>('/api/admin/gallery')).map(galleryFromApi)) : INITIAL_GALLERY
+);
+
+// Entries hidden with "Clear" are only hidden in this browser; the audit log itself is append-only.
+const ACTIVITY_CLEARED_KEY = 'hawi_activity_cleared_at';
+
+const activityStore = createApiStore<ActivityLogItem[]>(NO_LOGS, async () => {
+  if (!hasAdminSession()) return NO_LOGS;
+  const clearedAt = localStorage.getItem(ACTIVITY_CLEARED_KEY) ?? '';
+  const rows = await apiRequest<ApiActivity[]>('/api/admin/activity-log?limit=100');
+  return rows
+    .filter((r) => r.created_at > clearedAt)
+    .map((r) => ({ id: r.id, action: r.title, category: r.category, details: r.details, timestamp: r.created_at }));
+});
+
+// Every successful save adds audit entries on the server; refresh the log shortly after.
 if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => {
-    if (e.key === PACKAGES_KEY) {
-      cachedPackages = null;
-      notifyPackages();
-    } else if (e.key === GALLERY_KEY) {
-      cachedGallery = null;
-      notifyGallery();
-    } else if (e.key === ACTIVITY_KEY) {
-      cachedLogs = null;
-      notifyActivity();
-    }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener(DATA_CHANGED_EVENT, () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void activityStore.reload(), 400);
   });
 }
+
+const replaceById = <T extends { id: string }>(list: T[], item: T) => list.map((x) => (x.id === item.id ? item : x));
 
 // ==========================================
 // 5. PACKAGES OPERATIONS
 // ==========================================
 
-export function subscribeManagedPackages(listener: () => void) {
-  packagesListeners.push(listener);
-  return () => {
-    packagesListeners = packagesListeners.filter((l) => l !== listener);
-  };
-}
-
-export function getManagedPackages(): ManagedPackage[] {
-  if (typeof window === 'undefined') {
-    return INITIAL_PACKAGES;
-  }
-  if (cachedPackages) {
-    return cachedPackages;
-  }
-  try {
-    const raw = localStorage.getItem(PACKAGES_KEY);
-    if (!raw) {
-      localStorage.setItem(PACKAGES_KEY, JSON.stringify(INITIAL_PACKAGES));
-      cachedPackages = INITIAL_PACKAGES;
-      return INITIAL_PACKAGES;
-    }
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      cachedPackages = parsed.sort((a, b) => a.order - b.order);
-      return cachedPackages;
-    }
-    cachedPackages = INITIAL_PACKAGES;
-    return INITIAL_PACKAGES;
-  } catch (e) {
-    console.error('Error reading packages from localStorage:', e);
-    cachedPackages = INITIAL_PACKAGES;
-    return INITIAL_PACKAGES;
-  }
-}
-
-function persistPackages(pkgs: ManagedPackage[]) {
-  if (typeof window === 'undefined') return;
-  cachedPackages = pkgs;
-  localStorage.setItem(PACKAGES_KEY, JSON.stringify(pkgs));
-  notifyPackages();
-}
+export const subscribeManagedPackages = packagesStore.subscribe;
+export const getManagedPackages = packagesStore.getSnapshot;
 
 export function saveManagedPackage(pkg: Omit<ManagedPackage, 'order'> & { order?: number }): ManagedPackage {
   const current = getManagedPackages();
-  const existingIdx = current.findIndex((p) => p.id === pkg.id);
-  const nextOrder = pkg.order !== undefined ? pkg.order : current.length;
-
+  const exists = current.some((p) => p.id === pkg.id);
   const fullPkg: ManagedPackage = {
     ...pkg,
     nameEnglish: pkg.nameEnglish || pkg.name,
     nameAfaanOromoo: pkg.nameAfaanOromoo || '',
     nameAmharic: pkg.nameAmharic || '',
-    order: nextOrder
+    order: pkg.order !== undefined ? pkg.order : current.length
   };
 
-  let updated: ManagedPackage[];
-  if (existingIdx >= 0) {
-    updated = current.map((p, idx) => (idx === existingIdx ? fullPkg : p));
-    logActivity('Package Updated', 'packages', `Updated package "${fullPkg.name}" (${fullPkg.priceDisplay})`);
-  } else {
-    updated = [...current, fullPkg];
-    logActivity('Package Created', 'packages', `Created new package "${fullPkg.name}" (${fullPkg.priceDisplay})`);
-  }
-  persistPackages(updated);
+  packagesStore.mutate(
+    (list) => (exists ? replaceById(list, fullPkg) : [...list, fullPkg]),
+    () =>
+      exists
+        ? apiRequest<ApiPackage>(`/api/admin/packages/${encodeURIComponent(pkg.id)}`, { method: 'PATCH', body: packageToApi(fullPkg) })
+        : apiRequest<ApiPackage>('/api/admin/packages', { method: 'POST', body: { id: fullPkg.id, ...packageToApi(fullPkg) } }),
+    (saved, list) => replaceById(list, packageFromApi(saved))
+  );
   return fullPkg;
 }
 
@@ -250,31 +346,27 @@ export function duplicateManagedPackage(id: string): ManagedPackage | null {
     deletedAt: null
   };
 
-  const updated = [...current, duplicate];
-  persistPackages(updated);
-  logActivity('Package Duplicated', 'packages', `Duplicated "${source.name}" as "${duplicate.name}"`);
+  packagesStore.mutate(
+    (list) => [...list, duplicate],
+    () => apiRequest<ApiPackage>(`/api/admin/packages/${encodeURIComponent(id)}`, { method: 'PATCH', body: { action: 'duplicate', newId } }),
+    (saved, list) => replaceById(list, packageFromApi(saved))
+  );
   return duplicate;
 }
 
 export function togglePackageStatus(id: string): ItemStatus {
-  const current = getManagedPackages();
-  const target = current.find((p) => p.id === id);
+  const target = getManagedPackages().find((p) => p.id === id);
   const newStatus: ItemStatus = target && target.status === 'active' ? 'hidden' : 'active';
-  const updated = current.map((p) => (p.id === id ? { ...p, status: newStatus } : p));
-  persistPackages(updated);
-  logActivity(
-    newStatus === 'hidden' ? 'Package Hidden' : 'Package Activated',
-    'packages',
-    `Changed status of package ${id} to ${newStatus}`
+  packagesStore.mutate(
+    (list) => list.map((p) => (p.id === id ? { ...p, status: newStatus } : p)),
+    () => apiRequest(`/api/admin/packages/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: newStatus } })
   );
   return newStatus;
 }
 
 export function reorderPackages(orderedIds: string[]): ManagedPackage[] {
-  const current = getManagedPackages();
-  const map = new Map(current.map((p) => [p.id, p]));
+  const map = new Map(getManagedPackages().map((p) => [p.id, p]));
   const updated: ManagedPackage[] = [];
-
   orderedIds.forEach((id, idx) => {
     const item = map.get(id);
     if (item) {
@@ -282,60 +374,59 @@ export function reorderPackages(orderedIds: string[]): ManagedPackage[] {
       map.delete(id);
     }
   });
-
   // Append remaining that were not in orderedIds
   map.forEach((item) => {
     updated.push({ ...item, order: updated.length });
   });
 
-  persistPackages(updated);
-  logActivity('Packages Reordered', 'packages', 'Updated package display sequence');
+  packagesStore.mutate(
+    () => updated,
+    () => apiRequest('/api/admin/packages', { method: 'PATCH', body: { action: 'reorder', orderedIds: updated.map((p) => p.id) } })
+  );
   return updated;
 }
 
 export function movePackageToTrash(id: string): { success: boolean; hasBookings?: boolean; bookingCount?: number } {
-  const bookings = getBookings();
-  const bookingCount = bookings.filter((b) => b.packageId === id).length;
+  const bookingCount = getBookings().filter((b) => b.packageId === id).length;
+  if (!getManagedPackages().some((p) => p.id === id)) return { success: false };
 
-  const current = getManagedPackages();
-  const target = current.find((p) => p.id === id);
-  if (!target) return { success: false };
-
-  const updated = current.map((p) => (p.id === id ? { ...p, deletedAt: new Date().toISOString() } : p));
-  persistPackages(updated);
-  logActivity('Package Moved to Trash', 'packages', `Moved "${target.name}" to trash (retention: 30 days)`);
+  const deletedAt = new Date().toISOString();
+  packagesStore.mutate(
+    (list) => list.map((p) => (p.id === id ? { ...p, deletedAt } : p)),
+    () => apiRequest(`/api/admin/packages/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  );
   return { success: true, hasBookings: bookingCount > 0, bookingCount };
 }
 
 export function restorePackageFromTrash(id: string): boolean {
-  const current = getManagedPackages();
-  const target = current.find((p) => p.id === id);
-  if (!target) return false;
-
-  const updated = current.map((p) => (p.id === id ? { ...p, deletedAt: null } : p));
-  persistPackages(updated);
-  logActivity('Package Restored', 'packages', `Restored "${target.name}" from trash to active catalog`);
+  if (!getManagedPackages().some((p) => p.id === id)) return false;
+  packagesStore.mutate(
+    (list) => list.map((p) => (p.id === id ? { ...p, deletedAt: null } : p)),
+    () => apiRequest(`/api/admin/packages/${encodeURIComponent(id)}`, { method: 'PATCH', body: { action: 'restore' } })
+  );
   return true;
 }
 
+/** Fails on the server (and is rolled back) while bookings still reference the package. */
 export function permanentlyDeletePackage(id: string): boolean {
-  const current = getManagedPackages();
-  const target = current.find((p) => p.id === id);
-  if (!target) return false;
-
-  const updated = current.filter((p) => p.id !== id);
-  persistPackages(updated);
-  logActivity('Package Permanently Deleted', 'packages', `Permanently purged "${target.name}"`);
+  if (!getManagedPackages().some((p) => p.id === id)) return false;
+  packagesStore.mutate(
+    (list) => list.filter((p) => p.id !== id),
+    () => apiRequest(`/api/admin/packages/${encodeURIComponent(id)}?permanent=true`, { method: 'DELETE' })
+  );
   return true;
 }
 
+/** Packages that still have bookings stay in the trash. */
 export function emptyPackagesTrash(): number {
-  const current = getManagedPackages();
-  const toDelete = current.filter((p) => p.deletedAt);
-  const updated = current.filter((p) => !p.deletedAt);
-  persistPackages(updated);
-  logActivity('Packages Trash Emptied', 'packages', `Emptied ${toDelete.length} trashed packages permanently`);
-  return toDelete.length;
+  const withBookings = new Set(getBookings().map((b) => b.packageId));
+  const purgeable = getManagedPackages().filter((p) => p.deletedAt && !withBookings.has(p.id));
+  const ids = new Set(purgeable.map((p) => p.id));
+  packagesStore.mutate(
+    (list) => list.filter((p) => !ids.has(p.id)),
+    () => apiRequest('/api/admin/packages', { method: 'PATCH', body: { action: 'empty_trash' } })
+  );
+  return purgeable.length;
 }
 
 // Convert ManagedPackage to public WeddingPackage compatibility
@@ -364,74 +455,35 @@ export function toPublicWeddingPackage(pkg: ManagedPackage): WeddingPackage {
 // 6. GALLERY OPERATIONS
 // ==========================================
 
-export function subscribeManagedGallery(listener: () => void) {
-  galleryListeners.push(listener);
-  return () => {
-    galleryListeners = galleryListeners.filter((l) => l !== listener);
-  };
-}
+export const subscribeManagedGallery = galleryStore.subscribe;
+export const getManagedGallery = galleryStore.getSnapshot;
 
-export function getManagedGallery(): ManagedGalleryItem[] {
-  if (typeof window === 'undefined') {
-    return INITIAL_GALLERY;
-  }
-  if (cachedGallery) {
-    return cachedGallery;
-  }
-  try {
-    const raw = localStorage.getItem(GALLERY_KEY);
-    if (!raw) {
-      localStorage.setItem(GALLERY_KEY, JSON.stringify(INITIAL_GALLERY));
-      cachedGallery = INITIAL_GALLERY;
-      return INITIAL_GALLERY;
-    }
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      cachedGallery = parsed.sort((a, b) => a.order - b.order);
-      return cachedGallery;
-    }
-    cachedGallery = INITIAL_GALLERY;
-    return INITIAL_GALLERY;
-  } catch (e) {
-    console.error('Error reading gallery from localStorage:', e);
-    cachedGallery = INITIAL_GALLERY;
-    return INITIAL_GALLERY;
-  }
-}
-
-function persistGallery(items: ManagedGalleryItem[]) {
-  if (typeof window === 'undefined') return;
-  cachedGallery = items;
-  localStorage.setItem(GALLERY_KEY, JSON.stringify(items));
-  notifyGallery();
-}
+const newGalleryId = (suffix = '') =>
+  `gal-${Date.now().toString(36)}${suffix}-${Math.random().toString(36).substring(2, 6)}`;
 
 export function addGalleryItem(item: Omit<ManagedGalleryItem, 'id' | 'order' | 'createdAt'> & { id?: string; order?: number }): ManagedGalleryItem {
-  const current = getManagedGallery();
-  const id = item.id || `gal-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
-  const order = item.order !== undefined ? item.order : current.length;
-
   const newItem: ManagedGalleryItem = {
     ...item,
-    id,
-    order,
+    id: item.id || newGalleryId(),
+    order: 0,
     createdAt: new Date().toISOString(),
     status: item.status || 'active',
     featured: item.featured ?? false,
     deletedAt: null
   };
 
-  const updated = [newItem, ...current].map((it, idx) => ({ ...it, order: idx }));
-  persistGallery(updated);
-  logActivity('Gallery Item Added', 'gallery', `Added ${item.type} "${item.title}" (${item.category})`);
+  galleryStore.mutate(
+    (list) => [newItem, ...list].map((it, idx) => ({ ...it, order: idx })),
+    () => apiRequest<ApiGalleryItem>('/api/admin/gallery', { method: 'POST', body: galleryToApi(newItem) }),
+    (saved, list) => replaceById(list, { ...galleryFromApi(saved), order: 0 })
+  );
   return newItem;
 }
 
 export function addMultipleGalleryItems(newItems: Array<Omit<ManagedGalleryItem, 'id' | 'order' | 'createdAt'>>): ManagedGalleryItem[] {
-  const current = getManagedGallery();
   const created: ManagedGalleryItem[] = newItems.map((item, idx) => ({
     ...item,
-    id: `gal-${Date.now().toString(36)}-${idx}-${Math.random().toString(36).substring(2, 5)}`,
+    id: newGalleryId(`-${idx}`),
     order: idx,
     createdAt: new Date().toISOString(),
     status: item.status || 'active',
@@ -439,50 +491,49 @@ export function addMultipleGalleryItems(newItems: Array<Omit<ManagedGalleryItem,
     deletedAt: null
   }));
 
-  const updated = [...created, ...current].map((it, idx) => ({ ...it, order: idx }));
-  persistGallery(updated);
-  logActivity('Multiple Gallery Items Uploaded', 'gallery', `Uploaded ${newItems.length} media items`);
+  galleryStore.mutate(
+    (list) => [...created, ...list].map((it, idx) => ({ ...it, order: idx })),
+    () => apiRequest<ApiGalleryItem[]>('/api/admin/gallery', { method: 'POST', body: { items: created.map(galleryToApi) } }),
+    (saved, list) => saved.reduce((acc, s) => {
+      const existing = acc.find((x) => x.id === s.id);
+      return replaceById(acc, { ...galleryFromApi(s), order: existing?.order ?? 0 });
+    }, list)
+  );
   return created;
 }
 
 export function updateGalleryItem(id: string, partial: Partial<ManagedGalleryItem>): ManagedGalleryItem | null {
-  const current = getManagedGallery();
-  let updatedItem: ManagedGalleryItem | null = null;
+  const existing = getManagedGallery().find((item) => item.id === id);
+  if (!existing) return null;
+  const updatedItem = { ...existing, ...partial };
 
-  const updated = current.map((item) => {
-    if (item.id === id) {
-      updatedItem = { ...item, ...partial };
-      return updatedItem;
-    }
-    return item;
-  });
-
-  if (updatedItem) {
-    persistGallery(updated);
-    logActivity('Gallery Item Updated', 'gallery', `Updated "${(updatedItem as ManagedGalleryItem).title}"`);
+  // Title/description edits carry their translations along.
+  const changes: Partial<ManagedGalleryItem> = { ...partial };
+  if (partial.title !== undefined || partial.titleEnglish !== undefined) {
+    Object.assign(changes, { title: updatedItem.title, titleEnglish: updatedItem.titleEnglish, titleAfaanOromoo: updatedItem.titleAfaanOromoo, titleAmharic: updatedItem.titleAmharic });
   }
+  if (partial.description !== undefined || partial.descriptionEnglish !== undefined) {
+    Object.assign(changes, { description: updatedItem.description, descriptionEnglish: updatedItem.descriptionEnglish, descriptionAfaanOromoo: updatedItem.descriptionAfaanOromoo, descriptionAmharic: updatedItem.descriptionAmharic });
+  }
+
+  galleryStore.mutate(
+    (list) => replaceById(list, updatedItem),
+    () => apiRequest<ApiGalleryItem>(`/api/admin/gallery/${encodeURIComponent(id)}`, { method: 'PATCH', body: galleryToApi(changes) }),
+    (saved, list) => replaceById(list, { ...galleryFromApi(saved), order: updatedItem.order })
+  );
   return updatedItem;
 }
 
 export function toggleGalleryStatus(id: string): ItemStatus {
-  const current = getManagedGallery();
-  const target = current.find((item) => item.id === id);
+  const target = getManagedGallery().find((item) => item.id === id);
   const newStatus: ItemStatus = target && target.status === 'active' ? 'hidden' : 'active';
-  const updated = current.map((item) => (item.id === id ? { ...item, status: newStatus } : item));
-  persistGallery(updated);
-  logActivity(
-    newStatus === 'hidden' ? 'Gallery Item Hidden' : 'Gallery Item Activated',
-    'gallery',
-    `Toggled visibility of item ${id} to ${newStatus}`
-  );
+  updateGalleryItem(id, { status: newStatus });
   return newStatus;
 }
 
 export function reorderGallery(orderedIds: string[]): ManagedGalleryItem[] {
-  const current = getManagedGallery();
-  const map = new Map(current.map((item) => [item.id, item]));
+  const map = new Map(getManagedGallery().map((item) => [item.id, item]));
   const updated: ManagedGalleryItem[] = [];
-
   orderedIds.forEach((id, idx) => {
     const item = map.get(id);
     if (item) {
@@ -490,137 +541,74 @@ export function reorderGallery(orderedIds: string[]): ManagedGalleryItem[] {
       map.delete(id);
     }
   });
-
   map.forEach((item) => {
     updated.push({ ...item, order: updated.length });
   });
 
-  persistGallery(updated);
-  logActivity('Gallery Reordered', 'gallery', 'Reordered gallery portfolio sequence');
+  galleryStore.mutate(
+    () => updated,
+    () => apiRequest('/api/admin/gallery', { method: 'PATCH', body: { action: 'reorder', orderedIds: updated.map((i) => i.id) } })
+  );
   return updated;
 }
 
-export function moveGalleryToTrash(ids: string[]): number {
+/** Applies a bulk gallery action optimistically and on the server; returns the item count. */
+function bulkGallery(ids: string[], body: Record<string, unknown>, change: (item: ManagedGalleryItem) => ManagedGalleryItem | null): number {
   if (ids.length === 0) return 0;
-  const current = getManagedGallery();
   const idSet = new Set(ids);
-  const now = new Date().toISOString();
-
-  const updated = current.map((item) => (idSet.has(item.id) ? { ...item, deletedAt: now } : item));
-  persistGallery(updated);
-  logActivity('Gallery Items Moved to Trash', 'gallery', `Moved ${ids.length} item(s) to trash`);
+  galleryStore.mutate(
+    (list) => list.flatMap((item) => {
+      if (!idSet.has(item.id)) return [item];
+      const next = change(item);
+      return next ? [next] : [];
+    }),
+    () => apiRequest('/api/admin/gallery', { method: 'PATCH', body: { ...body, ids } })
+  );
   return ids.length;
+}
+
+export function moveGalleryToTrash(ids: string[]): number {
+  const now = new Date().toISOString();
+  return bulkGallery(ids, { action: 'bulk_delete' }, (item) => ({ ...item, deletedAt: now }));
 }
 
 export function restoreGalleryFromTrash(ids: string[]): number {
-  if (ids.length === 0) return 0;
-  const current = getManagedGallery();
-  const idSet = new Set(ids);
-
-  const updated = current.map((item) => (idSet.has(item.id) ? { ...item, deletedAt: null } : item));
-  persistGallery(updated);
-  logActivity('Gallery Items Restored', 'gallery', `Restored ${ids.length} item(s) from trash`);
-  return ids.length;
+  return bulkGallery(ids, { action: 'bulk_restore' }, (item) => ({ ...item, deletedAt: null }));
 }
 
 export function bulkUpdateGalleryCategory(ids: string[], category: GalleryCategory): number {
-  if (ids.length === 0) return 0;
-  const current = getManagedGallery();
-  const idSet = new Set(ids);
-
-  const updated = current.map((item) => (idSet.has(item.id) ? { ...item, category } : item));
-  persistGallery(updated);
-  logActivity('Gallery Category Moved', 'gallery', `Moved ${ids.length} item(s) to category "${category}"`);
-  return ids.length;
+  return bulkGallery(ids, { action: 'bulk_move', targetCategory: category.toLowerCase() }, (item) => ({ ...item, category }));
 }
 
 export function bulkUpdateGalleryStatus(ids: string[], status: ItemStatus): number {
-  if (ids.length === 0) return 0;
-  const current = getManagedGallery();
-  const idSet = new Set(ids);
-
-  const updated = current.map((item) => (idSet.has(item.id) ? { ...item, status } : item));
-  persistGallery(updated);
-  logActivity('Gallery Bulk Status Changed', 'gallery', `Set ${ids.length} item(s) to "${status}"`);
-  return ids.length;
+  return bulkGallery(ids, { action: status === 'hidden' ? 'bulk_hide' : 'bulk_show' }, (item) => ({ ...item, status }));
 }
 
 export function permanentlyDeleteGallery(ids: string[]): number {
-  if (ids.length === 0) return 0;
-  const current = getManagedGallery();
-  const idSet = new Set(ids);
-
-  const updated = current.filter((item) => !idSet.has(item.id));
-  persistGallery(updated);
-  logActivity('Gallery Permanently Deleted', 'gallery', `Permanently deleted ${ids.length} item(s)`);
-  return ids.length;
+  return bulkGallery(ids, { action: 'bulk_purge' }, () => null);
 }
 
 export function emptyGalleryTrash(): number {
-  const current = getManagedGallery();
-  const toDelete = current.filter((item) => item.deletedAt);
-  const updated = current.filter((item) => !item.deletedAt);
-  persistGallery(updated);
-  logActivity('Gallery Trash Emptied', 'gallery', `Emptied ${toDelete.length} trashed gallery items permanently`);
-  return toDelete.length;
+  const trashed = getManagedGallery().filter((item) => item.deletedAt);
+  galleryStore.mutate(
+    (list) => list.filter((item) => !item.deletedAt),
+    () => apiRequest('/api/admin/gallery', { method: 'PATCH', body: { action: 'empty_trash' } })
+  );
+  return trashed.length;
 }
 
 // ==========================================
-// 7. ACTIVITY LOG OPERATIONS
+// 7. ACTIVITY LOG
 // ==========================================
 
-export function subscribeActivityLogs(listener: () => void) {
-  activityListeners.push(listener);
-  return () => {
-    activityListeners = activityListeners.filter((l) => l !== listener);
-  };
-}
+export const subscribeActivityLogs = activityStore.subscribe;
+export const getActivityLogs = activityStore.getSnapshot;
 
-export function getActivityLogs(): ActivityLogItem[] {
-  if (typeof window === 'undefined') {
-    return INITIAL_LOGS;
-  }
-  if (cachedLogs) {
-    return cachedLogs;
-  }
-  try {
-    const raw = localStorage.getItem(ACTIVITY_KEY);
-    if (!raw) {
-      localStorage.setItem(ACTIVITY_KEY, JSON.stringify(INITIAL_LOGS));
-      cachedLogs = INITIAL_LOGS;
-      return INITIAL_LOGS;
-    }
-    const parsed = JSON.parse(raw);
-    cachedLogs = Array.isArray(parsed) ? parsed : INITIAL_LOGS;
-    return cachedLogs;
-  } catch (e) {
-    console.error('Error reading activity log:', e);
-    cachedLogs = INITIAL_LOGS;
-    return INITIAL_LOGS;
-  }
-}
-
-export function logActivity(action: string, category: 'packages' | 'gallery' | 'bookings' | 'system', details: string): void {
-  if (typeof window === 'undefined') return;
-  const current = getActivityLogs();
-  const newLog: ActivityLogItem = {
-    id: `log-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`,
-    action,
-    category,
-    details,
-    timestamp: new Date().toISOString()
-  };
-  const updated = [newLog, ...current].slice(0, 100); // keep last 100 entries
-  cachedLogs = updated;
-  localStorage.setItem(ACTIVITY_KEY, JSON.stringify(updated));
-  notifyActivity();
-}
-
+/** Hides current entries in this browser. The server-side audit log cannot be deleted. */
 export function clearActivityLogs(): void {
   if (typeof window === 'undefined') return;
-  cachedLogs = [];
-  localStorage.setItem(ACTIVITY_KEY, JSON.stringify([]));
-  notifyActivity();
+  localStorage.setItem(ACTIVITY_CLEARED_KEY, new Date().toISOString());
+  activityStore.set(NO_LOGS);
 }
 
 // ==========================================
@@ -650,7 +638,7 @@ export function parseVideoLink(rawUrl: string): { embedUrl: string; isVideo: boo
   }
 
   // Vimeo match: vimeo.com/123456789
-  const vimeoMatch = url.match(/vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/([^\/]*)\/videos\/|album\/(\d+)\/video\/|video\/|)(\d+)/i);
+  const vimeoMatch = url.match(/vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/([^/]*)\/videos\/|album\/(\d+)\/video\/|video\/|)(\d+)/i);
   if (vimeoMatch && vimeoMatch[3]) {
     return {
       embedUrl: `https://player.vimeo.com/video/${vimeoMatch[3]}`,
@@ -738,5 +726,5 @@ export function useManagedGallery() {
 }
 
 export function useActivityLogs() {
-  return useSyncExternalStore(subscribeActivityLogs, getActivityLogs, () => INITIAL_LOGS);
+  return useSyncExternalStore(subscribeActivityLogs, getActivityLogs, () => NO_LOGS);
 }

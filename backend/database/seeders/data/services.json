@@ -1,0 +1,87 @@
+[
+  {
+    "id": "srv-photography",
+    "name": {
+      "en": "Photography & 4K Video",
+      "om": "Suuraafi Viidiyoo 4K",
+      "am": "ፎቶግራፍ እና 4K ቪዲዮ"
+    },
+    "description": {
+      "en": "Studio portraits, outdoor ceremonies, drone cinematography and 4K ultra-HD wedding films.",
+      "om": "Suuraa istuudiyoo, bakkawwan alaa, fiilmii cidhaa qulqullina olaanaa 4K fi viidiyoo diroonii.",
+      "am": "የስቱዲዮ ፎቶዎች፣ የውጪ ፕሮግራሞች፣ 4K ጥራት ያለው የሰርግ ቪዲዮ እና የድሮን ቀረጻ።"
+    },
+    "image_url": "/images/hawi_wedding_photography_1793302557354.jpg",
+    "starting_price": 12000,
+    "sort_order": 1,
+    "is_visible": true
+  },
+  {
+    "id": "srv-bridal",
+    "name": {
+      "en": "Bridal Salon & Styling",
+      "om": "Istudaayilii Misirroo",
+      "am": "የሙሽራ ሳሎን እና ስታይሊንግ"
+    },
+    "description": {
+      "en": "Luxury wedding gowns, veils, accessories and complete royal bride transformations.",
+      "om": "Uffata misirroo gurguddaa (Veelloo), faayaalee babbareedoo fi qophii kabajaa guutuu.",
+      "am": "የቅንጦት የሰርግ ቬሎዎች፣ ጌጣጌጦች እና የተሟላ የሙሽራ ድምቀት።"
+    },
+    "image_url": "/images/hawi_bridal_gown_1793302558528.jpg",
+    "starting_price": 16000,
+    "sort_order": 2,
+    "is_visible": true
+  },
+  {
+    "id": "srv-beauty",
+    "name": {
+      "en": "Beauty & Hair Salon",
+      "om": "Mana Miidhagina Rifeensaa",
+      "am": "የውበትና የፀጉር ሳሎን"
+    },
+    "description": {
+      "en": "Professional bridal hair styling, modern crowns, grooming for groom and bridal party.",
+      "om": "Istudaayilii rifeensaa ammayyaa, gonfoo misirroo, fi qophii miidhagina dhiiraafi shamarranii.",
+      "am": "ዘመናዊ የሙሽራ ፀጉር አሰራር፣ አክሊል እና ለሚዜዎች የተሟላ የውበት አገልግሎት።"
+    },
+    "image_url": "/images/hawi_bridal_makeup_1793302556782.jpg",
+    "starting_price": 10000,
+    "sort_order": 3,
+    "is_visible": true
+  },
+  {
+    "id": "srv-makeup",
+    "name": {
+      "en": "Glamour Makeup",
+      "om": "Meekappi Misirroo",
+      "am": "የሙሽራ ሜካፕ"
+    },
+    "description": {
+      "en": "Long-lasting HD waterproof glam bridal and groom makeup crafted for 4K lenses.",
+      "om": "Meekappii bishaan hin balleessine, ifa 4K dura dhaabbatu fi bareedina addaa kennu.",
+      "am": "ለ4K ካሜራ ተስማሚ የሆነ፣ ውሀ የማያጠፋውና ለረጅም ሰዓት የሚቆይ የሙሽራ ሜካፕ።"
+    },
+    "image_url": "/images/hawi_bridal_makeup_1793302556782.jpg",
+    "starting_price": 8000,
+    "sort_order": 4,
+    "is_visible": true
+  },
+  {
+    "id": "srv-aadaa",
+    "name": {
+      "en": "Aadaa (Traditional Attire)",
+      "om": "Uffata Aadaa (Melse)",
+      "am": "የባህል ልብስ (መልስ)"
+    },
+    "description": {
+      "en": "Authentic Oromo and Habesha cultural wedding gowns, Melse wear, and traditional jewelry.",
+      "om": "Uffata aadaa Oromoo fi Habashaa qulqullina olaanaa, uffata Melse fi faayaalee aadaa.",
+      "am": "ጥራት ያላቸው የኦሮሞ እና የሀበሻ ባህላዊ የሰርግ እና የመልስ ልብሶች ከባህላዊ ጌጦች ጋር።"
+    },
+    "image_url": "/images/hawi_traditional_aadaa_1793302559000.jpg",
+    "starting_price": 12000,
+    "sort_order": 5,
+    "is_visible": true
+  }
+]

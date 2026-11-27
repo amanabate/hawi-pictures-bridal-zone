@@ -1,0 +1,18 @@
+[
+  {
+    "id": "rev-1",
+    "booking_id": null,
+    "customer_name": "Bilen & Henok",
+    "rating": 5,
+    "text": "Hawi Pictures made our wedding unforgettable! The 4K video and bridal styling exceeded all expectations.",
+    "status": "approved"
+  },
+  {
+    "id": "rev-2",
+    "booking_id": null,
+    "customer_name": "Tolasaa & Caaltuu",
+    "rating": 5,
+    "text": "Uffanni aadaafi suuraan album laminated baay'ee bareda. Hojii qulqullina qabu nuuf hojjetan.",
+    "status": "approved"
+  }
+]

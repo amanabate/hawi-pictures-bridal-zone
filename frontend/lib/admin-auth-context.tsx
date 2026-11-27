@@ -1,6 +1,5 @@
-'use client';
-
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { apiRequest, getAdminToken, setAdminToken, AUTH_CHANGED_EVENT } from '@/lib/api-client';
 
 interface AdminUser {
   id: string;
@@ -15,91 +14,111 @@ interface AdminAuthContextType {
   isAuthenticated: boolean;
   login: (identifier: string, password: string) => Promise<boolean>;
   logout: () => void;
-  updateCredentials: (updates: Partial<AdminUser>) => void;
 }
+
+interface ApiAdminUser {
+  id: string;
+  username: string;
+  email: string;
+  phone: string | null;
+  roleLabel: AdminUser['role'];
+}
+
+const USER_KEY = 'adminUser';
 
 const AdminAuthContext = createContext<AdminAuthContextType | undefined>(undefined);
 
-// Demo users for development (replace with real API in production)
-const DEMO_USERS: Array<AdminUser & { password: string }> = [
-  {
-    id: '1',
-    username: 'admin',
-    email: 'admin@hawipictures.com',
-    phone: '0988018016',
-    role: 'Studio Owner',
-    password: 'admin123',
-  },
-  {
-    id: '2',
-    username: 'receptionist',
-    email: 'reception@hawipictures.com',
-    phone: '0914878007',
-    role: 'Receptionist',
-    password: 'reception123',
-  },
-];
+function toAdminUser(u: ApiAdminUser): AdminUser {
+  return { id: u.id, username: u.username, email: u.email, phone: u.phone ?? '', role: u.roleLabel };
+}
 
 export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
-  // Check for existing session on mount
-  useEffect(() => {
-    const storedUser = localStorage.getItem('adminUser');
-    if (storedUser) {
-      try {
-        const parsedUser = JSON.parse(storedUser);
-        setUser(parsedUser);
-        setIsAuthenticated(true);
-      } catch (e) {
-        localStorage.removeItem('adminUser');
-      }
-    }
+  const clearSession = useCallback(() => {
+    setUser(null);
+    setIsAuthenticated(false);
+    localStorage.removeItem(USER_KEY);
   }, []);
 
-  const login = async (identifier: string, password: string): Promise<boolean> => {
-    // Simulate API call delay
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    // Find user by username, email, or phone
-    const foundUser = DEMO_USERS.find(
-      (u) =>
-        (u.username.toLowerCase() === identifier.toLowerCase() ||
-          u.email.toLowerCase() === identifier.toLowerCase() ||
-          u.phone === identifier) &&
-        u.password === password
-    );
-
-    if (foundUser) {
-      const { password: _, ...userWithoutPassword } = foundUser;
-      setUser(userWithoutPassword);
-      setIsAuthenticated(true);
-      localStorage.setItem('adminUser', JSON.stringify(userWithoutPassword));
-      return true;
+  // Restore the session from the stored token, then confirm it with the server.
+  useEffect(() => {
+    if (!getAdminToken()) {
+      localStorage.removeItem(USER_KEY);
+      return;
+    }
+    try {
+      const stored = localStorage.getItem(USER_KEY);
+      if (stored) {
+        setUser(JSON.parse(stored));
+        setIsAuthenticated(true);
+      }
+    } catch {
+      localStorage.removeItem(USER_KEY);
     }
 
-    return false;
+    apiRequest<{ user: ApiAdminUser }>('/api/admin/me')
+      .then(({ user: fresh }) => {
+        const adminUser = toAdminUser(fresh);
+        setUser(adminUser);
+        setIsAuthenticated(true);
+        localStorage.setItem(USER_KEY, JSON.stringify(adminUser));
+      })
+      .catch(() => {
+        // A 401 already cleared the token; other failures (offline) keep the cached session.
+        if (!getAdminToken()) clearSession();
+      });
+  }, [clearSession]);
+
+  // Token cleared elsewhere (expired session, other tab) -> back to the login screen.
+  useEffect(() => {
+    const onAuthChanged = () => {
+      if (!getAdminToken()) clearSession();
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'hawi_admin_token' && !e.newValue) clearSession();
+    };
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [clearSession]);
+
+  /** Username, email or phone plus password. Resolves false for invalid credentials. */
+  const login = async (identifier: string, password: string): Promise<boolean> => {
+    try {
+      const data = await apiRequest<{ token: string; user: ApiAdminUser }>('/api/admin/login', {
+        method: 'POST',
+        auth: false,
+        body: { identifier: identifier.trim(), password },
+      });
+      const adminUser = toAdminUser(data.user);
+      localStorage.setItem(USER_KEY, JSON.stringify(adminUser));
+      setAdminToken(data.token);
+      setUser(adminUser);
+      setIsAuthenticated(true);
+      return true;
+    } catch (err) {
+      console.warn('[Admin Login]', err);
+      return false;
+    }
   };
 
   const logout = () => {
-    setUser(null);
-    setIsAuthenticated(false);
-    localStorage.removeItem('adminUser');
-  };
-
-  const updateCredentials = (updates: Partial<AdminUser>) => {
-    if (user) {
-      const updatedUser = { ...user, ...updates };
-      setUser(updatedUser);
-      localStorage.setItem('adminUser', JSON.stringify(updatedUser));
+    if (getAdminToken()) {
+      apiRequest('/api/admin/logout', { method: 'POST' }).catch(() => {
+        // Token may already be invalid; the local session is cleared regardless.
+      });
     }
+    setAdminToken(null);
+    clearSession();
   };
 
   return (
-    <AdminAuthContext.Provider
-      value={{ user, isAuthenticated, login, logout, updateCredentials }}
-    >
+    <AdminAuthContext.Provider value={{ user, isAuthenticated, login, logout }}>
       {children}
     </AdminAuthContext.Provider>
   );

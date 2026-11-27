@@ -1,5 +1,3 @@
-'use client';
-
 import { useSyncExternalStore, useCallback } from 'react';
 
 export const THEME_STORAGE_KEY = 'hawi_theme_preference';

@@ -1,5 +1,3 @@
-'use client';
-
 import React from 'react';
 import { Crown, Sparkles, Check, Clock, Users, Calendar } from 'lucide-react';
 import { ManagedPackage } from '@/lib/data-store';

@@ -1,0 +1,592 @@
+[
+  {
+    "id": "special-package",
+    "code": "PKG-SPECIAL",
+    "name": {
+      "en": "Special Package",
+      "om": "Special Package",
+      "am": "ልዩ ፓኬጅ (Special Package)"
+    },
+    "description": {
+      "en": "Full wedding photography, 4K video, salon and traditional wear with luxury album and boards.",
+      "om": "Sagantaa guutuu suuraa, viidiyoo 4K, mana miidhaginaafi uffata aadaa",
+      "am": "የተሟላ የሰርግ ፎቶ፣ 4K ቪዲዮ፣ የውበት ሳሎን እና የባህል ልብስ ከቅንጦት አልበም ጋር።"
+    },
+    "price_birr": 60000,
+    "deposit_type": "fixed",
+    "deposit_value": null,
+    "included_items": [
+      {
+        "om": "40x60 Album fuula 20",
+        "en": "40x60 Album 20 pages",
+        "am": "40x60 አልበም 20 ገጽ"
+      },
+      {
+        "om": "30x60 Album fuula 10",
+        "en": "30x60 Album 10 pages",
+        "am": "30x60 አልበም 10 ገጽ"
+      },
+      {
+        "om": "Mana miidhagina dhiiraafi shamarranii",
+        "en": "Salon for groom and bride",
+        "am": "የወንድና የሴት የውበት ሳሎን"
+      },
+      {
+        "om": "Suuraa Edit Softcopy 150 + all soft copy",
+        "en": "150 Edited softcopy photos + all raw soft copies",
+        "am": "150 የተስተካከለ ሶፍት ኮፒ + ሁሉም ሶፍት ኮፒ"
+      },
+      {
+        "om": "Save the date 10",
+        "en": "Save the date (10 copies)",
+        "am": "ሴቭ ዘ ዴት 10"
+      },
+      {
+        "om": "Thankyou card 200",
+        "en": "200 Thank You cards",
+        "am": "200 የምስጋና ካርድ"
+      },
+      {
+        "om": "Camera 2",
+        "en": "2 Cameras coverage",
+        "am": "2 ካሜራ"
+      },
+      {
+        "om": "Suuraa Studio, Mask, Video 4k",
+        "en": "Studio photoshoot, Mask & 4K Video",
+        "am": "የስቱዲዮ ፎቶ፣ ማስክ እና 4K ቪዲዮ"
+      },
+      {
+        "om": "60x120 Board + Hexagon Board 6",
+        "en": "60x120 Board + 6 Hexagon Boards",
+        "am": "60x120 ቦርድ + 6 ሄክሳጎን ቦርድ"
+      },
+      {
+        "om": "30x45 SignBoard",
+        "en": "30x45 Sign Board",
+        "am": "30x45 ሳይን ቦርድ"
+      },
+      {
+        "om": "Suufii 3 fi Veelloo 4",
+        "en": "3 Suits & 4 Bridal Veils",
+        "am": "3 ሱፍ እና 4 ቬሎ"
+      },
+      {
+        "om": "Uffata Aadaa fi Qamisii Irbaataa",
+        "en": "Traditional cultural attire & Evening banquet gown",
+        "am": "የባህል ልብስ እና የእራት ቀሚስ"
+      }
+    ],
+    "badge": "special",
+    "status": "active",
+    "sort_order": 1,
+    "old_price": 65000,
+    "discount_ends_at": null,
+    "deleted_at": null
+  },
+  {
+    "id": "paakeejii-1ffaa",
+    "code": "PKG-01",
+    "name": {
+      "en": "Package 1 (Paakeejii 1ffaa)",
+      "om": "Paakeejii 1ffaa",
+      "am": "ፓኬጅ 1 (Paakeejii 1ffaa)"
+    },
+    "description": {
+      "en": "30x90 laminated album, large boards, salon for both, studio & video coverage.",
+      "om": "Album laminated, board gurguddaa, suuraa studio fi viidiyoo gabaabaa",
+      "am": "የተሸፈነ አልበም፣ ትላልቅ ቦርዶች፣ የወንድና የሴት ሳሎን እና ቪዲዮ።"
+    },
+    "price_birr": 40000,
+    "deposit_type": "fixed",
+    "deposit_value": null,
+    "included_items": [
+      {
+        "om": "30x90 Laminated album fuula 20",
+        "en": "30x90 Laminated album 20 pages",
+        "am": "30x90 የተሸፈነ አልበም 20 ገጽ"
+      },
+      {
+        "om": "60x90 Board + 30x45 Board",
+        "en": "60x90 Board + 30x45 Board",
+        "am": "60x90 ቦርድ + 30x45 ቦርድ"
+      },
+      {
+        "om": "Waraqaa Galataa 200",
+        "en": "200 Thank You cards",
+        "am": "200 የምስጋና ካርድ"
+      },
+      {
+        "om": "Suuraa studio, Mask fi Video gabaabaa",
+        "en": "Studio photos, Mask & Highlight video",
+        "am": "የስቱዲዮ ፎቶ፣ ማስክ እና አጭር ቪዲዮ"
+      },
+      {
+        "om": "Suuraa edit 100 + all soft copy",
+        "en": "100 Edited soft copies + all soft copies",
+        "am": "100 የተስተካከለ + ሁሉም ሶፍት ኮፒ"
+      },
+      {
+        "om": "Mana miidhagina dhiiraafi shamarranii",
+        "en": "Salon for groom and bride",
+        "am": "የወንድና የሴት የውበት ሳሎን"
+      },
+      {
+        "om": "Save the date 5",
+        "en": "Save the date (5 copies)",
+        "am": "ሴቭ ዘ ዴት 5"
+      },
+      {
+        "om": "Veelloo 4 + Suufii 2",
+        "en": "4 Veils + 2 Suits",
+        "am": "4 ቬሎ + 2 ሱፍ"
+      },
+      {
+        "om": "Uffata Aadaa + Qamisii Irbaataa",
+        "en": "Traditional cultural dress + Evening gown",
+        "am": "የባህል ልብስ + የእራት ቀሚስ"
+      }
+    ],
+    "badge": "popular",
+    "status": "active",
+    "sort_order": 2,
+    "old_price": 45000,
+    "discount_ends_at": null,
+    "deleted_at": null
+  },
+  {
+    "id": "paakeejii-2ffaa",
+    "code": "PKG-02",
+    "name": {
+      "en": "Package 2 (Paakeejii 2ffaa)",
+      "om": "Paakeejii 2ffaa",
+      "am": "ፓኬጅ 2 (Paakeejii 2ffaa)"
+    },
+    "description": {
+      "en": "Laminated album, 3 boards, studio photoshoot, mask and highlight video.",
+      "om": "Laminated album, board sadii, suuraa studio, mask fi video",
+      "am": "የተሸፈነ አልበም፣ 3 ቦርዶች፣ የስቱዲዮ ፎቶ እና ቪዲዮ።"
+    },
+    "price_birr": 36000,
+    "deposit_type": "fixed",
+    "deposit_value": null,
+    "included_items": [
+      {
+        "om": "30x90 Laminated album Fuula 10",
+        "en": "30x90 Laminated album 10 pages",
+        "am": "30x90 የተሸፈነ አልበም 10 ገጽ"
+      },
+      {
+        "om": "50x80 Board + 20x30 Board",
+        "en": "50x80 Board + 20x30 Board",
+        "am": "50x80 ቦርድ + 20x30 ቦርድ"
+      },
+      {
+        "om": "30x45 sign board",
+        "en": "30x45 Sign Board",
+        "am": "30x45 ሳይን ቦርድ"
+      },
+      {
+        "om": "Waraqaa Galataa 150",
+        "en": "150 Thank You cards",
+        "am": "150 የምስጋና ካርድ"
+      },
+      {
+        "om": "Suura studio, mask fi video",
+        "en": "Studio photos, mask & video",
+        "am": "የስቱዲዮ ፎቶ፣ ማስክ እና ቪዲዮ"
+      },
+      {
+        "om": "Edit soft copy 100",
+        "en": "100 Edited soft copies",
+        "am": "100 የተስተካከለ ሶፍት ኮፒ"
+      },
+      {
+        "om": "Mana miidhagina shamarranii",
+        "en": "Bridal hair and makeup salon",
+        "am": "የሴት የውበት ሳሎን"
+      },
+      {
+        "om": "Save the date 5",
+        "en": "Save the date (5 copies)",
+        "am": "ሴቭ ዘ ዴት 5"
+      },
+      {
+        "om": "Veelloo 3 + Suufii 2",
+        "en": "3 Veils + 2 Suits",
+        "am": "3 ቬሎ + 2 ሱፍ"
+      },
+      {
+        "om": "Uffata Aadaa + Qamisii Irbaataa",
+        "en": "Traditional dress + Evening gown",
+        "am": "የባህል ልብስ + የእራት ቀሚስ"
+      }
+    ],
+    "badge": "none",
+    "status": "active",
+    "sort_order": 3,
+    "old_price": null,
+    "discount_ends_at": null,
+    "deleted_at": null
+  },
+  {
+    "id": "paakeejii-3ffaa",
+    "code": "PKG-03",
+    "name": {
+      "en": "Package 3 (Paakeejii 3ffaa)",
+      "om": "Paakeejii 3ffaa",
+      "am": "ፓኬጅ 3 (Paakeejii 3ffaa)"
+    },
+    "description": {
+      "en": "30x60 laminated album, 2 boards, 100 thank you cards, bridal salon & 3 veils.",
+      "om": "30x60 Laminated album, board lama, waraqaa galataa fi veelloo 3",
+      "am": "30x60 አልበም፣ 2 ቦርዶች፣ 100 የምስጋና ካርዶች እና 3 ቬሎ።"
+    },
+    "price_birr": 32000,
+    "deposit_type": "fixed",
+    "deposit_value": null,
+    "included_items": [
+      {
+        "om": "30x60 laminated album fuula 10",
+        "en": "30x60 Laminated album 10 pages",
+        "am": "30x60 የተሸፈነ አልበም 10 ገጽ"
+      },
+      {
+        "om": "50x80 Board",
+        "en": "50x80 Board",
+        "am": "50x80 ቦርድ"
+      },
+      {
+        "om": "30x45 SignBord",
+        "en": "30x45 Sign Board",
+        "am": "30x45 ሳይን ቦርድ"
+      },
+      {
+        "om": "Waraqaa Galataa 100",
+        "en": "100 Thank You cards",
+        "am": "100 የምስጋና ካርድ"
+      },
+      {
+        "om": "Suura Studio, Mask fi video",
+        "en": "Studio photos, mask & video",
+        "am": "የስቱዲዮ ፎቶ፣ ማስክ እና ቪዲዮ"
+      },
+      {
+        "om": "Softcopy 100",
+        "en": "100 Soft copies",
+        "am": "100 ሶፍት ኮፒ"
+      },
+      {
+        "om": "Mana miidhagina shamarranii",
+        "en": "Bridal salon",
+        "am": "የሴት የውበት ሳሎን"
+      },
+      {
+        "om": "Save the date 1",
+        "en": "Save the date (1 copy)",
+        "am": "ሴቭ ዘ ዴት 1"
+      },
+      {
+        "om": "Veelloo 3 fi Suufii 2",
+        "en": "3 Veils & 2 Suits",
+        "am": "3 ቬሎ እና 2 ሱፍ"
+      },
+      {
+        "om": "Uffata Aadaa fi Qamisii Irbaataa",
+        "en": "Traditional attire & Evening gown",
+        "am": "የባህል ልብስ እና የእራት ቀሚስ"
+      }
+    ],
+    "badge": "none",
+    "status": "active",
+    "sort_order": 4,
+    "old_price": null,
+    "discount_ends_at": null,
+    "deleted_at": null
+  },
+  {
+    "id": "paakeejii-4ffaa",
+    "code": "PKG-04",
+    "name": {
+      "en": "Package 4 (Paakeejii 4ffaa)",
+      "om": "Paakeejii 4ffaa",
+      "am": "ፓኬጅ 4 (Paakeejii 4ffaa)"
+    },
+    "description": {
+      "en": "50x80 Board, 20x30 sign board, 70 soft copies, bridal salon and 3 veils.",
+      "om": "50x80 Board, 20x30 SignBoard, softcopy 70, mana miidhaginaa fi veelloo 3",
+      "am": "50x80 ቦርድ፣ 20x30 ቦርድ፣ 70 ሶፍት ኮፒ እና 3 ቬሎ።"
+    },
+    "price_birr": 28000,
+    "deposit_type": "fixed",
+    "deposit_value": null,
+    "included_items": [
+      {
+        "om": "50x80 Board",
+        "en": "50x80 Board",
+        "am": "50x80 ቦርድ"
+      },
+      {
+        "om": "20x30 SignBoard",
+        "en": "20x30 Sign Board",
+        "am": "20x30 ሳይን ቦርድ"
+      },
+      {
+        "om": "Waraqaa Galataa 50",
+        "en": "50 Thank You cards",
+        "am": "50 የምስጋና ካርድ"
+      },
+      {
+        "om": "Suuraa Studio + Suuraa Mask",
+        "en": "Studio photos + Mask photos",
+        "am": "የስቱዲዮ ፎቶ + ማስክ ፎቶ"
+      },
+      {
+        "om": "Softcopy Edit 70",
+        "en": "70 Edited soft copies",
+        "am": "70 የተስተካከለ ሶፍት ኮፒ"
+      },
+      {
+        "om": "Mana miidhagina shamarranii",
+        "en": "Bridal salon",
+        "am": "የሴት የውበት ሳሎን"
+      },
+      {
+        "om": "Veelloo 3 + Suufii 2",
+        "en": "3 Veils + 2 Suits",
+        "am": "3 ቬሎ + 2 ሱፍ"
+      },
+      {
+        "om": "Uffata Aadaa fi Qamisii Irbaataa",
+        "en": "Traditional dress & Evening gown",
+        "am": "የባህል ልብስ እና የእራት ቀሚስ"
+      }
+    ],
+    "badge": "none",
+    "status": "active",
+    "sort_order": 5,
+    "old_price": null,
+    "discount_ends_at": null,
+    "deleted_at": null
+  },
+  {
+    "id": "paakeejii-5ffaa",
+    "code": "PKG-05",
+    "name": {
+      "en": "Package 5 (Paakeejii 5ffaa)",
+      "om": "Paakeejii 5ffaa",
+      "am": "ፓኬጅ 5 (Paakeejii 5ffaa)"
+    },
+    "description": {
+      "en": "50x80 Board, studio & mask, 50 soft copies, bridal salon, 2 veils and 2 suits.",
+      "om": "50x80 Board, studio + mask, softcopy 50, mana miidhaginaa, veelloo 2 fi suufii 2",
+      "am": "50x80 ቦርድ፣ ስቱዲዮ እና ማስክ፣ 50 ሶፍት ኮፒ፣ የውበት ሳሎን፣ 2 ቬሎ እና 2 ሱፍ።"
+    },
+    "price_birr": 24000,
+    "deposit_type": "fixed",
+    "deposit_value": null,
+    "included_items": [
+      {
+        "om": "50x80 Board",
+        "en": "50x80 Board",
+        "am": "50x80 ቦርድ"
+      },
+      {
+        "om": "Suuraa studio + Mask",
+        "en": "Studio photos + Mask",
+        "am": "የስቱዲዮ ፎቶ + ማስክ"
+      },
+      {
+        "om": "Softcopy Edit 50",
+        "en": "50 Edited soft copies",
+        "am": "50 የተስተካከለ ሶፍት ኮፒ"
+      },
+      {
+        "om": "Mana miidhagina shamarranii",
+        "en": "Bridal salon",
+        "am": "የሴት የውበት ሳሎን"
+      },
+      {
+        "om": "Veelloo 2 + Suufii 2",
+        "en": "2 Veils + 2 Suits",
+        "am": "2 ቬሎ + 2 ሱፍ"
+      },
+      {
+        "om": "Uffata Aadaa + Qamisii Irbaataa",
+        "en": "Traditional dress + Evening gown",
+        "am": "የባህል ልብስ + የእራት ቀሚስ"
+      }
+    ],
+    "badge": "none",
+    "status": "active",
+    "sort_order": 6,
+    "old_price": null,
+    "discount_ends_at": null,
+    "deleted_at": null
+  },
+  {
+    "id": "paakeejii-6ffaa",
+    "code": "PKG-06",
+    "name": {
+      "en": "Package 6 (Paakeejii 6ffaa)",
+      "om": "Paakeejii 6ffaa",
+      "am": "ፓኬጅ 6 (Paakeejii 6ffaa)"
+    },
+    "description": {
+      "en": "40x60 Board, studio or mask photos, 50 soft copies, bridal salon and traditional wear.",
+      "om": "40x60 Board, suuraa studio ykn mask, softcopy 50, mana miidhaginaa fi uffata aadaa",
+      "am": "40x60 ቦርድ፣ የስቱዲዮ ፎቶ፣ 50 ሶፍት ኮፒ፣ የውበት ሳሎን እና የባህል ልብስ።"
+    },
+    "price_birr": 20000,
+    "deposit_type": "fixed",
+    "deposit_value": null,
+    "included_items": [
+      {
+        "om": "40x60 Board",
+        "en": "40x60 Board",
+        "am": "40x60 ቦርድ"
+      },
+      {
+        "om": "Suuraa studio ykn Mask",
+        "en": "Studio photos or Mask",
+        "am": "የስቱዲዮ ፎቶ ወይም ማስክ"
+      },
+      {
+        "om": "Softcopy edit 50",
+        "en": "50 Edited soft copies",
+        "am": "50 የተስተካከለ ሶፍት ኮፒ"
+      },
+      {
+        "om": "Mana miidhagina shamarranii",
+        "en": "Bridal salon",
+        "am": "የሴት የውበት ሳሎን"
+      },
+      {
+        "om": "Veelloo 2 + Suufii 2",
+        "en": "2 Veils + 2 Suits",
+        "am": "2 ቬሎ + 2 ሱፍ"
+      },
+      {
+        "om": "Uffata Aadaa",
+        "en": "Traditional cultural attire",
+        "am": "የባህል ልብስ"
+      }
+    ],
+    "badge": "none",
+    "status": "active",
+    "sort_order": 7,
+    "old_price": null,
+    "discount_ends_at": null,
+    "deleted_at": null
+  },
+  {
+    "id": "paakeejii-7ffaa",
+    "code": "PKG-07",
+    "name": {
+      "en": "Package 7 (Paakeejii 7ffaa)",
+      "om": "Paakeejii 7ffaa",
+      "am": "ፓኬጅ 7 (Paakeejii 7ffaa)"
+    },
+    "description": {
+      "en": "30x45 Board, studio photos, 40 soft copies, bridal salon, 1 veil and 1 suit.",
+      "om": "30x45 Board, suuraa studio, softcopy 40, mana miidhaginaa, veelloo 1 fi suufii 1",
+      "am": "30x45 ቦርድ፣ የስቱዲዮ ፎቶ፣ 40 ሶፍት ኮፒ፣ የውበት ሳሎን፣ 1 ቬሎ እና 1 ሱፍ።"
+    },
+    "price_birr": 16000,
+    "deposit_type": "fixed",
+    "deposit_value": null,
+    "included_items": [
+      {
+        "om": "30x45 Board",
+        "en": "30x45 Board",
+        "am": "30x45 ቦርድ"
+      },
+      {
+        "om": "Suuraa Studio",
+        "en": "Studio photoshoot",
+        "am": "የስቱዲዮ ፎቶ"
+      },
+      {
+        "om": "Softcopy edit 40",
+        "en": "40 Edited soft copies",
+        "am": "40 የተስተካከለ ሶፍት ኮፒ"
+      },
+      {
+        "om": "Mana miidhagina shamarranii",
+        "en": "Bridal salon",
+        "am": "የሴት የውበት ሳሎን"
+      },
+      {
+        "om": "Veelloo 1 + Suufii 1",
+        "en": "1 Veil + 1 Suit",
+        "am": "1 ቬሎ + 1 ሱፍ"
+      },
+      {
+        "om": "Uffata Aadaa",
+        "en": "Traditional dress",
+        "am": "የባህል ልብስ"
+      }
+    ],
+    "badge": "none",
+    "status": "active",
+    "sort_order": 8,
+    "old_price": null,
+    "discount_ends_at": null,
+    "deleted_at": null
+  },
+  {
+    "id": "paakeejii-8ffaa",
+    "code": "PKG-08",
+    "name": {
+      "en": "Package 8 (Paakeejii 8ffaa)",
+      "om": "Paakeejii 8ffaa",
+      "am": "ፓኬጅ 8 (Paakeejii 8ffaa)"
+    },
+    "description": {
+      "en": "20x30 Board, studio photoshoot, 30 soft copies, bridal salon, 1 veil and 1 suit.",
+      "om": "20x30 Board, suuraa studio, softcopy 30, mana miidhaginaa, veelloo 1 fi suufii 1",
+      "am": "20x30 ቦርድ፣ የስቱዲዮ ፎቶ፣ 30 ሶፍት ኮፒ፣ የውበት ሳሎን፣ 1 ቬሎ እና 1 ሱፍ።"
+    },
+    "price_birr": 12000,
+    "deposit_type": "fixed",
+    "deposit_value": null,
+    "included_items": [
+      {
+        "om": "20x30 Board",
+        "en": "20x30 Board",
+        "am": "20x30 ቦርድ"
+      },
+      {
+        "om": "Suuraa Studio",
+        "en": "Studio photoshoot",
+        "am": "የስቱዲዮ ፎቶ"
+      },
+      {
+        "om": "Softcopy 30",
+        "en": "30 Soft copies",
+        "am": "30 ሶፍት ኮፒ"
+      },
+      {
+        "om": "Mana miidhagina shamarranii",
+        "en": "Bridal salon",
+        "am": "የሴት የውበት ሳሎን"
+      },
+      {
+        "om": "Veelloo 1 + Suufii 1",
+        "en": "1 Veil + 1 Suit",
+        "am": "1 ቬሎ + 1 ሱፍ"
+      },
+      {
+        "om": "Uffata Aadaa",
+        "en": "Traditional dress",
+        "am": "የባህል ልብስ"
+      }
+    ],
+    "badge": "none",
+    "status": "active",
+    "sort_order": 9,
+    "old_price": null,
+    "discount_ends_at": null,
+    "deleted_at": null
+  }
+]

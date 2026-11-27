@@ -1,8 +1,7 @@
-'use client';
-
 import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, Save, AlertCircle, CheckCircle2, Info } from 'lucide-react';
 import { useAdminSettings } from '@/hooks/use-admin-settings';
+import { apiRequest } from '@/lib/api-client';
 import { useServerDate } from '@/hooks/use-server-date';
 
 export default function BookingPoliciesManager() {
@@ -48,34 +47,25 @@ export default function BookingPoliciesManager() {
     setSaveMessage('');
 
     try {
-      const response = await fetch('/api/admin/settings', {
+      await apiRequest('/api/admin/settings', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          minimumDaysAhead,
-          periodEndTimes: {
+        body: {
+          booking_min_days_ahead: minimumDaysAhead,
+          period_end_times: {
             morning: morningEndTime,
             afternoon: afternoonEndTime,
             evening: eveningEndTime,
           },
-        }),
+        },
       });
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
-        setSaveStatus('success');
-        setSaveMessage('Booking policies updated successfully!');
-        await refetch(); // Refresh settings
-        setTimeout(() => {
-          setSaveStatus('idle');
-          setSaveMessage('');
-        }, 3000);
-      } else {
-        throw new Error(result.error?.message || 'Failed to save settings');
-      }
+      setSaveStatus('success');
+      setSaveMessage('Booking policies updated successfully!');
+      await refetch(); // Refresh settings
+      setTimeout(() => {
+        setSaveStatus('idle');
+        setSaveMessage('');
+      }, 3000);
     } catch (err) {
       console.error('Error saving booking policies:', err);
       setSaveStatus('error');

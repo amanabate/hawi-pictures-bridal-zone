@@ -55,7 +55,7 @@ export function verifyLanguageKeyParity(): {
 
   const success = missingInOm.length === 0 && missingInAm.length === 0;
 
-  if (!success && process.env.NODE_ENV === 'development') {
+  if (!success && import.meta.env.DEV) {
     console.error('[i18n validation failed] Missing keys detected:', {
       missingInOm,
       missingInAm,

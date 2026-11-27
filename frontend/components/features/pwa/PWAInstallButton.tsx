@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useState } from 'react';
 import { Download, Sparkles, X, Share2, PlusSquare } from 'lucide-react';
 import { usePWA } from '@/lib/use-pwa';

@@ -1,5 +1,5 @@
 import React from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router';
 import { Phone, MapPin, Clock, Calendar, CreditCard, ShieldCheck } from 'lucide-react';
 import { CONTACT_PHONES, PAYMENT_METHODS } from '@/data/packages';
 
@@ -145,7 +145,7 @@ export default function StudioLocationContact() {
 
               <div className="pt-2">
                 <Link
-                  href="/booking"
+                  to="/booking"
                   className="w-full py-3 px-5 rounded-full text-xs font-bold bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] hover:brightness-110 flex items-center justify-center gap-2 transition-all shadow-md"
                 >
                   <Calendar className="w-4 h-4 text-[#141008]" />

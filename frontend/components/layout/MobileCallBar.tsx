@@ -1,7 +1,5 @@
-'use client';
-
 import React from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router';
 import { Phone, Calendar } from 'lucide-react';
 import { CONTACT_PHONES } from '@/data/packages';
 import { useLanguage } from '@/lib/language-context';
@@ -33,7 +31,7 @@ export default function MobileCallBar() {
         </a>
 
         <Link
-          href="/booking"
+          to="/booking"
           className="flex flex-col items-center justify-center py-1.5 px-1 rounded-lg bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] font-bold active:opacity-90 shadow-sm transition-all"
         >
           <Calendar className="w-4 h-4 text-[#141008] mb-0.5" />

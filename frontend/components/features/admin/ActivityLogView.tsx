@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useState } from 'react';
 import { Clock, ShieldAlert, Sparkles, Image as ImageIcon, FileText, CheckCircle2, Trash2 } from 'lucide-react';
 import { useActivityLogs, clearActivityLogs } from '@/lib/data-store';

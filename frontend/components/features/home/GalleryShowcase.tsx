@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router';
 import {
   Camera,
   Eye,
@@ -213,7 +211,7 @@ export default function GalleryShowcase() {
         {/* View Full Gallery Button */}
         <div className="text-center pt-4">
           <Link
-            href="/packages"
+            to="/packages"
             className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-[var(--text)] bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--card-subtle)] hover:border-[var(--gold)] shadow-sm hover:shadow-md transition-all group"
           >
             <Eye className="w-4 h-4 text-[var(--gold)] group-hover:scale-110 transition-transform" />
@@ -317,7 +315,7 @@ export default function GalleryShowcase() {
 
             <div className="flex items-center gap-3 shrink-0 w-full sm:w-auto">
               <Link
-                href="/booking"
+                to="/booking"
                 onClick={handleCloseLightbox}
                 className="w-full sm:w-auto px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider text-[#141008] bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-110 active:scale-95 transition-all text-center flex items-center justify-center gap-2 shadow-md"
               >

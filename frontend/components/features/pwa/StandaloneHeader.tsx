@@ -1,8 +1,6 @@
-'use client';
-
 import React, { useEffect } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useLocation, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { ArrowLeft, Home, Sparkles } from 'lucide-react';
 import { usePWA } from '@/lib/use-pwa';
 import { useLanguage } from '@/lib/language-context';
@@ -11,8 +9,8 @@ import { useIsMounted } from '@/lib/use-mounted';
 export default function StandaloneHeader() {
   const isMounted = useIsMounted();
   const { isInstalled } = usePWA();
-  const pathname = usePathname();
-  const router = useRouter();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const { t, language } = useLanguage();
 
   // Prevent accidental pull-to-refresh while filling a form or modal
@@ -72,9 +70,9 @@ export default function StandaloneHeader() {
 
   const handleBack = () => {
     if (window.history.length > 1) {
-      router.back();
+      navigate(-1);
     } else {
-      router.push('/');
+      navigate('/');
     }
   };
 
@@ -106,7 +104,7 @@ export default function StandaloneHeader() {
 
         {/* Home shortcut */}
         <Link
-          href="/"
+          to="/"
           className="p-1.5 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] transition-all active:scale-95 flex items-center justify-center"
           title={t('nav.home')}
           aria-label={t('nav.home')}

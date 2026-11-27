@@ -46,7 +46,7 @@ export function translate(
   if (lang !== 'en') {
     const englishValue = getNestedValue(translations.en, key);
     if (typeof englishValue === 'string') {
-      if (process.env.NODE_ENV === 'development') {
+      if (import.meta.env.DEV) {
         console.warn(`[i18n warning] Missing key "${key}" in language "${lang}". Falling back to English.`);
       }
       return interpolate(englishValue, params);
@@ -58,7 +58,7 @@ export function translate(
   const humanized = fallbackLabel.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim();
   const safeText = humanized.charAt(0).toUpperCase() + humanized.slice(1);
 
-  if (process.env.NODE_ENV === 'development') {
+  if (import.meta.env.DEV) {
     console.error(`[i18n error] Translation key "${key}" completely missing in all languages.`);
   }
 

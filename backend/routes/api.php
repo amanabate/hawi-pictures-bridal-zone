@@ -1,0 +1,88 @@
+<?php
+
+use App\Http\Controllers\Api\Admin;
+use App\Http\Controllers\Api\CronController;
+use App\Http\Controllers\Api\FileController;
+use App\Http\Controllers\Api\PublicApi;
+use App\Http\Controllers\Api\ServerDateController;
+use Illuminate\Support\Facades\Route;
+
+/*
+| Response envelope for every endpoint:
+|   success: {success: true, data, meta?}
+|   failure: {success: false, error: {code, messageKey?, message}}
+*/
+
+Route::get('server-date', ServerDateController::class);
+
+// ---------------------------------------------------------------- Public site
+Route::prefix('public')->group(function () {
+    Route::get('packages', [PublicApi\CatalogController::class, 'packages']);
+    Route::get('services', [PublicApi\CatalogController::class, 'services']);
+    Route::get('gallery', [PublicApi\CatalogController::class, 'gallery']);
+    Route::get('settings/public', [PublicApi\CatalogController::class, 'settings']);
+    Route::get('availability', PublicApi\AvailabilityController::class);
+    Route::get('reviews', [PublicApi\ReviewController::class, 'index']);
+    Route::get('bookings/check', [PublicApi\BookingController::class, 'check'])->middleware('throttle:public-lookup');
+
+    Route::post('bookings', [PublicApi\BookingController::class, 'store'])->middleware('throttle:bookings');
+    Route::post('waitlist', PublicApi\WaitlistController::class)->middleware('throttle:public-forms');
+    Route::post('reviews', [PublicApi\ReviewController::class, 'store'])->middleware('throttle:public-forms');
+});
+
+// ----------------------------------------------------------------- Admin area
+Route::prefix('admin')->group(function () {
+    Route::post('login', [Admin\AuthController::class, 'login'])->middleware('throttle:admin-login');
+    Route::post('auth', [Admin\AuthController::class, 'pin'])->middleware('throttle:admin-login');
+
+    // Booking policies are read by the public booking form; only the owner may change them.
+    Route::get('settings', [Admin\SettingsController::class, 'show']);
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::post('logout', [Admin\AuthController::class, 'logout']);
+        Route::get('me', [Admin\AuthController::class, 'me']);
+
+        // Staff see only bookings assigned to them (enforced in the controller).
+        Route::get('bookings', [Admin\BookingController::class, 'index']);
+
+        Route::middleware('role:owner,receptionist')->group(function () {
+            Route::post('bookings', [Admin\BookingController::class, 'store']);
+            Route::post('bookings/expire', [Admin\BookingController::class, 'expire']);
+            Route::patch('bookings/{booking}', [Admin\BookingController::class, 'update']);
+            Route::get('bookings/{booking}/screenshot', [Admin\BookingController::class, 'screenshot']);
+
+            Route::get('packages', [Admin\PackageController::class, 'index']);
+            Route::patch('packages', [Admin\PackageController::class, 'bulk']);
+            Route::patch('packages/{package}', [Admin\PackageController::class, 'update'])->withTrashed();
+
+            Route::get('gallery', [Admin\GalleryController::class, 'index']);
+            Route::post('gallery', [Admin\GalleryController::class, 'store']);
+            Route::patch('gallery', [Admin\GalleryController::class, 'bulk']);
+            Route::patch('gallery/{galleryItem}', [Admin\GalleryController::class, 'update'])->withTrashed();
+
+            Route::get('capacity', [Admin\CapacityController::class, 'show']);
+            Route::post('capacity', [Admin\CapacityController::class, 'update']); // per-action role checks inside
+
+            Route::get('activity-log', Admin\ActivityLogController::class);
+            Route::get('reports', Admin\ReportController::class);
+        });
+
+        Route::middleware('role:owner')->group(function () {
+            Route::delete('bookings/{booking}', [Admin\BookingController::class, 'destroy']);
+            Route::post('bookings/reset-demo', [Admin\BookingController::class, 'resetDemo']);
+
+            Route::post('packages', [Admin\PackageController::class, 'store']);
+            Route::delete('packages/{package}', [Admin\PackageController::class, 'destroy'])->withTrashed();
+
+            Route::put('settings', [Admin\SettingsController::class, 'update']);
+        });
+    });
+});
+
+// --------------------------------------------------------------- Scheduling
+Route::match(['get', 'post'], 'cron/expire-bookings', CronController::class);
+
+// Private payment screenshots, reachable only through short-lived signed URLs.
+Route::get('files/screenshots/{payment}', [FileController::class, 'screenshot'])
+    ->name('files.screenshot')
+    ->middleware('signed:relative');

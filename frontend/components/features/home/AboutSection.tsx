@@ -1,8 +1,5 @@
-'use client';
-
 import React, { useState, useEffect, useCallback } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
+import { Link } from 'react-router';
 import {
   Phone,
   MapPin,
@@ -128,13 +125,11 @@ export default function AboutSection() {
               {/* Left Column: Large rounded photo card with soft gold glow */}
               <div className="lg:col-span-5 flex flex-col items-center">
                 <div className="relative w-full max-w-sm aspect-[4/5] rounded-3xl overflow-hidden shadow-[0_0_35px_rgba(201,162,77,0.22)] dark:shadow-[0_0_40px_rgba(252,213,53,0.18)] border-2 border-[var(--gold)]/40 group">
-                  <Image
+                  <img
                     src={owner.founderImage}
                     alt={owner.ownerName}
-                    fill
-                    className="object-cover object-center group-hover:scale-105 transition-transform duration-500"
-                    sizes="(max-width: 768px) 100vw, 400px"
-                    priority
+                    className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                    fetchPriority="high"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#141008]/80 via-transparent to-transparent pointer-events-none" />
 
@@ -178,7 +173,7 @@ export default function AboutSection() {
                 {/* Direct quick action buttons */}
                 <div className="pt-2 flex flex-wrap items-center gap-3">
                   <Link
-                    href="/booking"
+                    to="/booking"
                     className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] hover:brightness-110 shadow-sm transition-all"
                   >
                     <Calendar className="w-4 h-4 text-[#141008]" />
@@ -234,12 +229,11 @@ export default function AboutSection() {
                 }}
                 aria-label={`Open photo: ${photo.title}`}
               >
-                <Image
+                <img
                   src={photo.image}
                   alt={photo.title}
-                  fill
-                  className="object-cover group-hover:scale-105 transition-transform duration-500"
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  loading="lazy"
                 />
 
                 {/* Overlay gradient */}
@@ -349,7 +343,7 @@ export default function AboutSection() {
               {/* Action Buttons: "Book Now" and "View Packages" */}
               <div className="pt-4 flex flex-wrap items-center justify-center gap-4">
                 <Link
-                  href="/booking"
+                  to="/booking"
                   className="inline-flex items-center gap-2 px-7 py-3 rounded-full text-sm font-bold bg-gradient-to-r from-[var(--gold)] via-[#FCD535] to-[var(--gold-dark)] text-[#141008] hover:brightness-110 shadow-lg hover:shadow-xl transition-all"
                 >
                   <Calendar className="w-4 h-4 text-[#141008]" />
@@ -357,7 +351,7 @@ export default function AboutSection() {
                 </Link>
 
                 <Link
-                  href="/packages"
+                  to="/packages"
                   className="inline-flex items-center gap-2 px-7 py-3 rounded-full text-sm font-bold bg-white/10 hover:bg-white/20 text-[#FAF8F5] border border-white/20 hover:border-[var(--gold)] backdrop-blur-sm transition-all"
                 >
                   <Layers className="w-4 h-4 text-[var(--gold)]" />
@@ -593,13 +587,11 @@ export default function AboutSection() {
           {/* Modal Content container */}
           <div className="relative max-w-4xl w-full max-h-[85vh] flex flex-col items-center">
             <div className="relative w-full h-[60vh] sm:h-[70vh] rounded-2xl overflow-hidden border border-white/15 shadow-2xl">
-              <Image
+              <img
                 src={activeModalPhoto.image}
                 alt={activeModalPhoto.title}
-                fill
-                className="object-contain"
-                sizes="(max-width: 1200px) 100vw, 1200px"
-                priority
+                className="absolute inset-0 w-full h-full object-contain"
+                fetchPriority="high"
               />
             </div>
 

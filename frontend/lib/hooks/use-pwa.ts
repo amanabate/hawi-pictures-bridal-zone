@@ -1,5 +1,3 @@
-'use client';
-
 import { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -120,7 +118,7 @@ export function usePWA() {
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
 
-    if ('serviceWorker' in navigator && process.env.NODE_ENV !== 'test') {
+    if ('serviceWorker' in navigator && import.meta.env.MODE !== 'test') {
       navigator.serviceWorker
         .register('/sw.js')
         .then((reg) => {

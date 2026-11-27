@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useState, useMemo, useRef } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router';
 import {
   UploadCloud,
   Film,
@@ -401,7 +399,7 @@ export default function GalleryManager({ onShowToast }: GalleryManagerProps) {
 
         <div className="flex items-center gap-3">
           <Link
-            href="/#gallery"
+            to="/#gallery"
             target="_blank"
             className="px-3 py-2 rounded-xl text-xs font-semibold text-[var(--gold-text)] hover:text-[var(--gold)] border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--card-subtle)] flex items-center gap-1.5 transition-colors"
           >
