@@ -725,39 +725,6 @@ export default function AdminDashboard() {
                 </span>
               </div>
             </Link>
-
-            {/* Role Switcher */}
-            <div className="mt-4 p-2 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-1">
-              <div className="text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wider px-1">
-                Active Staff Role:
-              </div>
-              <div className="grid grid-cols-2 gap-1 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setCurrentRole('Studio Owner')}
-                  className={`py-1 px-1.5 rounded-lg font-semibold transition-all ${
-                    currentRole === 'Studio Owner'
-                      ? 'bg-[var(--gold)] text-black shadow-xs font-bold'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                  }`}
-                  title="Studio Owner has capacity override privileges"
-                >
-                  Owner
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentRole('Receptionist')}
-                  className={`py-1 px-1.5 rounded-lg font-semibold transition-all ${
-                    currentRole === 'Receptionist'
-                      ? 'bg-[var(--surface)] text-[var(--gold)] border border-[var(--border)] shadow-xs font-bold'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                  }`}
-                  title="Receptionist cannot override capacity limits"
-                >
-                  Receptionist
-                </button>
-              </div>
-            </div>
           </div>
 
           {/* Navigation Links */}
