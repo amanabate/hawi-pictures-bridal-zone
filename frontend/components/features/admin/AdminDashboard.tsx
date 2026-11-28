@@ -701,11 +701,11 @@ export default function AdminDashboard() {
       <aside
         className={`${
           mobileSidebarOpen ? 'fixed' : 'hidden'
-        } md:block md:relative md:sticky top-0 left-0 w-full md:w-64 h-screen bg-[var(--surface)] border-r border-[var(--border)] flex-shrink-0 flex flex-col overflow-y-auto z-50 md:z-40 transition-colors duration-200`}
+        } md:block md:relative md:sticky top-0 left-0 w-full md:w-64 h-screen bg-[var(--surface)] border-r border-[var(--border)] flex-shrink-0 flex flex-col z-50 md:z-40 transition-colors duration-200`}
       >
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 flex flex-col overflow-y-auto">
           {/* Studio Brand Header */}
-          <div className="p-6 border-b border-[var(--border)]">
+          <div className="p-6 border-b border-[var(--border)] flex-shrink-0">
             <Link to="/" className="flex items-center gap-3 group">
               <div className="w-10 h-10 rounded-full bg-[var(--card-subtle)] border border-[var(--gold)] flex items-center justify-center text-[var(--gold)] shadow-sm">
                 <Sparkles className="w-5 h-5 text-[var(--gold)]" />
@@ -722,7 +722,7 @@ export default function AdminDashboard() {
           </div>
 
           {/* Navigation Links */}
-          <nav className="p-4 space-y-1">
+          <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
             {sidebarItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -770,7 +770,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* Sidebar Footer - Profile & Logout */}
-        <div className="p-4 border-t border-[var(--border)] space-y-2 bg-[var(--surface)]">
+        <div className="flex-shrink-0 p-4 border-t border-[var(--border)] space-y-2 bg-[var(--surface)]">
           {/* Profile Info */}
           <div className="flex items-center gap-3 p-3 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
             <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--gold)] to-[var(--gold-dark)] flex items-center justify-center text-white font-bold text-sm">
