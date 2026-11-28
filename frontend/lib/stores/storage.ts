@@ -32,7 +32,6 @@ export interface Booking {
   cancellationReason?: string;
   assignedStaff?: string[]; // Staff names e.g. ["Abebe Kebede", "Meron Tadesse"]
   notificationStatus?: NotificationStatus;
-  isOverriddenByOwner?: boolean;
   createdAt: string;
   adminNotes?: string;
 }
@@ -86,7 +85,6 @@ interface ApiBooking {
   notified_at: string | null;
   notified_by: string | null;
   notification_method: NotificationStatus['method'] | null;
-  is_overridden_by_owner: boolean;
   admin_private_notes: string | null;
   screenshot_url: string | null;
   created_at: string;
@@ -121,7 +119,6 @@ export function bookingFromApi(b: ApiBooking): Booking {
     notificationStatus: b.notified_at
       ? { notified: true, notifiedAt: b.notified_at, notifiedBy: b.notified_by ?? undefined, method: b.notification_method ?? undefined }
       : { notified: false },
-    isOverriddenByOwner: b.is_overridden_by_owner,
     createdAt: b.created_at,
     adminNotes: b.admin_private_notes ?? undefined,
   };
@@ -158,52 +155,6 @@ function patchBooking(id: string, body: Record<string, unknown>, optimistic: Par
 export const subscribeBookings = store.subscribe;
 export const getBookings = store.getSnapshot;
 
-export interface NewAdminBooking {
-  fullName: string;
-  phone: string;
-  telegramUsername?: string;
-  packageId: string;
-  eventDate: string;
-  timeOfDay: string;
-  venue: string;
-  notes: string;
-  paymentMethod: string;
-  status: 'Pending' | 'Confirmed';
-  assignedStaff: string[];
-  isOverriddenByOwner: boolean;
-  overrideReason?: string;
-}
-
-/** Studio-created booking (calendar "Add booking"). Resolves with the saved booking. */
-export async function createAdminBooking(input: NewAdminBooking): Promise<Booking> {
-  const saved = await apiRequest<ApiBooking>('/api/admin/bookings', {
-    method: 'POST',
-    body: {
-      customerName: input.fullName,
-      phone: input.phone,
-      telegramUsername: input.telegramUsername || null,
-      phoneOnly: !input.telegramUsername,
-      packageId: input.packageId,
-      eventDate: input.eventDate,
-      period: periodFromLabel(input.timeOfDay),
-      timeOfDay: input.timeOfDay,
-      venue: input.venue,
-      notes: input.notes,
-      language: 'en',
-      paymentMethod: 'cash',
-      paymentMethodLabel: input.paymentMethod,
-      status: input.status.toLowerCase(),
-      assignedStaff: input.assignedStaff,
-      isOwnerOverride: input.isOverriddenByOwner,
-      overrideReason: input.overrideReason,
-    },
-  });
-  const booking = bookingFromApi(saved);
-  store.set([booking, ...store.getSnapshot()]);
-  notifyDataChanged();
-  return booking;
-}
-
 export interface UpdateBookingOptions {
   status?: Booking['status'];
   rejectionReason?: string;
@@ -211,7 +162,6 @@ export interface UpdateBookingOptions {
   adminNotes?: string;
   assignedStaff?: string[];
   notificationStatus?: NotificationStatus;
-  isOverriddenByOwner?: boolean;
 }
 
 const STATUS_ACTIONS: Partial<Record<Booking['status'], string>> = {

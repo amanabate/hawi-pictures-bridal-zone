@@ -4,19 +4,16 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\Booking;
-use App\Models\CapacityRule;
 use App\Models\Package;
 use App\Models\Payment;
 use App\Models\User;
 use App\Support\ContactInput;
 use App\Support\StudioClock;
-use Closure;
 use Illuminate\Support\Facades\DB;
 
 class BookingService
 {
     public function __construct(
-        private readonly CapacityService $capacity,
         private readonly DateRules $dates,
         private readonly ActivityLogger $logger,
     ) {}
@@ -27,25 +24,12 @@ class BookingService
      * $input keys: customerName, phone, telegramUsername, phoneOnly, packageId,
      * eventDate, period, timeOfDay, venue, city, notes, language, paymentMethod,
      * paymentMethodLabel, referenceNumber, screenshotPath; admin-only:
-     * status, assignedStaff, isOwnerOverride, overrideReason.
+     * status, assignedStaff.
      *
      * @return array{booking: Booking, payment: Payment, isDuplicateRef: bool}
      */
     public function create(array $input, ?User $admin = null): array
     {
-        $isOverride = $admin?->isOwner() && ! empty($input['isOwnerOverride']);
-        if (! empty($input['isOwnerOverride']) && ! $admin?->isOwner()) {
-            throw new ApiException('FORBIDDEN', 'Only the Studio Owner can override capacity limits.', 403, 'errors.forbidden');
-        }
-        if ($isOverride && empty($input['overrideReason'])) {
-            throw new ApiException(
-                'REASON_REQUIRED',
-                'A mandatory reason is required to add a booking over the capacity limit.',
-                400,
-                'validation.override_reason_required'
-            );
-        }
-
         $customerName = trim((string) ($input['customerName'] ?? ''));
         if ($customerName === '') {
             throw new ApiException('MISSING_FIELDS', 'Customer name is required.', 400, 'validation.missing_fields');
@@ -60,10 +44,7 @@ class BookingService
 
         $eventDate = $input['eventDate'] ?? null;
         if ($admin) {
-            $this->dates->assertNotPast(
-                $eventDate,
-                $isOverride ? 'Owner override cannot book past dates. Please choose today or a future date.' : 'This date has passed. Please choose a future date.'
-            );
+            $this->dates->assertNotPast($eventDate);
         } else {
             $this->dates->assertBookable($eventDate, (int) $this->dates->policies()['booking_min_days_ahead'], $period);
         }
@@ -75,16 +56,11 @@ class BookingService
             'validation.package_not_found'
         );
 
-        return $this->withDateLock($eventDate, function () use ($input, $admin, $isOverride, $customerName, $phone, $phoneOnly, $telegram, $period, $eventDate, $package) {
-            if (! $isOverride) {
-                $this->capacity->assertFits($eventDate, $period);
-            }
-
+        return DB::transaction(function () use ($input, $admin, $customerName, $phone, $phoneOnly, $telegram, $period, $eventDate, $package) {
             $reference = trim((string) ($input['referenceNumber'] ?? ''));
             $isDuplicateRef = $reference !== '' && Payment::whereRaw('LOWER(TRIM(reference_number)) = ?', [mb_strtolower($reference)])->exists();
             $deposit = $package->depositAmount();
             $status = $admin && ($input['status'] ?? null) === 'confirmed' ? 'confirmed' : 'pending';
-            $expiryHours = CapacityRule::current()->expiration_hours;
 
             $booking = Booking::create([
                 'booking_code' => $this->nextBookingCode(),
@@ -92,7 +68,7 @@ class BookingService
                 'phone' => $phone,
                 'telegram_username' => $telegram,
                 'phone_only' => $phoneOnly || $telegram === null,
-                'language' => in_array($input['language'] ?? null, ['en', 'om', 'am'], true) ? $input['language'] : 'om',
+                'language' => in_array($input['language'] ?? null, ['en', 'om', 'am'], true) ? $input['language'] : 'en',
                 'package_id' => $package->id,
                 'package_name_snapshot' => ($package->name['om'] ?? '') ?: $package->display_name,
                 'package_price_snapshot' => $package->price_birr,
@@ -109,11 +85,9 @@ class BookingService
                 'payment_status' => $status === 'confirmed' ? 'deposit_paid' : 'deposit_submitted',
                 'payment_method' => $input['paymentMethod'] ?? ($admin ? 'cash' : 'telebirr'),
                 'payment_method_label' => $input['paymentMethodLabel'] ?? null,
-                'hold_expires_at' => $status === 'pending' ? now()->addHours($expiryHours) : null,
+                'hold_expires_at' => $status === 'pending' ? now()->addHours($this->holdHours()) : null,
                 'created_by' => $admin?->id,
                 'assigned_staff_names' => $input['assignedStaff'] ?? null,
-                'is_overridden_by_owner' => $isOverride,
-                'override_reason' => $isOverride ? $input['overrideReason'] : null,
             ]);
 
             $payment = $booking->payments()->create([
@@ -135,15 +109,12 @@ class BookingService
                 'event_date' => $eventDate,
                 'package_id' => $package->id,
                 'is_duplicate_ref' => $isDuplicateRef,
-                'is_owner_override' => $isOverride,
             ];
 
             if ($admin) {
                 $this->logger->log(
-                    $isOverride ? 'BOOKING_OVERRIDE_CREATED' : 'BOOKING_CREATED',
-                    $isOverride ? 'Capacity Override Booking Created' : 'Direct Booking Created',
-                    'bookings', 'bookings', $booking->id,
-                    sprintf('%s added reservation %s for %s (%s).', $admin->roleLabel(), $booking->booking_code, $eventDate, $isOverride ? 'OVER CAPACITY' : 'Normal capacity'),
+                    'BOOKING_CREATED', 'Direct Booking Created', 'bookings', 'bookings', $booking->id,
+                    sprintf('%s added reservation %s for %s.', $admin->roleLabel(), $booking->booking_code, $eventDate),
                     null, $snapshot
                 );
             } else {
@@ -220,7 +191,7 @@ class BookingService
         foreach ($stale as $booking) {
             $reason = $booking->event_date->toDateString() < $today
                 ? 'Event date passed without confirmation deposit verification.'
-                : sprintf('Payment window exceeded (%d hours elapsed).', CapacityRule::current()->expiration_hours);
+                : sprintf('Payment window exceeded (%d hours elapsed).', $this->holdHours());
 
             DB::transaction(function () use ($booking, $reason) {
                 $booking->update([
@@ -237,7 +208,7 @@ class BookingService
 
                 $this->logger->log(
                     'BOOKING_EXPIRED', 'Booking Auto-Expired', 'bookings', 'bookings', $booking->id,
-                    "{$booking->booking_code} expired and released its date: {$reason}",
+                    "{$booking->booking_code} expired: {$reason}",
                     ['status' => 'pending'], ['status' => 'expired', 'hold_expires_at' => $booking->hold_expires_at?->toIso8601ZuluString()],
                     'System Cron'
                 );
@@ -296,7 +267,7 @@ class BookingService
 
         $label = ucfirst($status);
 
-        return ["Booking $label", "Booking {$booking->booking_code} changed to $label (Reason: $reason). Date capacity released."];
+        return ["Booking $label", "Booking {$booking->booking_code} changed to $label (Reason: $reason)."];
     }
 
     private function reschedule(Booking $booking, array $data): array
@@ -308,13 +279,11 @@ class BookingService
         $this->dates->assertNotPast($newDate);
         $newPeriod = in_array($data['newPeriod'] ?? null, Booking::PERIODS, true) ? $data['newPeriod'] : $booking->period;
 
-        $this->withDateLock($newDate, fn () => $this->capacity->assertFits($newDate, $newPeriod, $booking->id));
-
         $oldDate = $booking->event_date->toDateString();
         $booking->event_date = $newDate;
         $booking->period = $newPeriod;
         $booking->status = 'pending'; // must be re-confirmed for the new date
-        $booking->hold_expires_at = now()->addHours(CapacityRule::current()->expiration_hours);
+        $booking->hold_expires_at = now()->addHours($this->holdHours());
 
         return ['Booking Rescheduled', "Booking {$booking->booking_code} moved from $oldDate to $newDate."];
     }
@@ -413,25 +382,9 @@ class BookingService
         return $code;
     }
 
-    /**
-     * Serialises bookings for one date: MySQL named lock + transaction, so two
-     * customers cannot both take the last slot.
-     */
-    private function withDateLock(string $date, Closure $callback): mixed
+    /** Hours an unpaid booking is held before it expires (config hawi.booking.hold_hours). */
+    private function holdHours(): int
     {
-        $isMysql = DB::getDriverName() === 'mysql';
-        $lock = 'hawi_booking_date_'.$date;
-
-        if ($isMysql && ! DB::selectOne('SELECT GET_LOCK(?, 10) AS acquired', [$lock])->acquired) {
-            throw new ApiException('BUSY', 'The booking system is busy. Please try again.', 503, 'errors.server_busy');
-        }
-
-        try {
-            return DB::transaction($callback);
-        } finally {
-            if ($isMysql) {
-                DB::selectOne('SELECT RELEASE_LOCK(?) AS released', [$lock]);
-            }
-        }
+        return max(1, (int) config('hawi.booking.hold_hours', 48));
     }
 }

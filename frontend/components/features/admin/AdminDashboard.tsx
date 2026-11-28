@@ -58,13 +58,7 @@ import {
   useManagedGallery,
   useActivityLogs
 } from '@/lib/data-store';
-import {
-  useCapacitySettings,
-  formatTelegramMessage,
-  buildTelegramUrl,
-  STAFF_ROSTER
-} from '@/lib/capacity-store';
-import { CONTACT_PHONES, PAYMENT_METHODS } from '@/data/packages';
+import { formatTelegramMessage, buildTelegramUrl, STAFF_ROSTER, TELEGRAM_TEMPLATES } from '@/lib/client-messages';
 import { API_ERROR_EVENT } from '@/lib/api-client';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
@@ -72,7 +66,7 @@ import { useLanguage } from '@/lib/language-context';
 import PackagesManager from './PackagesManager';
 import GalleryManager from './GalleryManager';
 import ActivityLogView from './ActivityLogView';
-import BookingPoliciesManager from './BookingPoliciesManager';
+import StudioContactSettings from './StudioContactSettings';
 import { usePWA } from '@/lib/use-pwa';
 import { disablePush, enablePush, isPushSupported, sendTestPush, syncPushSubscription } from '@/lib/push-notifications';
 
@@ -112,7 +106,6 @@ export default function AdminDashboard() {
   const managedPackages = useManagedPackages();
   const managedGallery = useManagedGallery();
   const activityLogs = useActivityLogs();
-  const capacitySettings = useCapacitySettings();
 
   const [activeTab, setActiveTab] = useState<NavTab>('Dashboard');
   const [statusFilter, setStatusFilter] = useState<
@@ -294,7 +287,7 @@ export default function AdminDashboard() {
         ? customReasonText.trim() || 'Date unavailable / payment unverified'
         : selectedPresetReason;
 
-    // Update status, save reason, and release capacity
+    // Update status and save reason
     const updated = updateBooking(booking.id, {
       status: action,
       rejectionReason: action === 'Rejected' ? effectiveReason : undefined,
@@ -316,7 +309,7 @@ export default function AdminDashboard() {
 
 
     setReasonModalTarget(null);
-    showToast(`Booking ${booking.bookingCode} marked as ${action}. Date capacity released.`);
+    showToast(`Booking ${booking.bookingCode} marked as ${action}.`);
 
     // Open Telegram Notification review modal immediately
     handleOpenTelegramModal(updatedBooking, effectiveReason);
@@ -324,7 +317,7 @@ export default function AdminDashboard() {
 
   const handleOpenTelegramModal = (booking: Booking, explicitReason?: string) => {
     const lang = booking.clientLanguage || 'en';
-    const template = capacitySettings.telegramTemplates[lang] || capacitySettings.telegramTemplates.en;
+    const template = TELEGRAM_TEMPLATES[lang] || TELEGRAM_TEMPLATES.en;
     const reason = explicitReason || booking.rejectionReason || booking.cancellationReason || 'Requested slot unavailable / payment unverified';
     const formatted = formatTelegramMessage(template, booking, reason);
 
@@ -651,7 +644,7 @@ export default function AdminDashboard() {
       <aside
         className={`${
           mobileSidebarOpen ? 'fixed' : 'hidden'
-        } md:block md:relative md:sticky top-0 left-0 w-full md:w-64 h-screen bg-[var(--surface)] border-r border-[var(--border)] flex-shrink-0 flex flex-col z-50 md:z-40 transition-colors duration-200`}
+        } md:flex md:sticky top-0 left-0 w-full md:w-64 h-screen bg-[var(--surface)] border-r border-[var(--border)] flex-shrink-0 flex flex-col z-50 md:z-40 transition-colors duration-200`}
       >
         <div className="flex-1 flex flex-col overflow-y-auto">
           {/* Studio Brand Header */}
@@ -1382,52 +1375,13 @@ export default function AdminDashboard() {
                 Studio & System Settings
               </h1>
               <p className="text-xs text-[var(--text-muted)] mt-1">
-                Configure booking policies, contact lines, payment accounts, and system preferences.
+                Manage the studio's phone numbers, deposit accounts and notifications.
               </p>
             </div>
 
             <div className="space-y-6">
-              {/* Booking Policies Manager */}
-              <BookingPoliciesManager />
-
-              {/* Studio Contact Settings */}
-              <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
-                <h3 className="font-serif text-lg font-bold text-[var(--text)] flex items-center gap-2">
-                  <Phone className="w-4 h-4 text-[var(--gold)]" />
-                  <span>Configured Studio Phone Numbers</span>
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div className="p-3.5 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
-                    <div className="text-[var(--text-muted)]">Photography & Bookings Hotline:</div>
-                    <div className="font-mono text-base font-bold text-[var(--text)] mt-1">0988 01 80 16</div>
-                  </div>
-                  <div className="p-3.5 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
-                    <div className="text-[var(--text-muted)]">Bridal Salon & Gowns Hotline:</div>
-                    <div className="font-mono text-base font-bold text-[var(--text)] mt-1">0914 87 80 07</div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Bank Accounts */}
-              <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
-                <h3 className="font-serif text-lg font-bold text-[var(--text)] flex items-center gap-2">
-                  <CreditCard className="w-4 h-4 text-[var(--gold)]" />
-                  <span>Deposit Bank & Mobile Accounts</span>
-                </h3>
-                <div className="space-y-3 text-xs">
-                  {PAYMENT_METHODS.map((m, i) => (
-                    <div key={i} className="p-3.5 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] flex items-center justify-between">
-                      <div>
-                        <div className="font-semibold text-[var(--text)]">{m.name}</div>
-                        <div className="text-[11px] text-[var(--text-muted)]">{m.accountName}</div>
-                      </div>
-                      <div className="font-mono text-sm font-bold text-[var(--gold-text)]">
-                        {m.accountNumber}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              {/* Phone numbers & deposit accounts (owner edits; the public site reads them) */}
+              <StudioContactSettings canEdit={user?.role === 'Studio Owner'} />
 
               {/* Push Notifications Setting */}
               <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
@@ -1696,7 +1650,7 @@ export default function AdminDashboard() {
               <label className="text-xs font-semibold text-[var(--text)] flex items-center justify-between">
                 <span>{t('admin.telegramModal.messagePreview')}</span>
                 <span className="text-[10px] font-mono text-[var(--gold)]">
-                  {t('admin.telegramModal.clientLangLabel')}: {telegramModalBooking.clientLanguage || 'om'}
+                  {t('admin.telegramModal.clientLangLabel')}: {telegramModalBooking.clientLanguage || 'en'}
                 </span>
               </label>
               <textarea
@@ -1763,11 +1717,6 @@ export default function AdminDashboard() {
                   <span className="font-mono text-xs font-bold text-[var(--gold-text)] bg-[var(--gold-bg)] border border-[var(--gold)]/20 px-2.5 py-0.5 rounded-md">
                     {selectedBooking.bookingCode}
                   </span>
-                  {selectedBooking.isOverriddenByOwner && (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                      Owner Override
-                    </span>
-                  )}
                 </div>
                 <h2 className="font-serif text-2xl font-bold text-[var(--text)] mt-1.5">
                   {selectedBooking.fullName}

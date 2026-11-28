@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { LanguageProvider } from '@/lib/language-context';
 import { AdminAuthProvider } from '@/lib/admin-auth-context';
@@ -10,10 +9,6 @@ import { useScrollOnNavigate } from './useScrollRestoration';
 
 export default function PublicLayout() {
   useScrollOnNavigate();
-
-  useEffect(() => {
-    document.documentElement.lang = 'om';
-  }, []);
 
   return (
     <LanguageProvider>

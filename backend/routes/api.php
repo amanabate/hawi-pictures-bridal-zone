@@ -21,12 +21,10 @@ Route::prefix('public')->group(function () {
     Route::get('services', [PublicApi\CatalogController::class, 'services']);
     Route::get('gallery', [PublicApi\CatalogController::class, 'gallery']);
     Route::get('settings/public', [PublicApi\CatalogController::class, 'settings']);
-    Route::get('availability', PublicApi\AvailabilityController::class);
     Route::get('reviews', [PublicApi\ReviewController::class, 'index']);
     Route::get('bookings/check', [PublicApi\BookingController::class, 'check'])->middleware('throttle:public-lookup');
 
     Route::post('bookings', [PublicApi\BookingController::class, 'store'])->middleware('throttle:bookings');
-    Route::post('waitlist', PublicApi\WaitlistController::class)->middleware('throttle:public-forms');
     Route::post('reviews', [PublicApi\ReviewController::class, 'store'])->middleware('throttle:public-forms');
 });
 
@@ -60,9 +58,6 @@ Route::prefix('admin')->group(function () {
             Route::patch('gallery', [Admin\GalleryController::class, 'bulk']);
             Route::patch('gallery/{galleryItem}', [Admin\GalleryController::class, 'update'])->withTrashed();
 
-            Route::get('capacity', [Admin\CapacityController::class, 'show']);
-            Route::post('capacity', [Admin\CapacityController::class, 'update']); // per-action role checks inside
-
             // Browser push alerts for new bookings (this device's subscription).
             Route::get('push/key', [Admin\PushSubscriptionController::class, 'key']);
             Route::post('push/subscriptions', [Admin\PushSubscriptionController::class, 'store']);
@@ -81,6 +76,7 @@ Route::prefix('admin')->group(function () {
             Route::delete('packages/{package}', [Admin\PackageController::class, 'destroy'])->withTrashed();
 
             Route::put('settings', [Admin\SettingsController::class, 'update']);
+            Route::put('studio-contact', [Admin\StudioContactController::class, 'update']);
         });
     });
 });

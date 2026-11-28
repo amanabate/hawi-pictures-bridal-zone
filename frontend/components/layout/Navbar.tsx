@@ -3,13 +3,14 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { useLocation } from 'react-router';
 import { Phone, Calendar, Menu, X, Heart, ChevronDown, LogIn, LayoutDashboard } from 'lucide-react';
-import { CONTACT_PHONES } from '@/data/packages';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { useLanguage } from '@/lib/language-context';
 import { useAdminAuth } from '@/lib/admin-auth-context';
+import { useContactPhones } from '@/lib/studio-contact';
 
 export default function Navbar() {
+  const contactPhones = useContactPhones();
   const { pathname } = useLocation();
   const { t, language } = useLanguage();
   const { isAuthenticated } = useAdminAuth();
@@ -319,7 +320,7 @@ export default function Navbar() {
                   {t('nav.directStudioLines')}
                 </div>
                 <a
-                  href={`tel:${CONTACT_PHONES[0].raw}`}
+                  href={`tel:${contactPhones[0].raw}`}
                   className="flex items-center justify-between p-2 rounded-lg hover:bg-[var(--card-subtle)] transition-colors group"
                   onClick={() => setShowCallDropdown(false)}
                 >
@@ -328,13 +329,13 @@ export default function Navbar() {
                       {t('nav.callStudio')}
                     </div>
                     <div className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
-                      {CONTACT_PHONES[0].display}
+                      {contactPhones[0].display}
                     </div>
                   </div>
                   <Phone className="w-4 h-4 text-[var(--gold)]" />
                 </a>
                 <a
-                  href={`tel:${CONTACT_PHONES[1].raw}`}
+                  href={`tel:${contactPhones[1].raw}`}
                   className="flex items-center justify-between p-2 rounded-lg hover:bg-[var(--card-subtle)] transition-colors group"
                   onClick={() => setShowCallDropdown(false)}
                 >
@@ -343,7 +344,7 @@ export default function Navbar() {
                       {t('nav.callSalon')}
                     </div>
                     <div className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
-                      {CONTACT_PHONES[1].display}
+                      {contactPhones[1].display}
                     </div>
                   </div>
                   <Phone className="w-4 h-4 text-[var(--gold)]" />
@@ -431,7 +432,7 @@ export default function Navbar() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <a
-                  href={`tel:${CONTACT_PHONES[0].raw}`}
+                  href={`tel:${contactPhones[0].raw}`}
                   className="flex items-center justify-between p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--text)]"
                 >
                   <div className="flex items-center gap-2.5">
@@ -443,7 +444,7 @@ export default function Navbar() {
                         {t('nav.callStudio')}
                       </div>
                       <div className="text-sm font-semibold font-mono tabular-nums">
-                        {CONTACT_PHONES[0].display}
+                        {contactPhones[0].display}
                       </div>
                     </div>
                   </div>
@@ -451,7 +452,7 @@ export default function Navbar() {
                 </a>
 
                 <a
-                  href={`tel:${CONTACT_PHONES[1].raw}`}
+                  href={`tel:${contactPhones[1].raw}`}
                   className="flex items-center justify-between p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--text)]"
                 >
                   <div className="flex items-center gap-2.5">
@@ -463,7 +464,7 @@ export default function Navbar() {
                         {t('nav.callSalon')}
                       </div>
                       <div className="text-sm font-semibold font-mono tabular-nums">
-                        {CONTACT_PHONES[1].display}
+                        {contactPhones[1].display}
                       </div>
                     </div>
                   </div>

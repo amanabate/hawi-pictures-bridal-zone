@@ -102,32 +102,14 @@ class PublicBookingTest extends TestCase
         $this->assertNull(Booking::latest()->first()->telegram_username);
     }
 
-    public function test_blocked_and_full_dates_are_refused(): void
+    public function test_a_date_takes_any_number_of_bookings(): void
     {
-        $this->assertApiError($this->postJson('/api/public/bookings', $this->bookingPayload(['eventDate' => '2026-12-25'])), 409, 'DATE_BLOCKED');
-
-        // Tuesday allows one event per day.
-        $this->postJson('/api/public/bookings', $this->bookingPayload())->assertOk();
-        $this->assertApiError(
-            $this->postJson('/api/public/bookings', $this->bookingPayload(['phone' => '0911000333', 'period' => 'evening'])),
-            409, 'DATE_UNAVAILABLE'
-        );
-    }
-
-    public function test_period_limit_and_full_day_rules(): void
-    {
-        // Saturday 2026-12-19: 4 per day, 1 per period.
-        $this->postJson('/api/public/bookings', $this->bookingPayload(['eventDate' => '2026-12-19']))->assertOk();
-        $this->assertApiError(
-            $this->postJson('/api/public/bookings', $this->bookingPayload(['eventDate' => '2026-12-19', 'phone' => '0911000444'])),
-            409, 'DATE_UNAVAILABLE'
-        );
-        // Full day needs a free morning, as in the booking form.
-        $this->assertApiError(
-            $this->postJson('/api/public/bookings', $this->bookingPayload(['eventDate' => '2026-12-19', 'phone' => '0911000555', 'period' => 'full_day'])),
-            409, 'DATE_UNAVAILABLE'
-        );
-        $this->postJson('/api/public/bookings', $this->bookingPayload(['eventDate' => '2026-12-19', 'phone' => '0911000666', 'period' => 'evening']))->assertOk();
+        foreach (['0911000333', '0911000444', '0911000555'] as $i => $phone) {
+            $this->postJson('/api/public/bookings', $this->bookingPayload([
+                'phone' => $phone, 'referenceNumber' => "TXN-SAME-DAY-$i", 'period' => $i === 2 ? 'full_day' : 'morning',
+            ]))->assertOk();
+        }
+        $this->assertSame(3, Booking::whereDate('event_date', '2026-12-15')->count());
     }
 
     public function test_flags_duplicate_payment_reference(): void

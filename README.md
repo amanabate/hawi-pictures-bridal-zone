@@ -1,8 +1,8 @@
 # Hawi Pictures & Bridal Zone
 
 Wedding photography, bridal salon and Aadaa cultural wear studio in Addis Ababa, Ethiopia.
-Public website with online booking, plus a studio admin dashboard (bookings, calendar,
-capacity, packages, gallery, activity log, reports). Trilingual: Afaan Oromoo, English, Amharic.
+Public website with online booking, plus a studio admin dashboard (bookings, packages,
+gallery, activity log, reports). Trilingual: Afaan Oromoo, English, Amharic.
 
 ## Architecture
 
@@ -42,7 +42,7 @@ cd backend
 composer install
 cp .env.example .env            # set DB_PASSWORD (and DB_HOST/PORT if different)
 php artisan key:generate
-php artisan migrate --seed      # schema + packages, services, gallery, settings, capacity, reviews, admin accounts
+php artisan migrate --seed      # schema + packages, services, gallery, settings, reviews, admin accounts
 php artisan storage:link
 sudo mysql hawi < database/sql/activity_log_triggers.sql   # once: makes the audit log append-only in MySQL
 composer serve                  # API on http://127.0.0.1:8000 (12 MB upload limit)
@@ -99,14 +99,11 @@ Never enable it on a live studio: the reset deletes all bookings.
 |---|---|---|---|
 | View bookings | all | all | only bookings assigned to them |
 | Create / confirm / reject / cancel / reschedule bookings, record payments, assign staff | ✓ | ✓ | |
-| Book over capacity (with a reason) | ✓ | | |
 | Delete bookings | ✓ | | |
 | Edit package content | ✓ | ✓ | |
 | Create packages, change prices, trash or delete packages | ✓ | | |
 | Manage gallery | ✓ | ✓ | |
-| Block / unblock dates, edit Telegram templates | ✓ | ✓ | |
-| Change capacity limits and date overrides | ✓ | | |
-| Change booking policies (minimum notice, period end times) | ✓ | | |
+| Change studio phone numbers and deposit accounts (Settings) | ✓ | view only | |
 | Activity log, reports, CSV export | ✓ | ✓ | |
 
 All rules are enforced by the API.
@@ -124,11 +121,9 @@ Public:
 | GET | `/api/public/packages` | Active packages |
 | GET | `/api/public/services` | Visible services |
 | GET | `/api/public/gallery?category=` | Visible gallery items |
-| GET | `/api/public/settings/public` | Phones, social links, address, hours, payment accounts, policies |
-| GET | `/api/public/availability?month=YYYY-MM` | Per-day capacity status (no customer data) |
+| GET | `/api/public/settings/public` | Phone numbers, deposit accounts, social links, address, hours, policies |
 | POST | `/api/public/bookings` | Multipart (optional JPG/PNG/WEBP screenshot, max 10 MB) or JSON; 5/min per IP and per phone |
 | GET | `/api/public/bookings/check?code=&phone=` | Booking status (code and phone must both match) |
-| POST | `/api/public/waitlist` | Join the waitlist for a full date |
 | GET, POST | `/api/public/reviews` | Approved reviews; new reviews wait for moderation |
 | GET | `/api/admin/settings` | Booking policies (read by the booking form) |
 
@@ -144,19 +139,17 @@ Admin (send `Authorization: Bearer <token>`):
 | POST | `/api/admin/bookings/expire`, `/api/admin/bookings/reset-demo` |
 | GET, POST, PATCH | `/api/admin/packages`; PATCH, DELETE `/api/admin/packages/{id}` |
 | GET, POST, PATCH | `/api/admin/gallery`; PATCH `/api/admin/gallery/{id}` |
-| GET, POST | `/api/admin/capacity` (`action`: update_rules, update_templates, set_override, delete_override, block_date, unblock_date) |
 | GET | `/api/admin/activity-log`, `/api/admin/reports` (`?export=csv`) |
-| PUT | `/api/admin/settings` |
+| PUT | `/api/admin/settings` (booking policies), `/api/admin/studio-contact` (phone numbers and deposit accounts; owner) |
 | GET, POST | `/api/cron/expire-bookings` (needs `Authorization: Bearer $CRON_SECRET`; only for external schedulers) |
 
 ## Business rules
 
-- Capacity per date: a blocked date comes first, then a date override, then the weekday limit, then the default.
-  Pending and confirmed bookings hold a slot. Each period (morning, afternoon, evening) has its own limit,
-  and a full-day booking occupies all three.
-- Bookings are created under a per-date MySQL lock, so two customers cannot take the last slot at once.
-- Pending bookings hold their date for 48 hours (configurable), then expire automatically. They also
-  expire if the event date passes unconfirmed.
+- There are no date limits: any date in the future (respecting the minimum-notice policy) can take any
+  number of bookings. The studio checks for clashes itself when confirming; assigning the same staff
+  member to two bookings in the same period shows a warning.
+- Unpaid (pending) bookings expire automatically after 48 hours (`HAWI_HOLD_HOURS` in `backend/.env`),
+  or if the event date passes unconfirmed.
 - Booking codes are `HAWI-<year>-<sequence>`. A deposit is snapshotted at booking time (30% unless the
   package defines one). Duplicate payment reference numbers are flagged.
 - The activity log is append-only.
@@ -164,7 +157,7 @@ Admin (send `Authorization: Bearer <token>`):
 ## Tests
 
 ```bash
-cd backend && php artisan test     # 72 feature tests against MySQL database `hawi_test`
+cd backend && php artisan test     # 62 feature tests against MySQL database `hawi_test`
 cd frontend && npm run build       # type check + production build
 cd frontend && npm run lint
 ```

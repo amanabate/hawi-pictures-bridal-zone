@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { Link } from 'react-router';
 import { Calendar, Phone } from 'lucide-react';
-import { CONTACT_PHONES } from '@/data/packages';
 import { useLanguage } from '@/lib/language-context';
+import { useContactPhones } from '@/lib/studio-contact';
 
 // Subscription for user's system "prefers-reduced-motion" preference
 function subscribeReducedMotion(callback: () => void) {
@@ -110,6 +110,7 @@ function TypewriterHeadline({
 }
 
 export default function HeroSection() {
+  const contactPhones = useContactPhones();
   const { t, rawDict, language } = useLanguage();
   const sentences = rawDict.hero.sentences;
 
@@ -228,19 +229,19 @@ export default function HeroSection() {
         <div className="pt-2 flex items-center justify-center gap-4 text-xs text-white/80">
           <span>{t('hero.callStudio')}:</span>
           <a
-            href={`tel:${CONTACT_PHONES[0].raw}`}
+            href={`tel:${contactPhones[0].raw}`}
             className="inline-flex items-center gap-1 font-mono text-[var(--gold)] hover:underline font-semibold"
           >
             <Phone className="w-3 h-3 text-[var(--gold)]" />
-            <span>0988 01 80 16</span>
+            <span>{contactPhones[0].display}</span>
           </a>
           <span>·</span>
           <a
-            href={`tel:${CONTACT_PHONES[1].raw}`}
+            href={`tel:${contactPhones[1].raw}`}
             className="inline-flex items-center gap-1 font-mono text-[var(--gold)] hover:underline font-semibold"
           >
             <Phone className="w-3 h-3 text-[var(--gold)]" />
-            <span>0914 87 80 07</span>
+            <span>{contactPhones[1].display}</span>
           </a>
         </div>
       </div>

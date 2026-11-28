@@ -1,9 +1,5 @@
 {
   "id": "default",
-  "phones": [
-    "0988018016",
-    "0914878007"
-  ],
   "social_links": {
     "telegram": "https://t.me/hawipictures",
     "instagram": "https://instagram.com/hawipictures",
@@ -19,24 +15,6 @@
     "weekdays": "8:30 AM - 7:00 PM",
     "saturday": "8:00 AM - 8:00 PM",
     "sunday": "8:00 AM - 6:00 PM"
-  },
-  "payment_accounts": {
-    "telebirr": {
-      "name": "Hawi Pictures",
-      "number": "0988018016"
-    },
-    "cbe": {
-      "name": "Hawi Pictures & Bridal Zone",
-      "account": "1000234567890"
-    },
-    "abyssinia": {
-      "name": "Hawi Pictures",
-      "account": "98765432"
-    },
-    "dashen": {
-      "name": "Hawi Pictures",
-      "account": "54321098"
-    }
   },
   "cancellation_policy": {
     "en": "Deposits are fully refundable up to 30 days before the wedding date. Within 14-30 days, deposit may be credited toward rescheduling. Within 14 days, deposit is non-refundable.",

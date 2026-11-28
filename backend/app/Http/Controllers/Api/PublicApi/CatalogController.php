@@ -7,6 +7,7 @@ use App\Models\GalleryItem;
 use App\Models\Package;
 use App\Models\Service;
 use App\Models\SiteSetting;
+use App\Support\StudioContact;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -37,10 +38,13 @@ class CatalogController extends Controller
     /** Contact and payment details safe to show publicly. */
     public function settings(): JsonResponse
     {
-        $keys = ['phones', 'social_links', 'address', 'opening_hours', 'payment_accounts', 'cancellation_policy', 'notice_text'];
+        $keys = ['social_links', 'address', 'opening_hours', 'cancellation_policy', 'notice_text'];
         $values = SiteSetting::whereIn('key', $keys)->pluck('value', 'key');
 
-        return $this->ok(collect($keys)->mapWithKeys(fn ($k) => [$k => $values[$k] ?? null]));
+        return $this->ok(collect($keys)->mapWithKeys(fn ($k) => [$k => $values[$k] ?? null])->merge([
+            'contact_phones' => StudioContact::phones(),
+            'deposit_accounts' => StudioContact::accounts(),
+        ]));
     }
 
     private function ok(mixed $data): JsonResponse

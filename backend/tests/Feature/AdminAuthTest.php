@@ -56,7 +56,7 @@ class AdminAuthTest extends TestCase
     {
         foreach ([
             ['get', '/api/admin/bookings'], ['get', '/api/admin/packages'], ['get', '/api/admin/gallery'],
-            ['get', '/api/admin/capacity'], ['get', '/api/admin/activity-log'], ['get', '/api/admin/reports'],
+            ['get', '/api/admin/activity-log'], ['get', '/api/admin/reports'],
             ['put', '/api/admin/settings'], ['post', '/api/admin/packages'],
         ] as [$method, $url]) {
             $this->assertApiError($this->json($method, $url), 401, 'UNAUTHENTICATED');

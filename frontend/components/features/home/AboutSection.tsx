@@ -20,8 +20,10 @@ import {
 } from 'lucide-react';
 import { STUDIO_PHOTOS, StudioPhoto, OWNER_PLACEHOLDERS } from '@/data/about';
 import { useLanguage } from '@/lib/language-context';
+import { useContactPhones } from '@/lib/studio-contact';
 
 export default function AboutSection() {
+  const contactPhones = useContactPhones();
   const { t } = useLanguage();
   const owner = OWNER_PLACEHOLDERS;
 
@@ -179,7 +181,7 @@ export default function AboutSection() {
                   </Link>
 
                   <a
-                    href={`tel:${owner.phonePrimary}`}
+                    href={`tel:${contactPhones[0].raw}`}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold bg-[var(--card-subtle)] text-[var(--text)] hover:bg-[var(--border)] border border-[var(--border)] transition-colors"
                   >
                     <Phone className="w-4 h-4 text-[var(--gold)]" />
@@ -386,7 +388,7 @@ export default function AboutSection() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Call Us Cards: 0988018016 & 0914878007 (tap to call) */}
+            {/* Call Us Cards: the two studio lines (tap to call) */}
             <div className="lg:col-span-5 space-y-4">
               <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
                 {t('contact.callUs')} ({t('contact.callUsNote')}):
@@ -394,7 +396,7 @@ export default function AboutSection() {
 
               <div className="space-y-3">
                 <a
-                  href={`tel:${owner.phonePrimary}`}
+                  href={`tel:${contactPhones[0].raw}`}
                   className="flex items-center justify-between p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--gold)] hover:shadow-md transition-all group"
                   title="Tap to call Photography Studio"
                 >
@@ -407,7 +409,7 @@ export default function AboutSection() {
                         {t('contact.mainPhotoLabel')}
                       </div>
                       <div className="font-mono text-lg font-bold text-[var(--text)] tabular-nums">
-                        {owner.phonePrimaryDisplay}
+                        {contactPhones[0].display}
                       </div>
                     </div>
                   </div>
@@ -417,7 +419,7 @@ export default function AboutSection() {
                 </a>
 
                 <a
-                  href={`tel:${owner.phoneSecondary}`}
+                  href={`tel:${contactPhones[1].raw}`}
                   className="flex items-center justify-between p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--gold)] hover:shadow-md transition-all group"
                   title="Tap to call Bridal Salon & Gowns"
                 >
@@ -430,7 +432,7 @@ export default function AboutSection() {
                         {t('contact.bridalSalonLabel')}
                       </div>
                       <div className="font-mono text-lg font-bold text-[var(--text)] tabular-nums">
-                        {owner.phoneSecondaryDisplay}
+                        {contactPhones[1].display}
                       </div>
                     </div>
                   </div>

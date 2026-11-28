@@ -471,18 +471,22 @@ export const PACKAGES_DATA: WeddingPackage[] = [
   }
 ];
 
-export const CONTACT_PHONES = [
-  { display: '0988 01 80 16', raw: '0988018016', label: 'Studio & Bookings' },
-  { display: '0914 87 80 07', raw: '0914878007', label: 'Bridal Salon & Gowns' }
-];
+export interface ContactPhone {
+  /** Formatted for display, e.g. "0988 01 80 16". */
+  display: string;
+  /** Digits for tel: links, e.g. "0988018016". */
+  raw: string;
+  label: string;
+}
 
-export interface PaymentMethod {
+/** Banks and wallets the studio can list for deposits (codes match the API's payment methods). */
+export type PaymentProvider = 'cbe' | 'telebirr' | 'awash' | 'abyssinia' | 'dashen';
+
+export interface PaymentProviderInfo {
   name: string;
   /** One-word label for the compact logo tabs on the booking form. */
   shortName: string;
-  accountNumber: string;
-  accountName: string;
-  /** 'bank' account or 'mobile' money wallet; picks the icon shown in the booking form. */
+  /** 'bank' account or 'mobile' money wallet; picks the fallback icon. */
   kind: 'bank' | 'mobile';
   /** Brand tint for the icon badge. */
   accent: string;
@@ -490,43 +494,35 @@ export interface PaymentMethod {
   logo?: string;
 }
 
-export const PAYMENT_METHODS: PaymentMethod[] = [
-  {
-    name: 'Commercial Bank of Ethiopia (CBE)',
-    shortName: 'CBE',
-    accountNumber: '1000123456789',
-    accountName: 'Hawi Pictures & Bridal Zone',
-    kind: 'bank',
-    accent: '#7B2C8F',
-    logo: '/payment-logos/cbe.png'
-  },
-  {
-    name: 'Telebirr',
-    shortName: 'Telebirr',
-    accountNumber: '0988018016',
-    accountName: 'Hawi Pictures / Hawi Habtamu',
-    kind: 'mobile',
-    accent: '#0B7BC1',
-    logo: '/payment-logos/telebirr.png'
-  },
-  {
-    name: 'Awash Bank',
-    shortName: 'Awash',
-    accountNumber: '01304567890100',
-    accountName: 'Hawi Pictures & Bridal Zone',
-    kind: 'bank',
-    accent: '#F18A1F',
-    logo: '/payment-logos/awash.png'
-  },
-  {
-    name: 'Bank of Abyssinia',
-    shortName: 'Abyssinia',
-    accountNumber: '89102345',
-    accountName: 'Hawi Pictures',
-    kind: 'bank',
-    accent: '#C9A227',
-    logo: '/payment-logos/abyssinia.png'
-  }
+export const PAYMENT_PROVIDERS: Record<PaymentProvider, PaymentProviderInfo> = {
+  cbe: { name: 'Commercial Bank of Ethiopia (CBE)', shortName: 'CBE', kind: 'bank', accent: '#7B2C8F', logo: '/payment-logos/cbe.png' },
+  telebirr: { name: 'Telebirr', shortName: 'Telebirr', kind: 'mobile', accent: '#0B7BC1', logo: '/payment-logos/telebirr.png' },
+  awash: { name: 'Awash Bank', shortName: 'Awash', kind: 'bank', accent: '#F18A1F', logo: '/payment-logos/awash.png' },
+  abyssinia: { name: 'Bank of Abyssinia', shortName: 'Abyssinia', kind: 'bank', accent: '#C9A227', logo: '/payment-logos/abyssinia.png' },
+  dashen: { name: 'Dashen Bank', shortName: 'Dashen', kind: 'bank', accent: '#1B3F8B' }
+};
+
+/** A deposit account as shown to customers: provider details plus the studio's account. */
+export interface PaymentMethod extends PaymentProviderInfo {
+  provider: PaymentProvider;
+  accountNumber: string;
+  accountName: string;
+}
+
+/**
+ * Defaults shown until the server's values load (and when offline before the first load).
+ * The live values are edited by the owner in Admin → Settings; see lib/stores/studio-contact.ts.
+ */
+export const DEFAULT_CONTACT_PHONES: Array<{ label: string; number: string }> = [
+  { label: 'Studio & Bookings', number: '0988018016' },
+  { label: 'Bridal Salon & Gowns', number: '0914878007' }
+];
+
+export const DEFAULT_DEPOSIT_ACCOUNTS: Array<{ provider: PaymentProvider; accountName: string; accountNumber: string }> = [
+  { provider: 'cbe', accountName: 'Hawi Pictures & Bridal Zone', accountNumber: '1000123456789' },
+  { provider: 'telebirr', accountName: 'Hawi Pictures / Hawi Habtamu', accountNumber: '0988018016' },
+  { provider: 'awash', accountName: 'Hawi Pictures & Bridal Zone', accountNumber: '01304567890100' },
+  { provider: 'abyssinia', accountName: 'Hawi Pictures', accountNumber: '89102345' }
 ];
 
 export const VENUE_SUGGESTIONS = [

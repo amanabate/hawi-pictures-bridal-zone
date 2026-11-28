@@ -3,74 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\ActivityLog;
-use App\Models\BlockedDate;
-use App\Models\CapacityOverride;
-use App\Models\CapacityRule;
 use Illuminate\Support\Facades\Http;
 use LogicException;
 use Tests\TestCase;
 
 class AdminSettingsTest extends TestCase
 {
-    public function test_capacity_show_returns_ui_settings_shape(): void
-    {
-        $this->actAsReceptionist();
-
-        $this->getJson('/api/admin/capacity')->assertOk()
-            ->assertJsonPath('data.settings.defaultMaxEventsPerDay', 3)
-            ->assertJsonPath('data.settings.defaultPeriodLimits.morning', 1)
-            ->assertJsonPath('data.settings.weekdayLimits.6', 4)
-            ->assertJsonPath('data.settings.dateOverrides.2026-11-14.maxEvents', 3)
-            ->assertJsonPath('data.settings.blockedDates.2026-12-25.reason', 'Christmas Holiday - Studio Closed')
-            ->assertJsonPath('data.settings.expirationHours', 48)
-            ->assertJsonPath('data.rules.default_per_period', 1)
-            ->assertJsonCount(3, 'data.blockedDates');
-    }
-
-    public function test_capacity_permissions_per_action(): void
-    {
-        $this->actAsReceptionist();
-        $this->assertApiError($this->postJson('/api/admin/capacity', ['action' => 'update_rules', 'defaultPerDay' => 9]), 403, 'FORBIDDEN');
-        $this->assertApiError($this->postJson('/api/admin/capacity', ['action' => 'set_override', 'date' => '2026-12-31', 'maxPerDay' => 5]), 403, 'FORBIDDEN');
-
-        $this->postJson('/api/admin/capacity', ['action' => 'block_date', 'date' => '2026-12-31', 'reason' => 'New year'])->assertOk()
-            ->assertJsonPath('data.settings.blockedDates.2026-12-31.reason', 'New year');
-        $this->postJson('/api/admin/capacity', ['action' => 'unblock_date', 'date' => '2026-12-31'])->assertOk();
-        $this->assertFalse(BlockedDate::where('date', '2026-12-31')->exists());
-
-        $this->postJson('/api/admin/capacity', ['action' => 'update_templates', 'telegramTemplates' => ['en' => 'Hi [Name]']])->assertOk()
-            ->assertJsonPath('data.settings.telegramTemplates.en', 'Hi [Name]');
-        $this->assertStringStartsWith('Akkam', CapacityRule::current()->telegram_templates['om']);
-    }
-
-    public function test_owner_updates_rules_and_overrides(): void
-    {
-        $this->actAsOwner();
-
-        $this->postJson('/api/admin/capacity', [
-            'action' => 'update_rules', 'defaultPerDay' => 5,
-            'defaultPeriodLimits' => ['morning' => 2, 'afternoon' => 2, 'evening' => 3],
-            'perWeekday' => ['0' => 3, '1' => 1, '2' => 2, '3' => 1, '4' => 2, '5' => 3, '6' => 6],
-            'expirationHours' => 24, 'serviceLimits' => ['photographyTeams' => 4],
-        ])->assertOk()
-            ->assertJsonPath('data.settings.defaultPeriodLimits.evening', 3)
-            ->assertJsonPath('data.settings.weekdayLimits.2', 2)
-            ->assertJsonPath('data.settings.expirationHours', 24)
-            ->assertJsonPath('data.settings.serviceLimits.photographyTeams', 4)
-            ->assertJsonPath('data.settings.serviceLimits.makeupArtists', 2);
-
-        $this->postJson('/api/admin/capacity', ['action' => 'set_override', 'date' => '2026-12-15', 'maxPerDay' => 2, 'note' => 'Extra crew'])->assertOk();
-        $day = collect($this->getJson('/api/public/availability?month=2026-12')->json('data.days'))->firstWhere('date', '2026-12-15');
-        $this->assertSame(2, $day['maxCapacity']);
-        $this->assertSame('Extra crew', $day['overrideNote']);
-
-        $this->postJson('/api/admin/capacity', ['action' => 'delete_override', 'date' => '2026-12-15'])->assertOk();
-        $this->assertNull(CapacityOverride::find('2026-12-15'));
-
-        $this->assertApiError($this->postJson('/api/admin/capacity', ['action' => 'update_rules', 'defaultPerDay' => 0]), 400, 'VALIDATION_ERROR');
-        $this->assertApiError($this->postJson('/api/admin/capacity', ['action' => 'nope']), 400, 'INVALID_ACTION');
-    }
-
     public function test_booking_policies_are_owner_only_and_validated(): void
     {
         $this->actAsReceptionist();
