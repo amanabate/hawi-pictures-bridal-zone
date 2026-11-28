@@ -97,7 +97,7 @@ export const STUDIO_PHOTOS: StudioPhoto[] = [
 ];
 
 export interface WhyChooseUsFeature {
-  icon: 'Sparkles' | 'PackageCheck' | 'Video' | 'Crown';
+  icon: 'Layers' | 'PackageCheck' | 'Video' | 'Crown';
   title: string;
   description: string;
 }
@@ -248,7 +248,7 @@ export const ABOUT_TRANSLATIONS: Record<LanguageCode, AboutTranslations> = {
       subtitle: 'The standard of Ethiopian wedding luxury, crafted with heartfelt care.',
       features: [
         {
-          icon: 'Sparkles',
+          icon: 'Layers',
           title: 'Everything in One Place',
           description:
             'Photography, 4K video, designer bridal gowns, hair styling, glam makeup, and traditional Habesha attire all under one trusted roof.',
@@ -360,7 +360,7 @@ export const ABOUT_TRANSLATIONS: Record<LanguageCode, AboutTranslations> = {
       subtitle: '[Oromo: Review] The standard of Ethiopian wedding luxury, crafted with heartfelt care.',
       features: [
         {
-          icon: 'Sparkles',
+          icon: 'Layers',
           title: '[Oromo: Review] Everything in One Place',
           description:
             '[Oromo: Review] Photography, 4K video, designer bridal gowns, hair styling, glam makeup, and traditional Habesha attire all under one trusted roof.',
@@ -472,7 +472,7 @@ export const ABOUT_TRANSLATIONS: Record<LanguageCode, AboutTranslations> = {
       subtitle: '[Amharic: Review] The standard of Ethiopian wedding luxury, crafted with heartfelt care.',
       features: [
         {
-          icon: 'Sparkles',
+          icon: 'Layers',
           title: '[Amharic: Review] Everything in One Place',
           description:
             '[Amharic: Review] Photography, 4K video, designer bridal gowns, hair styling, glam makeup, and traditional Habesha attire all under one trusted roof.',

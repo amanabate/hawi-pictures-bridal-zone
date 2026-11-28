@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAdminAuth } from '@/lib/admin-auth-context';
-import { Sparkles, Lock, User, AlertCircle, Eye, EyeOff, Camera, Heart } from 'lucide-react';
+import { Lock, User, AlertCircle, Eye, EyeOff, Camera, Heart } from 'lucide-react';
 import { useLanguage } from '@/lib/language-context';
 
 export default function AdminLogin() {
@@ -83,7 +83,6 @@ export default function AdminLogin() {
             {/* Studio Info */}
             <div className="mt-8 text-center">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--gold)]/10 border border-[var(--gold)]/30 backdrop-blur-sm">
-                <Sparkles className="w-4 h-4 text-[var(--gold)]" />
                 <span className="text-sm font-semibold text-[var(--text)]">
                   1,200+ Weddings Captured
                 </span>
@@ -101,7 +100,7 @@ export default function AdminLogin() {
             {/* Mobile Logo - Only shown on small screens */}
             <div className="lg:hidden text-center mb-8">
               <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-[var(--gold)] to-[var(--gold-dark)] mb-4 shadow-lg">
-                <Sparkles className="w-8 h-8 text-white" />
+                <span className="font-serif font-bold leading-none text-3xl text-white">H</span>
               </div>
               <h1 className="font-serif text-3xl font-bold text-[var(--text)] mb-2">
                 Hawi Admin
@@ -114,7 +113,7 @@ export default function AdminLogin() {
               <div className="mb-8">
                 <div className="hidden lg:flex items-center gap-3 mb-6">
                   <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[var(--gold)] to-[var(--gold-dark)] flex items-center justify-center shadow-lg">
-                    <Sparkles className="w-6 h-6 text-white" />
+                    <span className="font-serif font-bold leading-none text-2xl text-white">H</span>
                   </div>
                   <div>
                     <h1 className="font-serif text-2xl font-bold text-[var(--text)]">
@@ -220,7 +219,6 @@ export default function AdminLogin() {
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-5 h-5" />
                       <span>Sign In</span>
                     </>
                   )}

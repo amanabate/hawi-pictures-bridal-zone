@@ -35,6 +35,18 @@ return [
         'owner_chat_id' => env('TELEGRAM_OWNER_CHAT_ID'),
     ],
 
+    /*
+    | Web Push (VAPID) for the admin "Notify me about new bookings" alerts.
+    | Generate a key pair once with `php artisan hawi:vapid-keys`. Push stays
+    | disabled while either key is empty. The subject is a mailto: or https:
+    | URL that push services can use to contact the sender.
+    */
+    'push' => [
+        'public_key' => env('VAPID_PUBLIC_KEY'),
+        'private_key' => env('VAPID_PRIVATE_KEY'),
+        'subject' => env('VAPID_SUBJECT') ?: env('APP_URL', 'http://localhost'),
+    ],
+
     'uploads' => [
         'screenshot_max_kb' => 10 * 1024,
         'gallery_max_kb' => 10 * 1024,

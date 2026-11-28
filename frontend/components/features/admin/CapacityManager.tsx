@@ -10,7 +10,6 @@ import {
   Trash2,
   Save,
   CheckCircle2,
-  Sparkles,
   Info
 } from 'lucide-react';
 import {
@@ -322,7 +321,6 @@ export default function CapacityManager({ onShowToast }: CapacityManagerProps) {
         {/* Card 3: Per-Date Overrides */}
         <div className="p-6 rounded-3xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--gold)] border-b border-[var(--border)] pb-2">
-            <Sparkles className="w-4 h-4 text-[var(--gold)]" />
             <span>3. {t('admin.capacityManager.overridesLabel')}</span>
           </div>
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Download, Sparkles, X, Share2, PlusSquare, Smartphone } from 'lucide-react';
+import { Download, X, Share2, PlusSquare, Smartphone } from 'lucide-react';
 import { usePWA } from '@/lib/use-pwa';
 import { useLanguage } from '@/lib/language-context';
 
@@ -94,7 +94,6 @@ export default function PWAInstallPrompt() {
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--gold-text)]">
-                <Sparkles className="w-3 h-3 text-[var(--gold)]" />
                 <span>{badges[language] || badges.en}</span>
               </div>
               <h3 className="font-serif text-lg font-bold text-[var(--text)] leading-tight">

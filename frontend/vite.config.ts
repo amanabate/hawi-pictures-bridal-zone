@@ -55,6 +55,22 @@ export default defineConfig(({ mode }) => {
     resolve: { tsconfigPaths: true },
     server: { host: '127.0.0.1', port: 3000, proxy },
     preview: { host: '127.0.0.1', port: 3000, proxy },
-    build: { outDir: 'dist', sourcemap: false },
+    build: {
+      outDir: 'dist',
+      sourcemap: false,
+      rolldownOptions: {
+        output: {
+          // Libraries change far less often than app code: keeping them in their own chunks
+          // means a deploy only re-downloads (and re-precaches) the app's own files.
+          codeSplitting: {
+            groups: [
+              { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/ },
+              { name: 'motion', test: /node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/ },
+              { name: 'vendor', test: /node_modules[\\/]/ },
+            ],
+          },
+        },
+      },
+    },
   };
 });

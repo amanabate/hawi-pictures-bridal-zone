@@ -9,7 +9,7 @@
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#FAF7F2",
-  "theme_color": "#D4AF37",
+  "theme_color": "#FAF7F2",
   "categories": [
     "business",
     "photo",
@@ -65,7 +65,7 @@
     {
       "name": "Admin",
       "short_name": "Admin",
-      "description": "Studio operations, bookings, calendar & capacity controls",
+      "description": "Studio operations: bookings, packages, gallery and reports",
       "url": "/admin",
       "icons": [
         {

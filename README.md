@@ -164,7 +164,7 @@ Admin (send `Authorization: Bearer <token>`):
 ## Tests
 
 ```bash
-cd backend && php artisan test     # 65 feature tests against MySQL database `hawi_test`
+cd backend && php artisan test     # 72 feature tests against MySQL database `hawi_test`
 cd frontend && npm run build       # type check + production build
 cd frontend && npm run lint
 ```
@@ -184,6 +184,26 @@ The site is installable and works offline after the first visit.
 
 Test it with `npm run build && npm run preview`. Service workers need HTTPS in production (or `localhost`).
 
+### Push notifications for new bookings
+
+Owners and receptionists can turn on **Settings → Notify me about new bookings** in the dashboard.
+When a customer submits a booking, Laravel sends a Web Push to every device that opted in
+(`backend/app/Services/PushNotifier.php`, using `minishlink/web-push`). Devices the push service
+reports as gone are removed automatically, and signing out turns alerts off on that device.
+
+One-time setup on each server:
+
+```bash
+cd backend
+php artisan migrate            # creates push_subscriptions
+php artisan hawi:vapid-keys    # prints VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY for .env
+```
+
+Put both keys and `VAPID_SUBJECT` (a `mailto:` address or the site's `https://` URL) in `backend/.env`,
+then `php artisan config:clear`. Keep the private key secret and don't change the keys afterwards:
+new keys disconnect every device, and each one has to turn notifications on again. Push needs HTTPS
+(or `localhost`). On iPhone/iPad it only works after the site is added to the Home Screen (iOS 16.4+).
+
 ## Production
 
 1. Backend: run under PHP-FPM with `APP_ENV=production`, `APP_DEBUG=false`, and real passwords in `.env`.
@@ -197,6 +217,7 @@ server {
     root /path/frontend/dist;
     location /api/     { proxy_pass http://127.0.0.1:8000; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; client_max_body_size 16m; }
     location /storage/ { proxy_pass http://127.0.0.1:8000; }
+    location = /sw.js  { add_header Cache-Control "no-cache"; }
     location /         { try_files $uri /index.html; }
 }
 ```

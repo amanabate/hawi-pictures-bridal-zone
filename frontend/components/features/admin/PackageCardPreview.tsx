@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crown, Sparkles, Check, Clock, Users, Calendar } from 'lucide-react';
+import { Crown, Check, Clock, Users, Calendar } from 'lucide-react';
 import { ManagedPackage } from '@/lib/data-store';
 
 interface PackageCardPreviewProps {
@@ -41,7 +41,6 @@ export default function PackageCardPreview({ pkg }: PackageCardPreviewProps) {
         )}
         {isPopular && !isSpecial && (
           <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-[var(--gold)] text-[#141008] text-[11px] font-bold uppercase tracking-wider shadow-sm flex items-center gap-1.5 whitespace-nowrap">
-            <Sparkles className="w-3.5 h-3.5 text-[#141008]" />
             <span>Most Popular Choice</span>
           </div>
         )}

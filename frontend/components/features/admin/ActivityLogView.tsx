@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Clock, ShieldAlert, Sparkles, Image as ImageIcon, FileText, CheckCircle2, Trash2 } from 'lucide-react';
+import { Clock, ShieldAlert, Image as ImageIcon, FileText, CheckCircle2, Trash2, Package } from 'lucide-react';
 import { useActivityLogs, clearActivityLogs } from '@/lib/data-store';
 import { useLanguage } from '@/lib/language-context';
 
@@ -13,7 +13,7 @@ export default function ActivityLogView() {
   const getCategoryIcon = (category: string) => {
     switch (category) {
       case 'packages':
-        return <Sparkles className="w-3.5 h-3.5 text-[var(--gold)]" />;
+        return <Package className="w-3.5 h-3.5 text-[var(--gold)]" />;
       case 'gallery':
         return <ImageIcon className="w-3.5 h-3.5 text-blue-500" />;
       case 'bookings':

@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router';
 import {
-  Sparkles,
   Check,
   ArrowRight,
   Calendar,
@@ -33,7 +32,6 @@ export default function FeaturedPackages() {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[var(--gold)]">
-              <Sparkles className="w-4 h-4 text-[var(--gold)]" />
               <span>{t('featuredPackages.badge')}</span>
             </div>
             <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[var(--text)] tracking-tight">
@@ -135,7 +133,6 @@ export default function FeaturedPackages() {
                     <div className="space-y-4">
                       {isPopular && (
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] text-[11px] font-bold uppercase tracking-wider shadow-sm mb-1">
-                          <Sparkles className="w-3 h-3 text-[#141008]" />
                           <span>{t('packagesPage.badges.popular')}</span>
                         </div>
                       )}

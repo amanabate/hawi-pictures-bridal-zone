@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { WifiOff, Phone, RotateCcw, Home, Sparkles, MapPin } from 'lucide-react';
+import { WifiOff, Phone, RotateCcw, Home, MapPin } from 'lucide-react';
 import { useLanguage } from '@/lib/language-context';
 import { CONTACT_PHONES } from '@/data/packages';
 import { usePageMeta } from '@/hooks/use-page-meta';
@@ -45,7 +45,6 @@ export default function OfflinePage() {
         {/* Brand Label */}
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-widest uppercase bg-[var(--gold)]/10 text-[var(--gold-text)] border border-[var(--gold)]/20">
-            <Sparkles className="w-3.5 h-3.5" />
             <span>Hawi Pictures & Bridal Zone</span>
           </div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">

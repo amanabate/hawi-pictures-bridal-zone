@@ -17,14 +17,14 @@ import {
   MoveUp,
   MoveDown,
   Layers,
-  Sparkles,
   ExternalLink,
   Play,
   AlertTriangle,
   FolderInput,
   Info,
   CheckSquare,
-  Square
+  Square,
+  Image as ImageIcon
 } from 'lucide-react';
 import {
   ManagedGalleryItem,
@@ -573,7 +573,7 @@ export default function GalleryManager({ onShowToast }: GalleryManagerProps) {
       {displayedItems.length === 0 ? (
         <div className="p-12 text-center rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-3">
           <div className="w-12 h-12 rounded-full bg-[var(--card-subtle)] border border-[var(--border)] flex items-center justify-center mx-auto text-[var(--gold)]">
-            <Sparkles className="w-6 h-6" />
+            <ImageIcon className="w-6 h-6" />
           </div>
           <h3 className="font-serif text-lg font-bold text-[var(--text)]">No gallery items found</h3>
           <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto">

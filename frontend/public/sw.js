@@ -262,58 +262,50 @@ self.addEventListener('fetch', (event) => {
 });
 
 // ==========================================
-// PUSH NOTIFICATIONS (PREPARATION & HANDLERS)
+// PUSH NOTIFICATIONS
 // ==========================================
+// Sent by the Laravel API (App\Services\PushNotifier) to admin devices that turned on
+// "Notify me about new bookings". Payload: {title, body, url, tag}.
 self.addEventListener('push', (event) => {
-  /**
-   * PLACEHOLDER: Server-Side Web Push Notification Payload
-   * When the backend server (Laravel API or a push service) issues a push:
-   * webpush.sendNotification(subscription, JSON.stringify({
-   *   title: "New Booking Received",
-   *   body: "Bride: Bethlehem - Special Package on Nov 14",
-   *   url: "/admin"
-   * }))
-   */
-  let title = 'Hawi Pictures & Bridal Zone';
-  let options = {
-    body: 'A new wedding or bridal booking has been submitted!',
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      payload = { body: event.data.text() };
+    }
+  }
+
+  const title = payload.title || 'Hawi Pictures & Bridal Zone';
+  const options = {
+    body: payload.body || 'A new booking has been submitted.',
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     vibrate: [100, 50, 100],
-    data: {
-      url: '/admin',
-      receivedAt: Date.now()
-    }
+    data: { url: payload.url || '/admin', receivedAt: Date.now() }
   };
-
-  if (event.data) {
-    try {
-      const payload = event.data.json();
-      if (payload.title) title = payload.title;
-      if (payload.body) options.body = payload.body;
-      if (payload.url) options.data.url = payload.url;
-    } catch {
-      options.body = event.data.text();
-    }
+  if (payload.tag) {
+    options.tag = payload.tag;
+    options.renotify = true;
   }
 
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
-// Notification click handler: navigates directly to Admin Dashboard
+// Notification click: focus an open admin window, or open one
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || '/admin';
+  const targetUrl = new URL(event.notification.data?.url || '/admin', self.location.origin);
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
-        if (client.url.includes(targetUrl) && 'focus' in client) {
+        if (new URL(client.url).pathname.startsWith(targetUrl.pathname) && 'focus' in client) {
           return client.focus();
         }
       }
       if (clients.openWindow) {
-        return clients.openWindow(targetUrl);
+        return clients.openWindow(targetUrl.href);
       }
     })
   );

@@ -8,7 +8,6 @@ import {
   Upload,
   CheckCircle2,
   AlertCircle,
-  Sparkles,
   CreditCard,
   Copy,
   Check,
@@ -371,7 +370,6 @@ export default function BookingForm() {
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto space-y-3">
           <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-widest text-[var(--gold)]">
-            <Sparkles className="w-4 h-4 text-[var(--gold)]" />
             <span>{t('booking.headerBadge')}</span>
           </div>
           <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[var(--text)] tracking-tight">
@@ -411,7 +409,7 @@ export default function BookingForm() {
                 </div>
 
                 {/* Payment account tabs: pick a logo, its account details show below */}
-                <div role="tablist" aria-label={t('booking.acceptedAccountsTitle')} className="grid grid-cols-4 gap-2">
+                <div role="tablist" aria-label={t('booking.acceptedAccountsTitle')} className="grid grid-cols-4 gap-1.5 sm:gap-2">
                   {PAYMENT_METHODS.map((method, idx) => {
                     const selected = paymentMethod === method.name;
                     return (
@@ -427,7 +425,7 @@ export default function BookingForm() {
                           setPaymentMethod(method.name);
                           setCopiedAccountIndex(null);
                         }}
-                        className={`flex flex-col items-center gap-1.5 p-2.5 sm:p-3 rounded-xl border transition-all ${
+                        className={`min-w-0 flex flex-col items-center gap-1 sm:gap-1.5 px-0.5 py-2 sm:p-3 rounded-xl border transition-all ${
                           selected
                             ? 'border-[var(--gold)] bg-[var(--card-subtle)] ring-2 ring-[var(--gold)]/30'
                             : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--gold)]/50'
@@ -438,23 +436,23 @@ export default function BookingForm() {
                             src={method.logo}
                             alt=""
                             aria-hidden="true"
-                            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white border border-[var(--border)] p-1 object-contain"
+                            className="w-8 h-8 sm:w-11 sm:h-11 rounded-full bg-white border border-[var(--border)] p-1 object-contain"
                           />
                         ) : (
                           <span
-                            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center"
+                            className="w-8 h-8 sm:w-11 sm:h-11 rounded-full flex items-center justify-center"
                             style={{ backgroundColor: `${method.accent}1F`, color: method.accent }}
                             aria-hidden="true"
                           >
-                            {method.kind === 'mobile' ? <Smartphone className="w-5 h-5" /> : <Landmark className="w-5 h-5" />}
+                            {method.kind === 'mobile' ? <Smartphone className="w-4 h-4 sm:w-5 sm:h-5" /> : <Landmark className="w-4 h-4 sm:w-5 sm:h-5" />}
                           </span>
                         )}
                         <span
-                          className={`text-[10px] sm:text-[11px] font-semibold leading-tight text-center ${
+                          className={`w-full truncate text-[10px] sm:text-[11px] font-semibold leading-tight tracking-tight sm:tracking-normal text-center ${
                             selected ? 'text-[var(--gold)]' : 'text-[var(--text-muted)]'
                           }`}
                         >
-                          {method.name.replace(/\s*\(.*\)$/, '')}
+                          {method.shortName}
                         </span>
                       </button>
                     );
@@ -621,7 +619,6 @@ export default function BookingForm() {
               <div className="space-y-4 pt-2">
                 <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--gold)]">
-                    <Sparkles className="w-4 h-4 text-[var(--gold)]" />
                     <span>{t('booking.packageSectionTitle')}</span>
                   </div>
                   <Link
@@ -925,7 +922,6 @@ export default function BookingForm() {
                     <span>Date Unavailable — Please Select Another Date</span>
                   ) : (
                     <>
-                      <Sparkles className="w-4 h-4 text-black" />
                       <span>{t('booking.submitButton')}</span>
                     </>
                   )}

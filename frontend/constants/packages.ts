@@ -478,6 +478,8 @@ export const CONTACT_PHONES = [
 
 export interface PaymentMethod {
   name: string;
+  /** One-word label for the compact logo tabs on the booking form. */
+  shortName: string;
   accountNumber: string;
   accountName: string;
   /** 'bank' account or 'mobile' money wallet; picks the icon shown in the booking form. */
@@ -491,6 +493,7 @@ export interface PaymentMethod {
 export const PAYMENT_METHODS: PaymentMethod[] = [
   {
     name: 'Commercial Bank of Ethiopia (CBE)',
+    shortName: 'CBE',
     accountNumber: '1000123456789',
     accountName: 'Hawi Pictures & Bridal Zone',
     kind: 'bank',
@@ -499,13 +502,16 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
   },
   {
     name: 'Telebirr',
+    shortName: 'Telebirr',
     accountNumber: '0988018016',
     accountName: 'Hawi Pictures / Hawi Habtamu',
     kind: 'mobile',
-    accent: '#0B7BC1'
+    accent: '#0B7BC1',
+    logo: '/payment-logos/telebirr.png'
   },
   {
     name: 'Awash Bank',
+    shortName: 'Awash',
     accountNumber: '01304567890100',
     accountName: 'Hawi Pictures & Bridal Zone',
     kind: 'bank',
@@ -514,6 +520,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
   },
   {
     name: 'Bank of Abyssinia',
+    shortName: 'Abyssinia',
     accountNumber: '89102345',
     accountName: 'Hawi Pictures',
     kind: 'bank',

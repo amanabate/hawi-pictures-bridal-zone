@@ -1,13 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router';
-import { Camera, Crown, Sparkles, Palette, Heart, ArrowRight, Calendar } from 'lucide-react';
+import { Camera, Crown, Scissors, Palette, Heart, ArrowRight, Calendar } from 'lucide-react';
 import { SERVICES_SECTION_DATA, ServiceItem, getServiceName, getServiceDescription } from '@/data/services';
 import { useLanguage } from '@/lib/language-context';
 
 const ICON_MAP = {
   Camera,
   Crown,
-  Sparkles,
+  Scissors,
   Palette,
   Heart
 };
@@ -25,7 +25,6 @@ export default function ServicesSection() {
         {/* Centered Section Header */}
         <div className="text-center max-w-2xl mx-auto space-y-3">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[var(--card-subtle)] border border-[var(--gold)]/30 text-[11px] font-bold uppercase tracking-widest text-[var(--gold)]">
-            <Sparkles className="w-3.5 h-3.5 text-[var(--gold)]" />
             <span>Hawi Pictures & Bridal Zone</span>
           </div>
 
@@ -43,7 +42,7 @@ export default function ServicesSection() {
         {/* 5 Cards Grid: 5 cols on desktop, 2 on tablet, 1 on mobile */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5 lg:gap-4 items-stretch">
           {services.map((service: ServiceItem) => {
-            const IconComponent = ICON_MAP[service.iconName] || Sparkles;
+            const IconComponent = ICON_MAP[service.iconName] || Camera;
             const localizedName = getServiceName(service, language);
             const localizedDesc = getServiceDescription(service, language);
 
@@ -104,7 +103,6 @@ export default function ServicesSection() {
             to={viewPackagesUrl}
             className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-[#141008] bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-110 active:scale-95 shadow-md hover:shadow-lg hover:shadow-[var(--gold)]/25 transition-all"
           >
-            <Sparkles className="w-4 h-4 text-[#141008]" />
             <span>{t('services.viewPackages')}</span>
             <ArrowRight className="w-4 h-4 text-[#141008]" />
           </Link>

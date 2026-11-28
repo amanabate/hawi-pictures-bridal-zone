@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { Link } from 'react-router';
-import { Calendar, Sparkles, Phone } from 'lucide-react';
+import { Calendar, Phone } from 'lucide-react';
 import { CONTACT_PHONES } from '@/data/packages';
 import { useLanguage } from '@/lib/language-context';
 
@@ -185,7 +185,6 @@ export default function HeroSection() {
             to="/packages"
             className="inline-flex items-center gap-2 px-6 sm:px-8 py-3 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-white bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 active:scale-95 shadow-md transition-all"
           >
-            <Sparkles className="w-4 h-4 text-[var(--gold)]" />
             <span>{t('hero.viewPackages')}</span>
           </Link>
         </div>

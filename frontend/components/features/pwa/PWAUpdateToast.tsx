@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { usePWA } from '@/lib/use-pwa';
 import { useLanguage } from '@/lib/language-context';
 import { useIsMounted } from '@/lib/use-mounted';
@@ -30,7 +30,7 @@ export default function PWAUpdateToast() {
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <div className="w-8 h-8 rounded-full bg-[var(--gold)]/20 text-[var(--gold)] flex items-center justify-center shrink-0">
-          <Sparkles className="w-4 h-4" />
+          <RotateCcw className="w-4 h-4" />
         </div>
         <span className="text-xs font-semibold leading-tight">
           {messages[language] || messages.en}
