@@ -74,6 +74,7 @@ import GalleryManager from './GalleryManager';
 import ActivityLogView from './ActivityLogView';
 import BookingPoliciesManager from './BookingPoliciesManager';
 import { usePWA } from '@/lib/use-pwa';
+import { disablePush, enablePush, isPushSupported, sendTestPush, syncPushSubscription } from '@/lib/push-notifications';
 
 type NavTab =
   | 'Dashboard'
@@ -176,35 +177,27 @@ export default function AdminDashboard() {
     return () => window.removeEventListener(API_ERROR_EVENT, onApiError);
   }, [showToast]);
 
-  // PWA Push Notifications state & subscription for new bookings
-  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() => {
-    if (typeof window === 'undefined') return 'default';
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) return 'unsupported';
-    return Notification.permission;
-  });
+  // Browser push alerts for new bookings (server sends them via Web Push when a customer books)
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    isPushSupported() ? Notification.permission : 'unsupported'
+  );
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
   const [pushStatusMessage, setPushStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
-
-    navigator.serviceWorker.ready.then(async (reg) => {
-      try {
-        const sub = await reg.pushManager.getSubscription();
-        if (sub) {
-          setPushSubscribed(true);
-        }
-      } catch {
-        // ignore
-      }
-    });
+    if (!isPushSupported()) return;
+    syncPushSubscription()
+      .then(setPushSubscribed)
+      .catch((err) => {
+        // Subscription exists in the browser but the server refused it (e.g. push not configured).
+        setPushSubscribed(false);
+        if (err instanceof Error) setPushStatusMessage(err.message);
+      });
   }, []);
 
   const handleTogglePushNotifications = async () => {
-    if (typeof window === 'undefined') return;
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+    if (!isPushSupported()) {
       setPushStatusMessage('Push notifications are not supported in this browser.');
       return;
     }
@@ -213,46 +206,19 @@ export default function AdminDashboard() {
     setPushStatusMessage(null);
     try {
       if (pushSubscribed) {
-        const reg = await navigator.serviceWorker.ready;
-        const sub = await reg.pushManager.getSubscription();
-        if (sub) {
-          await sub.unsubscribe();
-        }
+        await disablePush();
         setPushSubscribed(false);
-        try {
-          localStorage.setItem('hawi_admin_push_enabled', 'false');
-        } catch {}
-        setPushStatusMessage('Push notifications have been disabled on this device.');
+        setPushStatusMessage('Push notifications have been turned off on this device.');
       } else {
-        const perm = await Notification.requestPermission();
-        setPushPermission(perm);
-        if (perm === 'granted') {
-          const reg = await navigator.serviceWorker.ready;
-          // Subscribe to pushManager without sending mock spam
-          try {
-            await reg.pushManager.subscribe({
-              userVisibleOnly: true,
-              applicationServerKey: new Uint8Array([
-                4, 54, 119, 12, 88, 92, 140, 201, 10, 44, 219, 18, 90, 77, 12, 19,
-                82, 33, 91, 104, 25, 60, 48, 120, 15, 99, 102, 34, 88, 101, 47, 98, 71
-              ])
-            });
-          } catch {
-            // Subscription state recorded
-          }
-          setPushSubscribed(true);
-          try {
-            localStorage.setItem('hawi_admin_push_enabled', 'true');
-          } catch {}
-          setPushStatusMessage('Browser push notifications enabled! You will be alerted when new reservations are created.');
-        } else if (perm === 'denied') {
-          setPushStatusMessage('Notification permission is blocked by your browser. Please enable notifications in site settings.');
-        }
+        await enablePush();
+        setPushSubscribed(true);
+        setPushStatusMessage('Push notifications are on. This device will be alerted when a customer submits a booking.');
       }
     } catch (err) {
-      console.error(err);
-      setPushStatusMessage('Unable to configure push notifications.');
+      console.error('[Hawi Push]', err);
+      setPushStatusMessage(err instanceof Error ? err.message : 'Unable to configure push notifications.');
     } finally {
+      setPushPermission(isPushSupported() ? Notification.permission : 'unsupported');
       setPushLoading(false);
     }
   };
@@ -261,29 +227,11 @@ export default function AdminDashboard() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const handleTestPushNotification = async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      showToast('Notifications are not supported in this browser.');
-      return;
-    }
-    if (Notification.permission !== 'granted') {
-      showToast('Please enable notifications first.');
-      return;
-    }
     try {
-      const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification('Hawi Test Booking Alert', {
-        body: 'New reservation test: Bethlehem Haile reserved Special Package for Nov 14.',
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-192.png',
-        data: { url: '/admin' }
-      });
-      showToast('Test notification dispatched to your device!');
-    } catch {
-      new Notification('Hawi Test Booking Alert', {
-        body: 'New reservation test from Hawi Bridal Zone.',
-        icon: '/icons/icon-192.png'
-      });
-      showToast('Test notification dispatched!');
+      const delivered = await sendTestPush();
+      showToast(`Test notification sent to ${delivered} device${delivered === 1 ? '' : 's'}.`);
+    } catch (err) {
+      showToast(`⚠️ ${err instanceof Error ? err.message : 'Test notification failed.'}`);
     }
   };
 
@@ -299,6 +247,8 @@ export default function AdminDashboard() {
   };
 
   const handleAdminLogout = async () => {
+    // Stop new-booking alerts (they include customer names) on this device once signed out.
+    await disablePush().catch(() => {});
     await clearPrivateCaches();
     try {
       sessionStorage.clear();
@@ -1480,7 +1430,7 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
-              {/* Push Notifications Setting (Preparation & Client Subscription) */}
+              {/* Push Notifications Setting */}
               <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
@@ -1560,22 +1510,6 @@ export default function AdminDashboard() {
                     Permission is requested only upon turning this on. Telegram remains the primary notification channel.
                   </span>
                 </div>
-
-                {/* 
-                  =========================================================================
-                  SERVER PUSH DISPATCH ARCHITECTURE (PLACEHOLDER FOR SERVER IMPLEMENTATION)
-                  =========================================================================
-                  When backend web-push sending is connected on the server:
-                  1. Server retrieves stored push subscription endpoint & keys from the database.
-                  2. Server executes:
-                     webpush.sendNotification(subscription, JSON.stringify({
-                       title: 'New Booking Reservation',
-                       body: `${newBooking.fullName} - ${newBooking.packageName} on ${newBooking.eventDate}`,
-                       url: '/admin'
-                     }));
-                  3. Service worker self.addEventListener('push') displays native notification.
-                  =========================================================================
-                */}
               </div>
 
               {/* Maintenance & Reset */}

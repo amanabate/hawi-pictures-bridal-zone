@@ -7,14 +7,17 @@ use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Services\BookingService;
 use App\Services\MediaStorage;
+use App\Services\PushNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 
+use function Illuminate\Support\defer;
+
 class BookingController extends Controller
 {
     /** Customer booking submission (multipart with optional screenshot, or JSON). */
-    public function store(Request $request, BookingService $bookings, MediaStorage $media): JsonResponse
+    public function store(Request $request, BookingService $bookings, MediaStorage $media, PushNotifier $push): JsonResponse
     {
         // Honeypot: bots fill hidden fields; answer like a success without saving.
         if ($request->filled('website') || $request->filled('hp_field')) {
@@ -62,6 +65,9 @@ class BookingController extends Controller
 
         $result = $bookings->create($input);
         $booking = $result['booking'];
+
+        // Alert the studio's devices after the response is sent, so the customer doesn't wait on push services.
+        defer(fn () => $push->notifyNewBooking($booking));
 
         return response()->json([
             'success' => true,

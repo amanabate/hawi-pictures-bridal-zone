@@ -63,6 +63,12 @@ Route::prefix('admin')->group(function () {
             Route::get('capacity', [Admin\CapacityController::class, 'show']);
             Route::post('capacity', [Admin\CapacityController::class, 'update']); // per-action role checks inside
 
+            // Browser push alerts for new bookings (this device's subscription).
+            Route::get('push/key', [Admin\PushSubscriptionController::class, 'key']);
+            Route::post('push/subscriptions', [Admin\PushSubscriptionController::class, 'store']);
+            Route::delete('push/subscriptions', [Admin\PushSubscriptionController::class, 'destroy']);
+            Route::post('push/test', [Admin\PushSubscriptionController::class, 'test'])->middleware('throttle:public-forms');
+
             Route::get('activity-log', Admin\ActivityLogController::class);
             Route::get('reports', Admin\ReportController::class);
         });
