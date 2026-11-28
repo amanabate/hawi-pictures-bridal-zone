@@ -14,7 +14,7 @@ export interface ServiceItem {
     om: string;
     am: string;
   };
-  iconName: 'Camera' | 'Crown' | 'Sparkles' | 'Palette' | 'Heart';
+  iconName: 'Camera' | 'Crown' | 'Scissors' | 'Palette' | 'Heart';
   bookingUrl: string;
   highlights: string[];
 }
@@ -81,7 +81,7 @@ export const SERVICES_SECTION_DATA = {
         om: 'Sirna rifeensa misirroo haala ammayyaatiin tolchuu fi qophii miidhaginaa guutuu.',
         am: 'ልዩ የሙሽራ ፀጉር አሰራር፣ የውበት እንክብካቤ እና ለሚዜዎች የተሟላ አገልግሎት።',
       },
-      iconName: 'Sparkles',
+      iconName: 'Scissors',
       bookingUrl: '/booking?service=beauty',
       highlights: ['Men & Women Grooming', 'Scalp & Hair Artistry', 'Bridal Radiance Prep'],
     },

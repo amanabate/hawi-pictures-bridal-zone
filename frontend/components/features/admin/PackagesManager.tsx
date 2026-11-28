@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router';
 import {
-  Sparkles,
   Plus,
   Search,
   Copy,
@@ -21,7 +20,8 @@ import {
   Layers,
   ArrowRight,
   ExternalLink,
-  Info
+  Info,
+  Package
 } from 'lucide-react';
 import {
   ManagedPackage,
@@ -440,7 +440,7 @@ export default function PackagesManager({ onShowToast }: PackagesManagerProps) {
       {displayedPackages.length === 0 ? (
         <div className="p-12 text-center rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-3">
           <div className="w-12 h-12 rounded-full bg-[var(--card-subtle)] border border-[var(--border)] flex items-center justify-center mx-auto text-[var(--gold)]">
-            <Sparkles className="w-6 h-6" />
+            <Package className="w-6 h-6" />
           </div>
           <h3 className="font-serif text-lg font-bold text-[var(--text)]">No packages found</h3>
           <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto">

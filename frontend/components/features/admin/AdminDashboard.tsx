@@ -6,7 +6,6 @@ import {
   LayoutDashboard,
   FileText,
   Calendar as CalendarIcon,
-  Sparkles,
   Image as ImageIcon,
   Star,
   Users,
@@ -39,7 +38,8 @@ import {
   UserCheck,
   Bell,
   BellOff,
-  LogOut
+  LogOut,
+  Package
 } from 'lucide-react';
 import {
   Booking,
@@ -484,7 +484,7 @@ export default function AdminDashboard() {
     {
       id: 'Packages',
       label: t('admin.nav.packages'),
-      icon: Sparkles,
+      icon: Package,
       badge: packagesTrashCount > 0 ? `${packagesTrashCount} in trash` : undefined
     },
     {
@@ -624,7 +624,7 @@ export default function AdminDashboard() {
       <div className="md:hidden flex items-center justify-between p-4 bg-[var(--surface)] border-b border-[var(--border)]">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-full bg-[var(--card-subtle)] border border-[var(--gold)] flex items-center justify-center text-[var(--gold)]">
-            <Sparkles className="w-4 h-4 text-[var(--gold)]" />
+            <span className="font-serif font-bold leading-none text-base text-[var(--gold)]">H</span>
           </div>
           <div>
             <span className="font-serif text-lg font-bold text-[var(--text)]">Hawi Admin</span>
@@ -658,7 +658,7 @@ export default function AdminDashboard() {
           <div className="p-6 border-b border-[var(--border)] flex-shrink-0">
             <Link to="/" className="flex items-center gap-3 group">
               <div className="w-10 h-10 rounded-full bg-[var(--card-subtle)] border border-[var(--gold)] flex items-center justify-center text-[var(--gold)] shadow-sm">
-                <Sparkles className="w-5 h-5 text-[var(--gold)]" />
+                <span className="font-serif font-bold leading-none text-lg text-[var(--gold)]">H</span>
               </div>
               <div>
                 <span className="font-serif text-xl font-bold tracking-tight text-[var(--text)] block leading-none">
@@ -795,7 +795,6 @@ export default function AdminDashboard() {
                 to="/booking"
                 className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all"
               >
-                <Sparkles className="w-3.5 h-3.5" />
                 <span>New Booking</span>
               </Link>
             </div>

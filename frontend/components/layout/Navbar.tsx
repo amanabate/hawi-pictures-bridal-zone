@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { useLocation } from 'react-router';
-import { Phone, Calendar, Menu, X, Sparkles, Heart, ChevronDown, LogIn, LayoutDashboard } from 'lucide-react';
+import { Phone, Calendar, Menu, X, Heart, ChevronDown, LogIn, LayoutDashboard } from 'lucide-react';
 import { CONTACT_PHONES } from '@/data/packages';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
@@ -182,7 +182,7 @@ export default function Navbar() {
           >
             <div className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 lg:w-10 lg:h-10 rounded-full bg-gradient-to-br from-[var(--gold)] via-[var(--gold-dark)] to-[#785414] p-0.5 shadow-sm group-hover:scale-105 transition-transform flex items-center justify-center flex-shrink-0">
               <div className="w-full h-full rounded-full bg-[#141008] flex items-center justify-center text-[var(--gold)]">
-                <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 md:w-4 md:h-4 lg:w-5 lg:h-5 text-[var(--gold)]" />
+                <span className="font-serif font-bold leading-none text-xs sm:text-sm md:text-base lg:text-lg text-[var(--gold)]">H</span>
               </div>
             </div>
             <div className="flex flex-col min-w-0 flex-1">

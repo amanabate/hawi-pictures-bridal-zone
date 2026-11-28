@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { Link } from 'react-router';
-import { ArrowLeft, Home, Sparkles } from 'lucide-react';
+import { ArrowLeft, Home } from 'lucide-react';
 import { usePWA } from '@/lib/use-pwa';
 import { useLanguage } from '@/lib/language-context';
 import { useIsMounted } from '@/lib/use-mounted';
@@ -96,7 +96,6 @@ export default function StandaloneHeader() {
 
         {/* Current Title & Branding */}
         <div className="flex items-center gap-2 text-center min-w-0">
-          <Sparkles className="w-3.5 h-3.5 text-[var(--gold)] shrink-0 hidden xs:inline" />
           <h1 className="font-serif text-sm sm:text-base font-bold text-[var(--text)] truncate">
             {getPageTitle()}
           </h1>

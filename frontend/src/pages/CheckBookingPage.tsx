@@ -4,7 +4,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import MobileCallBar from '@/components/MobileCallBar';
 import { useLanguage } from '@/lib/language-context';
-import { Search, Sparkles, CheckCircle2, Clock, XCircle, AlertCircle, Calendar, MapPin, Tag } from 'lucide-react';
+import { Search, CheckCircle2, Clock, XCircle, AlertCircle, Calendar, MapPin, Tag } from 'lucide-react';
 import { usePageMeta } from '@/hooks/use-page-meta';
 
 interface BookingStatusData {
@@ -100,7 +100,6 @@ export default function CheckBookingPage() {
     if (s === 'completed') {
       return (
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/30">
-          <Sparkles className="w-3.5 h-3.5" />
           <span>{status.toUpperCase()}</span>
         </span>
       );
@@ -120,7 +119,6 @@ export default function CheckBookingPage() {
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-12">
         <div className="text-center space-y-3 mb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--card-subtle)] border border-[var(--gold)]/30 text-[var(--gold)] text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5" />
             <span>Hawi Pictures & Bridal Zone</span>
           </div>
 

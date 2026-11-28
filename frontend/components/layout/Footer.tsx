@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router';
-import { Phone, MapPin, Clock, Sparkles, Heart, Camera, Send, MessageCircle, ExternalLink } from 'lucide-react';
+import { Phone, MapPin, Clock, Heart, Camera, Send, MessageCircle, ExternalLink } from 'lucide-react';
 import { OWNER_PLACEHOLDERS } from '@/data/about';
 import { useLanguage } from '@/lib/language-context';
 import PWAInstallButton from '@/components/pwa/PWAInstallButton';
@@ -17,7 +17,7 @@ export default function Footer() {
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--gold)] to-[var(--gold-dark)] flex items-center justify-center text-[#141008]">
-                <Sparkles className="w-5 h-5 text-[#141008]" />
+                <span className="font-serif font-bold leading-none text-lg text-[#141008]">H</span>
               </div>
               <div>
                 <span className="font-serif text-xl font-bold tracking-tight text-[var(--text)] block">

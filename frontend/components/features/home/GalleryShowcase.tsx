@@ -6,7 +6,6 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   Calendar,
   Maximize2,
   MapPin

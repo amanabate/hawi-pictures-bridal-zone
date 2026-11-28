@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router';
 import { useSearchParams } from 'react-router';
 import {
-  Sparkles,
   Check,
   Crown,
   Calendar,
@@ -86,7 +85,6 @@ export default function PackagesList() {
         {/* Page Header */}
         <div className="text-center max-w-3xl mx-auto space-y-4">
           <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-widest text-[var(--gold)]">
-            <Sparkles className="w-4 h-4 text-[var(--gold)]" />
             <span>{BRAND_INFO.name} · {t('packagesPage.badge')}</span>
           </div>
 
@@ -231,7 +229,6 @@ export default function PackagesList() {
                       <div className="space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <span className="font-bold text-[var(--gold)] uppercase tracking-wider flex items-center gap-1.5">
-                            <Sparkles className="w-3.5 h-3.5" />
                             <span>Special Flagship Tier</span>
                           </span>
                           <span className="text-[var(--text-muted)] flex items-center gap-1.5">
@@ -310,7 +307,6 @@ export default function PackagesList() {
                       {/* Popular Badge */}
                       {isPopular && (
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] text-[11px] font-bold uppercase tracking-wider shadow-sm mb-1">
-                          <Sparkles className="w-3 h-3 text-[#141008]" />
                           <span>{t('packagesPage.badgePopular')}</span>
                         </div>
                       )}

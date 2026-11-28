@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Home, Layers, Sparkles } from 'lucide-react';
+import { Home, Layers } from 'lucide-react';
 import { useLanguage } from '@/lib/language-context';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
@@ -16,7 +16,6 @@ export default function NotFound() {
       <main className="flex-1 flex items-center justify-center py-20 px-4">
         <div className="max-w-md w-full text-center space-y-6 bg-[var(--surface)] p-8 sm:p-10 rounded-3xl border border-[var(--border)] shadow-xl">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--card-subtle)] border border-[var(--gold)]/30 text-xs font-bold uppercase tracking-wider text-[var(--gold)]">
-            <Sparkles className="w-3.5 h-3.5 text-[var(--gold)]" />
             <span>{t('notFound.badge')}</span>
           </div>
 

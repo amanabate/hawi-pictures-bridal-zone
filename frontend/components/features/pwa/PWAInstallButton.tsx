@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Sparkles, X, Share2, PlusSquare } from 'lucide-react';
+import { Download, X, Share2, PlusSquare } from 'lucide-react';
 import { usePWA } from '@/lib/use-pwa';
 import { useLanguage } from '@/lib/language-context';
 
@@ -65,7 +65,7 @@ export default function PWAInstallButton({ variant = 'footer', className = '' }:
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-full bg-[var(--gold)]/10 text-[var(--gold)] flex items-center justify-center border border-[var(--gold)]/30">
-                  <Sparkles className="w-4 h-4" />
+                  <Download className="w-4 h-4" />
                 </div>
                 <div>
                   <h3 className="font-serif text-lg font-bold">

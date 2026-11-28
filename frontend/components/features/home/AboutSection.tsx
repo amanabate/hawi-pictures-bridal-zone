@@ -4,7 +4,6 @@ import {
   Phone,
   MapPin,
   Clock,
-  Sparkles,
   PackageCheck,
   Video,
   Crown,
@@ -67,7 +66,7 @@ export default function AboutSection() {
 
   const whyChooseUsFeatures = [
     {
-      icon: Sparkles,
+      icon: Layers,
       title: t('whyUs.items.everything.title'),
       description: t('whyUs.items.everything.description'),
     },
@@ -104,7 +103,6 @@ export default function AboutSection() {
           {/* Section Header */}
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[var(--card-subtle)] border border-[var(--gold)]/30 text-[11px] font-bold uppercase tracking-widest text-[var(--gold)]">
-              <Sparkles className="w-3.5 h-3.5 text-[var(--gold)]" />
               <span>{t('about.badge')}</span>
             </div>
 
@@ -202,7 +200,6 @@ export default function AboutSection() {
           {/* Header */}
           <div className="text-center max-w-2xl mx-auto space-y-3">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[var(--card-subtle)] border border-[var(--gold)]/30 text-[11px] font-bold uppercase tracking-widest text-[var(--gold)]">
-              <Sparkles className="w-3.5 h-3.5 text-[var(--gold)]" />
               <span>{t('insideStudio.badge')}</span>
             </div>
 
@@ -328,7 +325,6 @@ export default function AboutSection() {
 
             <div className="relative z-10 max-w-2xl mx-auto space-y-4">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--gold)]/10 border border-[var(--gold)]/30 text-xs font-bold uppercase tracking-wider text-[var(--gold)]">
-                <Sparkles className="w-3.5 h-3.5" />
                 <span>{t('cta.locationTag')}</span>
               </div>
 
