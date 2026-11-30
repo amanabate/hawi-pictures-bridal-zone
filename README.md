@@ -141,14 +141,14 @@ Admin (send `Authorization: Bearer <token>`):
 | GET, POST, PATCH | `/api/admin/packages`; PATCH, DELETE `/api/admin/packages/{id}` |
 | GET, POST, PATCH | `/api/admin/gallery`; PATCH `/api/admin/gallery/{id}` |
 | GET | `/api/admin/activity-log`, `/api/admin/reports` (`?export=csv`) |
-| GET, PUT, POST, DELETE | `/api/admin/schedule`, `/api/admin/schedule/limit` (owner), `/api/admin/schedule/closed-dates[/{date}]` |
+| GET, PUT, POST, DELETE | `/api/admin/schedule`, `/api/admin/schedule/limit` (owner), `/api/admin/schedule/closed-dates[/{date}]`, `/api/admin/schedule/day-limits/{date}` (owner) |
 | PUT | `/api/admin/settings` (booking policies), `/api/admin/studio-contact` (phone numbers and deposit accounts; owner) |
 | GET, POST | `/api/cron/expire-bookings` (needs `Authorization: Bearer $CRON_SECRET`; only for external schedulers) |
 
 ## Business rules
 
 - Booking days: each day takes up to the owner's daily limit of customer bookings (Admin → Settings →
-  Booking Days, default 2). Pending and confirmed bookings count; rejected, cancelled and expired ones free
+  Booking Days, default 2); the owner can give any day its own limit instead. Pending and confirmed bookings count; rejected, cancelled and expired ones free
   their place. Owner and receptionist can close days (holidays). The booking form shows a calendar where
   only open days can be picked, and the server re-checks under a per-date lock so two customers cannot
   take the last place. Bookings the studio adds itself are not limited.
@@ -161,7 +161,7 @@ Admin (send `Authorization: Bearer <token>`):
 ## Tests
 
 ```bash
-cd backend && php artisan test     # 68 feature tests against MySQL database `hawi_test`
+cd backend && php artisan test     # 71 feature tests against MySQL database `hawi_test`
 cd frontend && npm run build       # type check + production build
 cd frontend && npm run lint
 ```

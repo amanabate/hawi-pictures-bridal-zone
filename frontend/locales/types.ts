@@ -253,6 +253,9 @@ export interface TranslationSchema {
     dateSectionTitle: string;
     selectDateLabel: string;
     calendar: {
+      gregorian: string;
+      ethiopian: string;
+      chooseDate: string;
       available: string;
       full: string;
       closed: string;
@@ -261,7 +264,6 @@ export interface TranslationSchema {
       nextMonth: string;
       loading: string;
       pickDate: string;
-      selectedDate: string;
     };
     morningFullWarning: string;
     afternoonFullWarning: string;
@@ -287,6 +289,12 @@ export interface TranslationSchema {
     uploadHint: string;
     uploadButton: string;
     changeImage: string;
+    uploadProgress: {
+      preparing: string;
+      ready: string;
+      uploading: string;
+      uploaded: string;
+    };
     submitButton: string;
     submittingButton: string;
     offlineSubmitMessage: string;

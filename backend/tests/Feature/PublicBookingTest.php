@@ -114,7 +114,7 @@ class PublicBookingTest extends TestCase
         );
 
         $day = collect($this->getJson('/api/public/availability?month=2026-12')->assertOk()->json('data.days'))->firstWhere('date', '2026-12-15');
-        $this->assertSame(['date' => '2026-12-15', 'booked' => 2, 'status' => 'full', 'reason' => null], $day);
+        $this->assertSame(['date' => '2026-12-15', 'booked' => 2, 'limit' => 2, 'customLimit' => false, 'status' => 'full', 'reason' => null], $day);
 
         // A rejected booking releases its place.
         Booking::where('booking_code', $second->json('data.booking_code'))->update(['status' => 'rejected']);

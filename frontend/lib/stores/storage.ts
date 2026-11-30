@@ -156,6 +156,55 @@ function patchBooking(id: string, body: Record<string, unknown>, optimistic: Par
 export const subscribeBookings = store.subscribe;
 export const getBookings = store.getSnapshot;
 
+export interface NewStudioBooking {
+  fullName: string;
+  /** International (+2519…) or local (09…) mobile number. */
+  phone: string;
+  telegramUsername?: string;
+  packageId: string;
+  eventDate: string; // Gregorian YYYY-MM-DD
+  /** Payment provider code (cbe, telebirr, awash, abyssinia, dashen) or 'cash'. */
+  paymentMethod: string;
+  paymentMethodLabel: string;
+  referenceNumber?: string;
+  status: 'pending' | 'confirmed';
+  notes?: string;
+  assignedStaff?: string[];
+  language: 'en' | 'om' | 'am';
+}
+
+/**
+ * Booking registered by the studio itself (walk-in or phone client) via
+ * POST /api/admin/bookings. Studio bookings are not limited by the booking-day
+ * limits. Resolves with the saved booking, already added to the list.
+ */
+export async function createStudioBooking(input: NewStudioBooking): Promise<Booking> {
+  const saved = await apiRequest<ApiBooking>('/api/admin/bookings', {
+    method: 'POST',
+    body: {
+      customerName: input.fullName,
+      phone: input.phone,
+      telegramUsername: input.telegramUsername || null,
+      phoneOnly: !input.telegramUsername,
+      packageId: input.packageId,
+      eventDate: input.eventDate,
+      period: 'full_day',
+      timeOfDay: 'Full Day (All Day & Evening)',
+      notes: input.notes || null,
+      language: input.language,
+      paymentMethod: input.paymentMethod,
+      paymentMethodLabel: input.paymentMethodLabel,
+      referenceNumber: input.referenceNumber || null,
+      status: input.status,
+      assignedStaff: input.assignedStaff?.length ? input.assignedStaff : null,
+    },
+  });
+  const booking = bookingFromApi(saved);
+  store.set([booking, ...store.getSnapshot()]);
+  notifyDataChanged();
+  return booking;
+}
+
 export interface UpdateBookingOptions {
   status?: Booking['status'];
   rejectionReason?: string;

@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, Lock, Unlock, Save, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { CalendarDays, Lock, Unlock, Save, AlertCircle, CheckCircle2, RotateCcw } from 'lucide-react';
 import AvailabilityCalendar from '@/components/booking/AvailabilityCalendar';
 import { apiRequest, notifyDataChanged } from '@/lib/api-client';
 import { getDayInfo, refreshAvailability, DayInfo } from '@/lib/availability';
 import { useServerDate } from '@/hooks/use-server-date';
+import { formatEthiopian } from '@/lib/ethiopian-calendar';
 
 interface Schedule {
   limit: number;
   maxLimit: number;
   closedDates: Array<{ date: string; reason: string | null }>;
+  /** Days with their own limit, overriding `limit`. */
+  dayLimits: Array<{ date: string; limit: number }>;
 }
 
 const inputClass =
@@ -21,13 +24,15 @@ const labels = {
   unavailable: 'Past',
   previousMonth: 'Previous month',
   nextMonth: 'Next month',
-  loading: 'Loading…'
+  loading: 'Loading…',
+  gregorian: 'Gregorian calendar (GC)',
+  ethiopian: 'Ethiopian calendar (EC)'
 };
 
 /**
- * Booking days: how many customer bookings a day takes (owner) and which days
- * are closed (owner and receptionist). The customer booking calendar shows
- * the same days as full or closed.
+ * Booking days: how many customer bookings a day takes, overall and for
+ * specific days (owner), and which days are closed (owner and receptionist).
+ * The customer booking calendar shows the same days as full or closed.
  */
 export default function ScheduleSettings({ canEditLimit, canCloseDays }: { canEditLimit: boolean; canCloseDays: boolean }) {
   const { today } = useServerDate();
@@ -36,6 +41,7 @@ export default function ScheduleSettings({ canEditLimit, canCloseDays }: { canEd
   const [selected, setSelected] = useState('');
   const [selectedInfo, setSelectedInfo] = useState<DayInfo | null>(null);
   const [reason, setReason] = useState('');
+  const [dayLimitDraft, setDayLimitDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
 
@@ -92,8 +98,27 @@ export default function ScheduleSettings({ canEditLimit, canCloseDays }: { canEd
       if (ok && date === selected) setSelectedInfo(getDayInfo(date));
     });
 
+  const setDayLimit = () =>
+    run(
+      () => apiRequest<Schedule>(`/api/admin/schedule/day-limits/${selected}`, { method: 'PUT', body: { limit: Number(dayLimitDraft) } }),
+      `${selected} now takes up to ${dayLimitDraft} booking${dayLimitDraft === '1' ? '' : 's'}.`
+    ).then((ok) => ok && setDayLimitDraft(null));
+
+  const clearDayLimit = (date: string) =>
+    run(
+      () => apiRequest<Schedule>(`/api/admin/schedule/day-limits/${date}`, { method: 'DELETE' }),
+      `${date} uses the daily limit again.`
+    ).then((ok) => ok && date === selected && setDayLimitDraft(null));
+
   const upcomingClosed = (schedule?.closedDates ?? []).filter((c) => !today || c.date >= today);
-  const isSelectedClosed = selectedInfo?.status === 'closed' || upcomingClosed.some((c) => c.date === selected);
+  const upcomingDayLimits = (schedule?.dayLimits ?? []).filter((l) => !today || l.date >= today);
+  const isSelectedClosed = upcomingClosed.some((c) => c.date === selected);
+  // Worked out from the saved schedule so the panel updates right after a save.
+  const selectedOwnLimit = (schedule?.dayLimits ?? []).find((l) => l.date === selected)?.limit ?? null;
+  const selectedLimit = selectedOwnLimit ?? schedule?.limit ?? selectedInfo?.limit ?? 0;
+  const selectedBooked = selectedInfo?.booked ?? 0;
+  const selectedState = isSelectedClosed ? 'Closed' : selectedBooked >= selectedLimit ? 'Full' : 'Open';
+  const dayLimitValue = dayLimitDraft ?? String(selectedLimit || '');
 
   return (
     <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-5">
@@ -104,7 +129,8 @@ export default function ScheduleSettings({ canEditLimit, canCloseDays }: { canEd
         </h3>
         <p className="text-xs text-[var(--text-muted)] mt-1">
           Customers can only pick open days on the booking form. A day is full once it has this many pending or confirmed
-          bookings; rejected, cancelled and expired bookings free their place. Bookings the studio adds itself are not limited.
+          bookings; rejected, cancelled and expired bookings free their place. Click a day to give it its own limit or to close
+          it. Bookings the studio adds itself are not limited.
         </p>
       </div>
 
@@ -155,6 +181,7 @@ export default function ScheduleSettings({ canEditLimit, canCloseDays }: { canEd
               setSelected(date);
               setSelectedInfo(info);
               setReason('');
+              setDayLimitDraft(null);
               setStatus(null);
             }}
           />
@@ -169,12 +196,67 @@ export default function ScheduleSettings({ canEditLimit, canCloseDays }: { canEd
             <>
               <div>
                 <div className="font-mono text-sm font-bold text-[var(--text)]">{selected}</div>
+                <div className="text-[11px] text-[var(--text-muted)]">{formatEthiopian(selected)}</div>
                 <div className="text-[var(--text-muted)] mt-0.5">
-                  {selectedInfo ? `${selectedInfo.booked} of ${schedule?.limit ?? '—'} booked` : ''}
-                  {isSelectedClosed ? ' · Closed' : selectedInfo?.status === 'full' ? ' · Full' : ' · Open'}
+                  {selectedBooked} of {selectedLimit} booked · {selectedState}
                 </div>
                 {isSelectedClosed && selectedInfo?.reason && <div className="mt-1 italic text-[var(--text)]">“{selectedInfo.reason}”</div>}
               </div>
+              {/* This day's own limit */}
+              <div className="space-y-1.5 pt-1 border-t border-[var(--border)]">
+                <div className="pt-2 text-[11px] font-semibold text-[var(--text-muted)]">
+                  Limit for this day{' '}
+                  {selectedOwnLimit !== null ? (
+                    <span className="text-[var(--gold-text)]">★ own limit</span>
+                  ) : (
+                    <span>(daily limit: {schedule?.limit ?? '—'})</span>
+                  )}
+                </div>
+                {canEditLimit ? (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={schedule?.maxLimit ?? 20}
+                        aria-label="Limit for this day"
+                        className={`${inputClass} w-20 font-mono`}
+                        value={dayLimitValue}
+                        onChange={(e) => {
+                          setStatus(null);
+                          setDayLimitDraft(e.target.value);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={setDayLimit}
+                        disabled={busy || dayLimitDraft === null || dayLimitDraft === String(selectedLimit)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl font-bold text-black bg-gradient-to-r from-[#D4AF37] to-[#AA771C] hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <Save className="w-3.5 h-3.5" /> Save
+                      </button>
+                    </div>
+                    {selectedOwnLimit !== null && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => clearDayLimit(selected)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border border-[var(--border)] text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Use daily limit ({schedule?.limit})
+                      </button>
+                    )}
+                    {selectedBooked > Number(dayLimitValue) && Number(dayLimitValue) > 0 && (
+                      <p className="text-[10px] text-amber-600 dark:text-amber-400">
+                        This day already has {selectedBooked} bookings; a lower limit only stops new ones.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <div className="font-mono font-bold text-[var(--text)]">{selectedLimit}</div>
+                )}
+              </div>
+
               {canCloseDays &&
                 (isSelectedClosed ? (
                   <button
@@ -212,6 +294,35 @@ export default function ScheduleSettings({ canEditLimit, canCloseDays }: { canEd
             </>
           )}
         </div>
+      </div>
+
+      {/* Days with their own limit */}
+      <div className="space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Days with their own limit</div>
+        {upcomingDayLimits.length === 0 ? (
+          <p className="text-xs text-[var(--text-muted)]">None — every day uses the daily limit.</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {upcomingDayLimits.map((l) => (
+              <li key={l.date} className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] text-xs">
+                <span>
+                  <span className="font-mono font-bold text-[var(--text)]">{l.date}</span>
+                  <span className="text-[var(--text-muted)]"> · {formatEthiopian(l.date)} — up to {l.limit} booking{l.limit === 1 ? '' : 's'}</span>
+                </span>
+                {canEditLimit && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => clearDayLimit(l.date)}
+                    className="text-[11px] font-semibold text-[var(--gold-text)] hover:underline disabled:opacity-50"
+                  >
+                    Use daily limit
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* Upcoming closed days */}

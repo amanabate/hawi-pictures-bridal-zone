@@ -64,6 +64,8 @@ Route::prefix('admin')->group(function () {
             Route::put('schedule/limit', [Admin\ScheduleController::class, 'updateLimit']);
             Route::post('schedule/closed-dates', [Admin\ScheduleController::class, 'close']);
             Route::delete('schedule/closed-dates/{date}', [Admin\ScheduleController::class, 'reopen'])->where('date', '\d{4}-\d{2}-\d{2}');
+            Route::put('schedule/day-limits/{date}', [Admin\ScheduleController::class, 'setDayLimit'])->where('date', '\d{4}-\d{2}-\d{2}');
+            Route::delete('schedule/day-limits/{date}', [Admin\ScheduleController::class, 'clearDayLimit'])->where('date', '\d{4}-\d{2}-\d{2}');
 
             // Browser push alerts for new bookings (this device's subscription).
             Route::get('push/key', [Admin\PushSubscriptionController::class, 'key']);

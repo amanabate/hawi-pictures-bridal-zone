@@ -13,6 +13,9 @@ export type DayStatus = 'available' | 'full' | 'closed';
 export interface DayInfo {
   date: string; // YYYY-MM-DD
   booked: number;
+  /** This day's limit: its own limit if the owner set one, otherwise the daily limit. */
+  limit: number;
+  customLimit: boolean;
   status: DayStatus;
   reason: string | null;
 }
@@ -60,13 +63,24 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Availability for one month (null until it arrives). */
-export function useMonthAvailability(month: string): MonthAvailability | null {
+/**
+ * Availability for several Gregorian months at once (an Ethiopian month spans two).
+ * Returns the merged days and the daily limit, or null until every month has loaded.
+ */
+export function useAvailabilityForMonths(monthKeys: string[]): { limit: number; days: Record<string, DayInfo> } | null {
   useSyncExternalStore(subscribe, () => version, () => 0);
+  const joined = monthKeys.join(',');
   useEffect(() => {
-    if (!months.has(month)) load(month);
-  }, [month]);
-  return months.get(month) ?? null;
+    joined.split(',').forEach((m) => {
+      if (m && !months.has(m)) load(m);
+    });
+  }, [joined]);
+  const loaded = monthKeys.map((m) => months.get(m));
+  if (loaded.some((m) => !m)) return null;
+  return {
+    limit: loaded[0]!.limit,
+    days: Object.assign({}, ...loaded.map((m) => m!.days)),
+  };
 }
 
 /** Status of one date from the cache, or null if its month has not loaded yet. */

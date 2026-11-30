@@ -18,7 +18,8 @@ import {
   WifiOff,
   Search,
   Landmark,
-  Smartphone
+  Smartphone,
+  ChevronDown
 } from 'lucide-react';
 import {
   PACKAGES_DATA,
@@ -37,6 +38,63 @@ import { useAdminSettings } from '@/hooks/use-admin-settings';
 import { useContactPhones, usePaymentMethods } from '@/lib/studio-contact';
 import { getDayInfo, refreshAvailability } from '@/lib/availability';
 import AvailabilityCalendar from './AvailabilityCalendar';
+import { useCalendarSystem } from '@/lib/calendar-system';
+import { formatEthiopian } from '@/lib/ethiopian-calendar';
+
+const MAX_SCREENSHOT_BYTES = 8 * 1024 * 1024;
+
+interface BookingApiResponse {
+  success?: boolean;
+  data?: { booking_code: string; customer_name: string; event_date: string; deposit_amount?: number };
+  error?: { code?: string; message?: string };
+}
+
+/** POST with upload progress (fetch cannot report it). Resolves with status and parsed JSON. */
+function postWithProgress(
+  url: string,
+  body: FormData,
+  onProgress: (percent: number) => void
+): Promise<{ ok: boolean; status: number; json: BookingApiResponse | null }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
+      let json = null;
+      try {
+        json = JSON.parse(xhr.responseText);
+      } catch {
+        // non-JSON error page
+      }
+      resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, json });
+    };
+    xhr.onerror = () => reject(new Error('network'));
+    xhr.send(body);
+  });
+}
+
+/** Horizontal bar that fills from 0 to 100%. */
+function ProgressBar({ percent, done }: { percent: number; done?: boolean }) {
+  return (
+    <div
+      className="h-2 w-full rounded-full bg-[var(--border)] overflow-hidden"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+    >
+      <div
+        className={`h-full rounded-full transition-[width] duration-300 ease-out ${
+          done ? 'bg-emerald-500' : 'bg-gradient-to-r from-[#D4AF37] to-[#AA771C]'
+        }`}
+        style={{ width: `${percent}%` }}
+      />
+    </div>
+  );
+}
 
 /** The form no longer asks for a time of day; bookings cover the full day and the studio arranges exact times with the couple. */
 const timeOfDay = 'Full Day (All Day & Evening)';
@@ -80,11 +138,32 @@ export default function BookingForm() {
     return d.toISOString().slice(0, 10);
   }, [serverDate, adminSettings]);
   const calendarLocale = language === 'am' ? 'am-ET' : language === 'om' ? 'om-ET' : 'en-US';
+  // The calendar stays folded behind the date box until the customer opens it.
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarSystem = useCalendarSystem();
+  const calendarLang = (language === 'am' || language === 'om' ? language : 'en') as 'en' | 'om' | 'am';
+  // The chosen date in both calendars; the selected system is shown first.
+  const eventDateLabels = useMemo(() => {
+    if (!eventDate) return null;
+    const d = new Date(`${eventDate}T12:00:00Z`);
+    const opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' };
+    let gc: string;
+    try {
+      gc = d.toLocaleDateString(calendarLocale, opts);
+    } catch {
+      gc = d.toLocaleDateString('en-US', opts);
+    }
+    const ec = formatEthiopian(eventDate, calendarLang);
+    return calendarSystem === 'ec' ? { main: ec, other: gc } : { main: gc, other: ec };
+  }, [eventDate, calendarLocale, calendarLang, calendarSystem]);
   const [notes, setNotes] = useState('');
   // Provider code of the chosen deposit account (e.g. 'cbe'); falls back to the first listed account.
   const [paymentMethod, setPaymentMethod] = useState('');
   const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
+  // Bar under the receipt: reading the chosen image, then the real upload on submit.
+  const [prepareProgress, setPrepareProgress] = useState<number | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [referenceNumber, setReferenceNumber] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -159,16 +238,29 @@ export default function BookingForm() {
   // Handle image upload
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // allow choosing the same file again after removing it
     if (file) {
-      if (file.size > 1 * 1024 * 1024) {
+      if (file.size > MAX_SCREENSHOT_BYTES) {
         setErrorMsg(t('booking.errors.fileTooLarge'));
         return;
       }
-      setScreenshotFile(file);
+      setUploadProgress(null);
+      setPrepareProgress(0);
       const reader = new FileReader();
-      reader.onloadend = () => {
+      reader.onprogress = (ev) => {
+        if (ev.lengthComputable) setPrepareProgress(Math.round((ev.loaded / ev.total) * 100));
+      };
+      reader.onload = () => {
+        setPrepareProgress(100);
+        setScreenshotFile(file);
         setScreenshotPreview(reader.result as string);
         setErrorMsg('');
+        // let the bar visibly reach 100% before showing the attached receipt
+        setTimeout(() => setPrepareProgress(null), 350);
+      };
+      reader.onerror = () => {
+        setPrepareProgress(null);
+        setErrorMsg(t('booking.errors.saveFailed'));
       };
       reader.readAsDataURL(file);
     }
@@ -205,6 +297,7 @@ export default function BookingForm() {
 
     if (!eventDate || (minBookableDate && eventDate < minBookableDate)) {
       setErrorMsg(t('booking.errors.selectDate'));
+      setCalendarOpen(true);
       return;
     }
     const dayInfo = getDayInfo(eventDate);
@@ -240,21 +333,21 @@ export default function BookingForm() {
         formData.append('screenshot', screenshotFile);
       }
 
-      const res = await fetch('/api/public/bookings', {
-        method: 'POST',
-        headers: { Accept: 'application/json' },
-        body: formData
+      if (screenshotFile) setUploadProgress(0);
+      const res = await postWithProgress('/api/public/bookings', formData, (percent) => {
+        if (screenshotFile) setUploadProgress(percent);
       });
-
-      const resJson = await res.json().catch(() => null);
+      const resJson = res.json;
 
       if (!res.ok || !resJson?.success) {
+        setUploadProgress(null);
         const errObj = resJson?.error;
         let displayError = errObj?.message || t('booking.errors.saveFailed');
         if (errObj?.code === 'DATE_FULL' || errObj?.code === 'DATE_CLOSED') {
           // Someone else took the last place (or the studio closed the day) meanwhile.
           displayError = t(errObj.code === 'DATE_FULL' ? 'booking.errors.dateFull' : 'booking.errors.dateClosed');
           setEventDate('');
+          setCalendarOpen(true);
           refreshAvailability();
         }
         setErrorMsg(displayError);
@@ -262,7 +355,7 @@ export default function BookingForm() {
         return;
       }
 
-      const serverBooking = resJson.data;
+      const serverBooking = resJson.data!;
       const localizedPkgName = getPackageName(currentPackage, language);
 
       const newBooking: Booking = {
@@ -301,6 +394,7 @@ export default function BookingForm() {
       setConfirmedBooking(newBooking);
       setIsSubmitting(false);
     } catch (err) {
+      setUploadProgress(null);
       console.error('[Booking Submit Exception]', err);
       setErrorMsg(t('booking.errors.saveFailed'));
       setIsSubmitting(false);
@@ -621,15 +715,43 @@ export default function BookingForm() {
                       {t('booking.selectDateLabel')} <span className="text-red-500">*</span>
                     </label>
 
+                    {/* Date box: tap to unfold the availability calendar */}
+                    <button
+                      type="button"
+                      onClick={() => setCalendarOpen((open) => !open)}
+                      aria-expanded={calendarOpen}
+                      aria-controls="event-date-calendar"
+                      className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border text-left text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-[var(--gold)] ${
+                        calendarOpen ? 'border-[var(--gold)] ring-2 ring-[var(--gold)]/30' : 'border-[var(--border)] hover:border-[var(--gold)]/60'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Calendar className="w-4 h-4 text-[var(--gold)] shrink-0" />
+                        {eventDateLabels ? (
+                          <span className="min-w-0">
+                            <span className="block font-semibold text-[var(--text)] truncate">{eventDateLabels.main}</span>
+                            <span className="block text-[10px] text-[var(--text-muted)] truncate">{eventDateLabels.other}</span>
+                          </span>
+                        ) : (
+                          <span className="text-[var(--text-muted)] truncate">{t('booking.calendar.chooseDate')}</span>
+                        )}
+                      </span>
+                      <ChevronDown className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform ${calendarOpen ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {calendarOpen && (
+                    <div id="event-date-calendar" className="space-y-1.5 pt-1">
                     <p className="text-[11px] text-[var(--text-muted)]">{t('booking.calendar.pickDate')}</p>
                     {minBookableDate ? (
                       <AvailabilityCalendar
                         value={eventDate}
                         minDate={minBookableDate}
                         locale={calendarLocale}
+                        lang={calendarLang}
                         onSelect={(date) => {
                           setEventDate(date);
                           setErrorMsg('');
+                          setCalendarOpen(false);
                         }}
                         labels={{
                           available: t('booking.calendar.available'),
@@ -638,17 +760,15 @@ export default function BookingForm() {
                           unavailable: t('booking.calendar.unavailable'),
                           previousMonth: t('booking.calendar.previousMonth'),
                           nextMonth: t('booking.calendar.nextMonth'),
-                          loading: t('booking.calendar.loading')
+                          loading: t('booking.calendar.loading'),
+                          gregorian: t('booking.calendar.gregorian'),
+                          ethiopian: t('booking.calendar.ethiopian')
                         }}
                       />
                     ) : (
                       <div className="h-24 rounded-2xl border border-[var(--border)] bg-[var(--input-bg)] animate-pulse" />
                     )}
-                    {eventDate && (
-                      <p className="text-xs text-[var(--text)]">
-                        {t('booking.calendar.selectedDate')}:{' '}
-                        <span className="font-mono font-bold text-[var(--gold-text)]">{eventDate}</span>
-                      </p>
+                    </div>
                     )}
                     {adminSettings && adminSettings.minimumDaysAhead > 0 && (
                       <p className="text-[10px] text-[var(--text-muted)]">
@@ -682,7 +802,8 @@ export default function BookingForm() {
                   </label>
 
                   {screenshotPreview ? (
-                    <div className="relative rounded-2xl overflow-hidden border border-[var(--gold)] bg-[var(--card-subtle)] p-3 flex items-center justify-between gap-4">
+                    <div className="relative rounded-2xl overflow-hidden border border-[var(--gold)] bg-[var(--card-subtle)] p-3 space-y-3">
+                      <div className="flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3">
                         <div className="w-12 h-12 rounded-lg bg-[var(--surface)] overflow-hidden border border-[var(--border)] shrink-0">
                           <img
@@ -702,11 +823,41 @@ export default function BookingForm() {
 
                       <button
                         type="button"
-                        onClick={() => setScreenshotPreview(null)}
-                        className="text-xs text-red-500 hover:underline px-2 py-1"
+                        disabled={uploadProgress !== null}
+                        onClick={() => {
+                          setScreenshotPreview(null);
+                          setScreenshotFile(null);
+                          setUploadProgress(null);
+                        }}
+                        className="text-xs text-red-500 hover:underline px-2 py-1 disabled:opacity-40 disabled:no-underline"
                       >
                         Remove
                       </button>
+                      </div>
+                      <div className="space-y-1">
+                        <ProgressBar percent={uploadProgress ?? 100} done={uploadProgress === null || uploadProgress === 100} />
+                        <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                          <span>
+                            {uploadProgress === null
+                              ? t('booking.uploadProgress.ready')
+                              : uploadProgress < 100
+                                ? t('booking.uploadProgress.uploading')
+                                : t('booking.uploadProgress.uploaded')}
+                          </span>
+                          <span className="font-mono">{uploadProgress === null ? '' : `${uploadProgress}%`}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : prepareProgress !== null ? (
+                    <div className="rounded-2xl border border-[var(--gold)]/50 bg-[var(--card-subtle)] p-4 space-y-2" aria-live="polite">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-[var(--text)] flex items-center gap-1.5">
+                          <Upload className="w-3.5 h-3.5 text-[var(--gold)]" />
+                          {t('booking.uploadProgress.preparing')}
+                        </span>
+                        <span className="font-mono text-[var(--text-muted)]">{prepareProgress}%</span>
+                      </div>
+                      <ProgressBar percent={prepareProgress} done={prepareProgress === 100} />
                     </div>
                   ) : (
                     <label className="border-2 border-dashed border-[var(--border)] hover:border-[var(--gold)]/60 rounded-2xl p-6 text-center cursor-pointer block bg-[var(--input-bg)] transition-colors">
@@ -721,7 +872,7 @@ export default function BookingForm() {
                         {t('booking.uploadButton')}
                       </div>
                       <div className="text-[11px] text-[var(--text-muted)] mt-1">
-                        Camera or Gallery (PNG, JPG, or WEBP up to 1MB)
+                        Camera or Gallery (PNG, JPG, or WEBP up to 8MB)
                       </div>
                     </label>
                   )}
@@ -856,18 +1007,20 @@ export default function BookingForm() {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-[var(--overlay-bg)] backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in"
+          className="fixed inset-0 z-50 bg-[var(--overlay-bg)] backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in"
         >
-          <div className="bg-[var(--surface)] border border-[var(--gold)]/40 rounded-3xl p-6 sm:p-10 max-w-lg w-full text-center space-y-6 shadow-2xl relative">
-            <div className="w-16 h-16 rounded-full bg-[var(--gold)]/10 text-[var(--gold)] mx-auto flex items-center justify-center border border-[var(--gold)]/30">
-              <CheckCircle2 className="w-10 h-10" />
+          {/* min-h-full + flex centres the card when it fits and lets it scroll from the top when it doesn't */}
+          <div className="flex min-h-full items-center justify-center p-3 sm:p-4">
+          <div className="bg-[var(--surface)] border border-[var(--gold)]/40 rounded-3xl p-5 sm:p-10 max-w-lg w-full text-center space-y-4 sm:space-y-6 shadow-2xl relative">
+            <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-[var(--gold)]/10 text-[var(--gold)] mx-auto flex items-center justify-center border border-[var(--gold)]/30">
+              <CheckCircle2 className="w-7 h-7 sm:w-10 sm:h-10" />
             </div>
 
             <div className="space-y-2">
               <div className="text-xs font-bold uppercase tracking-widest text-[var(--gold)]">
                 {t('booking.confirmation.badge')}
               </div>
-              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
+              <h2 className="font-serif text-xl sm:text-3xl font-bold text-[var(--text)] break-words">
                 {t('booking.confirmation.title', { name: confirmedBooking.fullName })}
               </h2>
               <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
@@ -876,18 +1029,18 @@ export default function BookingForm() {
             </div>
 
             {/* Booking Code Card */}
-            <div className="p-4 rounded-2xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-2">
+            <div className="p-3 sm:p-4 rounded-2xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-2">
               <div className="text-xs text-[var(--text-muted)] uppercase tracking-wider font-semibold">
                 {t('booking.confirmation.codeLabel')}
               </div>
-              <div className="flex items-center justify-center gap-2">
-                <span className="font-mono text-xl sm:text-2xl font-bold text-[var(--gold)] tracking-wide">
+              <div className="flex items-center justify-center gap-2 min-w-0">
+                <span className="font-mono text-lg sm:text-2xl font-bold text-[var(--gold)] tracking-wide break-all">
                   {confirmedBooking.bookingCode}
                 </span>
                 <button
                   type="button"
                   onClick={copyBookingCode}
-                  className="p-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--gold)] transition-colors text-[var(--text)]"
+                  className="shrink-0 p-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--gold)] transition-colors text-[var(--text)]"
                   title="Copy Code"
                 >
                   {copiedCode ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
@@ -897,28 +1050,28 @@ export default function BookingForm() {
             </div>
 
             {/* Summary Details */}
-            <div className="text-left text-xs space-y-2 p-4 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.packageLabel')}:</span>
-                <span className="font-semibold text-[var(--text)]">{confirmedBooking.packageName}</span>
+            <div className="text-left text-xs space-y-2.5 p-3 sm:p-4 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 text-[var(--text-muted)]">{t('booking.confirmation.packageLabel')}:</span>
+                <span className="min-w-0 text-right font-semibold text-[var(--text)] break-words">{confirmedBooking.packageName}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.dateLabel')}:</span>
-                <span className="font-mono font-semibold text-[var(--text)]">{confirmedBooking.eventDate}</span>
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 text-[var(--text-muted)]">{t('booking.confirmation.dateLabel')}:</span>
+                <span className="min-w-0 text-right font-mono font-semibold text-[var(--text)]">{confirmedBooking.eventDate}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.telegramLabel')}:</span>
-                <span className="font-mono text-[var(--gold-text)]">
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 text-[var(--text-muted)]">{t('booking.confirmation.telegramLabel')}:</span>
+                <span className="min-w-0 text-right font-mono text-[var(--gold-text)] break-all">
                   {confirmedBooking.telegramUsername ? `@${confirmedBooking.telegramUsername}` : t('booking.confirmation.phoneOnlyLabel')}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.depositLabel')}:</span>
-                <span className="font-bold text-[var(--gold)]">{confirmedBooking.depositRequired}</span>
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 text-[var(--text-muted)]">{t('booking.confirmation.depositLabel')}:</span>
+                <span className="min-w-0 text-right font-bold text-[var(--gold)]">{confirmedBooking.depositRequired}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.statusLabel')}:</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/30">
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 text-[var(--text-muted)]">{t('booking.confirmation.statusLabel')}:</span>
+                <span className="min-w-0 text-right px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/30">
                   {t('booking.confirmation.reviewingReceipt')}
                 </span>
               </div>
@@ -940,6 +1093,7 @@ export default function BookingForm() {
                 {t('booking.confirmation.closeButton')}
               </button>
             </div>
+          </div>
           </div>
         </div>
       )}

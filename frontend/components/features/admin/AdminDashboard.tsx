@@ -39,7 +39,8 @@ import {
   Bell,
   BellOff,
   LogOut,
-  Package
+  Package,
+  Plus
 } from 'lucide-react';
 import {
   Booking,
@@ -68,6 +69,7 @@ import GalleryManager from './GalleryManager';
 import ActivityLogView from './ActivityLogView';
 import StudioContactSettings from './StudioContactSettings';
 import ScheduleSettings from './ScheduleSettings';
+import AdminBookingForm from './AdminBookingForm';
 import { usePWA } from '@/lib/use-pwa';
 import { disablePush, enablePush, isPushSupported, sendTestPush, syncPushSubscription } from '@/lib/push-notifications';
 
@@ -114,6 +116,8 @@ export default function AdminDashboard() {
   >('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
+  // Studio-side booking registration (walk-in / phone clients); staff accounts cannot create bookings.
+  const [showBookingForm, setShowBookingForm] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [adminNoteInput, setAdminNoteInput] = useState('');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -790,12 +794,17 @@ export default function AdminDashboard() {
             <div className="flex items-center gap-2 flex-shrink-0">
               <LanguageSwitcher />
               <ThemeToggle />
-              <Link
-                to="/booking"
-                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all"
-              >
-                <span>New Booking</span>
-              </Link>
+              {user?.role !== 'Staff' && (
+                <button
+                  type="button"
+                  onClick={() => setShowBookingForm(true)}
+                  title="Register a booking for a walk-in or phone client"
+                  className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span className="hidden sm:inline">New Booking</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1533,6 +1542,17 @@ export default function AdminDashboard() {
         
         </div> {/* End content wrapper */}
       </main>
+
+      {showBookingForm && (
+        <AdminBookingForm
+          onClose={() => setShowBookingForm(false)}
+          onCreated={(booking) => {
+            setShowBookingForm(false);
+            setSelectedBooking(booking);
+            showToast(`Booking ${booking.bookingCode} registered for ${booking.fullName}.`);
+          }}
+        />
+      )}
 
       {/* REASON MODAL (REQUIRED FOR REJECTION / CANCELLATION) */}
       {reasonModalTarget && (
