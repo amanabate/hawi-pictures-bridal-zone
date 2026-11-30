@@ -86,7 +86,7 @@ class AdminAuthTest extends TestCase
         $this->assertApiError($this->postJson('/api/admin/login', ['identifier' => 'admin', 'password' => 'admin123']), 429, 'RATE_LIMIT_EXCEEDED');
     }
 
-    public function test_staff_only_see_assigned_bookings_and_cannot_manage(): void
+    public function test_staff_cannot_list_or_manage_bookings(): void
     {
         $staff = User::create([
             'name' => 'Abebe Kebede', 'username' => 'abebe', 'email' => 'abebe@hawipictures.com',
@@ -95,9 +95,9 @@ class AdminAuthTest extends TestCase
         $token = $staff->createToken('t', ['staff'])->plainTextToken;
         $auth = ['Authorization' => "Bearer $token"];
 
-        $codes = collect($this->getJson('/api/admin/bookings', $auth)->assertOk()->json('data'))->pluck('booking_code')->sort()->values()->all();
-        $this->assertSame(['HAWI-2026-7840', 'HAWI-2026-9142'], $codes); // demo bookings listing "Abebe Kebede"
-
+        // Employees see their own work through /api/admin/me/assignments, never the booking list (prices, payments).
+        $this->assertApiError($this->getJson('/api/admin/bookings', $auth), 403, 'FORBIDDEN');
+        $this->getJson('/api/admin/me/dashboard', $auth)->assertOk();
         $this->assertApiError($this->getJson('/api/admin/packages', $auth), 403, 'FORBIDDEN');
         $this->assertApiError($this->patchJson('/api/admin/bookings/HAWI-2026-8319', ['action' => 'confirm'], $auth), 403, 'FORBIDDEN');
     }

@@ -1,5 +1,6 @@
 import { apiRequest, apiRequestRaw, hasAdminSession, notifyDataChanged } from '@/lib/api-client';
 import { createApiStore } from '@/lib/stores/api-store';
+import type { BookingAssignmentInfo } from '@/lib/portal';
 
 export interface NotificationStatus {
   notified: boolean;
@@ -40,6 +41,11 @@ export interface Booking {
   amountReceived?: number;
   /** Submitted deposits not yet verified (Birr). */
   amountAwaiting?: number;
+  /** morning · afternoon · evening · full_day */
+  period?: string;
+  city?: string;
+  /** Camera men / makeup artists on this booking and how far each one got. */
+  assignments?: BookingAssignmentInfo[];
 }
 
 /** Server snapshot / signed-out state: the admin booking list is never public. */
@@ -97,6 +103,8 @@ interface ApiBooking {
   created_at: string;
   payment_status?: string;
   payments?: Array<{ kind: 'deposit' | 'balance' | 'refund'; amount: number | string; status: 'submitted' | 'verified' | 'rejected' }>;
+  city?: string;
+  assignments?: BookingAssignmentInfo[];
 }
 
 const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -137,6 +145,9 @@ export function bookingFromApi(b: ApiBooking): Booking {
     amountAwaiting: (b.payments ?? [])
       .filter((p) => p.status === 'submitted' && p.kind !== 'refund')
       .reduce((sum, p) => sum + Number(p.amount), 0),
+    period: b.period,
+    city: b.city,
+    assignments: b.assignments ?? [],
   };
 }
 
@@ -189,6 +200,8 @@ export interface NewStudioBooking {
   depositPaid?: number;
   notes?: string;
   assignedStaff?: string[];
+  /** Camera men / makeup artists (employee ids); a clash with another booking refuses the booking. */
+  assignedEmployeeIds?: number[];
   language: 'en' | 'om' | 'am';
 }
 
@@ -217,10 +230,38 @@ export async function createStudioBooking(input: NewStudioBooking): Promise<Book
       status: input.status,
       ...(input.status === 'confirmed' && input.depositPaid !== undefined ? { depositPaid: input.depositPaid } : {}),
       assignedStaff: input.assignedStaff?.length ? input.assignedStaff : null,
+      assignedEmployeeIds: input.assignedEmployeeIds?.length ? input.assignedEmployeeIds : null,
     },
   });
   const booking = bookingFromApi(saved);
   store.set([booking, ...store.getSnapshot()]);
+  notifyDataChanged();
+  return booking;
+}
+
+/** Sets the booking's team (camera men / makeup artists). Rejects with the server's message on a clash. */
+export async function assignBookingTeam(id: string, employeeIds: number[]): Promise<Booking> {
+  const saved = await apiRequest<ApiBooking>(`/api/admin/bookings/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: { action: 'assign_staff', employeeIds },
+  });
+  const booking = bookingFromApi(saved);
+  store.set(replaceBooking(store.getSnapshot(), booking));
+  notifyDataChanged();
+  return booking;
+}
+
+/** Corrects venue, city, time of day or the client's requirements; the assigned team is told. */
+export async function updateBookingDetails(
+  id: string,
+  details: { venue?: string; city?: string; timeOfDay?: string; notes?: string }
+): Promise<Booking> {
+  const saved = await apiRequest<ApiBooking>(`/api/admin/bookings/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: { action: 'update_details', ...details },
+  });
+  const booking = bookingFromApi(saved);
+  store.set(replaceBooking(store.getSnapshot(), booking));
   notifyDataChanged();
   return booking;
 }

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Booking;
 use App\Models\Employee;
 use App\Models\EmployeeInvitation;
+use App\Services\AssignmentService;
 use App\Services\EmployeeService;
 use App\Services\SalaryService;
 use App\Support\StudioClock;
@@ -106,11 +108,29 @@ class EmployeeController extends Controller
         return response()->json(['success' => true, 'data' => $this->profile($employee->fresh())]);
     }
 
-    /** Active employees for staff assignment on bookings (owner and receptionist). */
-    public function directory(): JsonResponse
+    /**
+     * Active employees for staff assignment on bookings (owner and receptionist).
+     * With bookingId, or date + period, each assignable person says whether they are busy then.
+     */
+    public function directory(Request $request, AssignmentService $assignments): JsonResponse
     {
+        $data = $request->validate([
+            'bookingId' => ['nullable', 'string', 'max:64'],
+            'date' => ['nullable', 'date_format:Y-m-d'],
+            'period' => ['nullable', Rule::in(Booking::PERIODS)],
+        ]);
+        $booking = ! empty($data['bookingId']) ? Booking::find($data['bookingId']) : null;
+        $date = $booking?->event_date->toDateString() ?? ($data['date'] ?? null);
+        $period = $booking?->period ?? ($data['period'] ?? 'full_day');
+
         return response()->json(['success' => true, 'data' => Employee::where('status', 'active')->orderBy('full_name')->get()
-            ->map(fn (Employee $e) => ['id' => $e->id, 'name' => $e->full_name, 'role' => $e->role, 'roleLabel' => $e->roleLabel()])->values()]);
+            ->map(fn (Employee $e) => [
+                'id' => $e->id, 'name' => $e->full_name, 'role' => $e->role, 'roleLabel' => $e->roleLabel(),
+                'assignable' => $e->isAssignable(),
+                'busyWith' => $date && $e->isAssignable()
+                    ? $assignments->busyBookings($e->id, $date, $period, $booking?->id)->pluck('booking_code')->values()
+                    : [],
+            ])->values()]);
     }
 
     /** Team figures for the admin dashboard. */
@@ -149,7 +169,7 @@ class EmployeeController extends Controller
             'account' => $e->user ? [
                 'username' => $e->user->username,
                 'canSignIn' => (bool) $e->user->is_active,
-                'accessLevel' => 'Staff (sees only bookings assigned to them)',
+                'accessLevel' => $e->role === 'receptionist' ? 'Receptionist (customers, bookings, customer payments)' : 'Staff (own assignments, notifications and salary only)',
             ] : null,
             'salaryHistory' => $e->salaryRates->sortByDesc(fn ($r) => [$r->effective_from->toDateString(), $r->id])->values()
                 ->map(fn ($r) => [

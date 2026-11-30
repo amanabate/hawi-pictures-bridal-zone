@@ -19,6 +19,9 @@ class Employee extends Model
 
     public const STATUSES = ['active', 'inactive', 'suspended'];
 
+    /** Jobs that are assigned to bookings (they get "My Assigned" / "My Bookings"). */
+    public const ASSIGNABLE_ROLES = ['camera_man', 'makeup_artist'];
+
     protected $fillable = ['employee_code', 'user_id', 'full_name', 'phone', 'email', 'role', 'status', 'start_date', 'created_by'];
 
     protected function casts(): array
@@ -39,6 +42,22 @@ class Employee extends Model
     public function salaryMonths(): HasMany
     {
         return $this->hasMany(EmployeeSalaryMonth::class);
+    }
+
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(BookingAssignment::class);
+    }
+
+    public function isAssignable(): bool
+    {
+        return in_array($this->role, self::ASSIGNABLE_ROLES, true);
+    }
+
+    /** Login role for a job: receptionists work with customers, bookings and payments; everyone else is staff. */
+    public static function userRoleFor(string $role): string
+    {
+        return $role === 'receptionist' ? User::ROLE_RECEPTIONIST : User::ROLE_STAFF;
     }
 
     public function roleLabel(): string

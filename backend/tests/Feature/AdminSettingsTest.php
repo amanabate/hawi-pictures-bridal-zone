@@ -27,7 +27,10 @@ class AdminSettingsTest extends TestCase
 
     public function test_reports_summary_and_csv_export(): void
     {
+        // Business reports are owner only.
         $this->actAsReceptionist();
+        $this->assertApiError($this->getJson('/api/admin/reports'), 403, 'FORBIDDEN');
+        $this->actAsOwner();
 
         $this->getJson('/api/admin/reports')->assertOk()
             ->assertJsonPath('data.summary.totalBookings', 7)
@@ -47,6 +50,8 @@ class AdminSettingsTest extends TestCase
     {
         $this->actAsReceptionist();
         $this->patchJson('/api/admin/bookings/HAWI-2026-8319', ['action' => 'confirm'])->assertOk();
+        $this->assertApiError($this->getJson('/api/admin/activity-log'), 403, 'FORBIDDEN'); // owner only
+        $this->actAsOwner();
 
         $entry = $this->getJson('/api/admin/activity-log?limit=1')->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Booking Confirmed')

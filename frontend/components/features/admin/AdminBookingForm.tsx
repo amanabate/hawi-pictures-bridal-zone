@@ -5,7 +5,7 @@ import { useManagedPackages } from '@/lib/data-store';
 import { usePaymentMethods } from '@/lib/studio-contact';
 import { createStudioBooking, Booking } from '@/lib/storage';
 import { refreshAvailability, DayInfo } from '@/lib/availability';
-import { useEmployeeDirectory } from '@/lib/employees';
+import { useAssignableTeam } from '@/lib/portal';
 import { ETHIOPIA_COUNTRY_CODE, isValidLocalMobile, toInternationalMobile, toLocalMobileDigits } from '@/lib/phone';
 import { formatEthiopian } from '@/lib/ethiopian-calendar';
 import { useServerDate } from '@/hooks/use-server-date';
@@ -31,16 +31,18 @@ const calendarLabels = {
  * to the server; studio bookings are not limited by booking-day limits, so
  * full or closed days can be chosen after a warning.
  */
-export default function AdminBookingForm({ onClose, onCreated }: { onClose: () => void; onCreated: (booking: Booking) => void }) {
+export default function AdminBookingForm({ onClose, onCreated, initialCustomer }: {
+  onClose: () => void;
+  onCreated: (booking: Booking) => void;
+  /** Prefill from a registered customer (Customers → New booking). */
+  initialCustomer?: { fullName: string; phone: string; telegramUsername?: string | null };
+}) {
   const { today } = useServerDate();
   const packages = useManagedPackages().filter((p) => p.status === 'active' && !p.deletedAt);
   const accounts = usePaymentMethods();
-  // Active employees from My Employees (no hard-coded staff list).
-  const team = useEmployeeDirectory();
-
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [telegram, setTelegram] = useState('');
+  const [fullName, setFullName] = useState(initialCustomer?.fullName ?? '');
+  const [phone, setPhone] = useState(initialCustomer?.phone ?? '');
+  const [telegram, setTelegram] = useState(initialCustomer?.telegramUsername ?? '');
   const [language, setLanguage] = useState<'en' | 'om' | 'am'>('en');
   const [packageId, setPackageId] = useState('');
   const [eventDate, setEventDate] = useState('');
@@ -51,7 +53,9 @@ export default function AdminBookingForm({ onClose, onCreated }: { onClose: () =
   // Confirmed only: what the client actually paid now. null = the package deposit.
   const [paidDraft, setPaidDraft] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
-  const [staff, setStaff] = useState<string[]>([]);
+  // Camera men and makeup artists from My Employees; busy = already working that day (studio bookings are full day).
+  const team = useAssignableTeam({ date: eventDate || undefined, period: 'full_day' }) ?? [];
+  const [staff, setStaff] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -104,7 +108,7 @@ export default function AdminBookingForm({ onClose, onCreated }: { onClose: () =
         status,
         depositPaid: status === 'confirmed' ? paid : undefined,
         notes: notes.trim() || undefined,
-        assignedStaff: staff,
+        assignedEmployeeIds: staff,
         language
       });
       refreshAvailability();
@@ -311,27 +315,30 @@ export default function AdminBookingForm({ onClose, onCreated }: { onClose: () =
               <textarea id="ab-notes" rows={3} className={`${inputClass} resize-y`} value={notes} maxLength={5000} onChange={(e) => setNotes(e.target.value)} placeholder="Venue, special requests…" />
             </div>
             <div>
-              <span className={labelClass}>Assign staff (optional)</span>
+              <span className={labelClass}>Assign camera men / makeup artists (optional)</span>
               <div className="flex flex-wrap gap-1.5">
-                {team.length === 0 && <span className="text-[11px] text-[var(--text-muted)]">No active employees yet (add them in My Employees).</span>}
+                {team.length === 0 && <span className="text-[11px] text-[var(--text-muted)]">No active camera men or makeup artists yet (add them in My Employees).</span>}
                 {team.map((m) => {
-                  const on = staff.includes(m.name);
+                  const on = staff.includes(m.id);
+                  const busy = m.busyWith.length > 0;
                   return (
                     <button
                       key={m.id}
                       type="button"
                       aria-pressed={on}
-                      onClick={() => setStaff((s) => (on ? s.filter((n) => n !== m.name) : [...s, m.name]))}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                      disabled={busy && !on}
+                      onClick={() => setStaff((s) => (on ? s.filter((n) => n !== m.id) : [...s, m.id]))}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                         on ? 'bg-[var(--gold)] text-black border-[var(--gold)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                       }`}
-                      title={m.roleLabel}
+                      title={busy ? `Busy that day: ${m.busyWith.join(', ')}` : m.roleLabel}
                     >
-                      {m.name}
+                      {m.name} · {m.roleLabel}{busy ? ' (busy)' : ''}
                     </button>
                   );
                 })}
               </div>
+              {eventDate && team.some((m) => m.busyWith.length) && <p className="text-[10px] text-[var(--text-muted)] mt-1">“Busy” people already work another booking that day.</p>}
             </div>
           </div>
 

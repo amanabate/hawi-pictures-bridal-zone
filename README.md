@@ -95,18 +95,36 @@ Never enable it on a live studio: the reset deletes all bookings.
 
 ## Roles
 
-| Action | Owner | Receptionist | Staff |
-|---|---|---|---|
-| View bookings | all | all | only bookings assigned to them |
-| Create / confirm / reject / cancel / reschedule bookings, record payments, assign staff | ✓ | ✓ | |
-| Delete bookings | ✓ | | |
-| Edit package content | ✓ | ✓ | |
-| Create packages, change prices, trash or delete packages | ✓ | | |
-| Manage gallery | ✓ | ✓ | |
-| Change studio phone numbers and deposit accounts (Settings) | ✓ | view only | |
-| Activity log, reports, CSV export, Finance | ✓ | ✓ | |
+Logins are `owner`, `receptionist` or `staff`. An employee's login follows their job in My Employees:
+receptionists get `receptionist`; camera men, makeup artists and cleaners get `staff` and use the employee portal.
 
-All rules are enforced by the API.
+| Sidebar | Pages |
+|---|---|
+| Owner | Dashboard, Bookings, Calendar, Customers, Assignments, Finance & Reports, Packages, Gallery, Activity Log, My Employees, Stock Management, Notifications, Settings |
+| Receptionist | Dashboard, Customers, Bookings, Calendar, Payments, Notifications, My Salary |
+| Camera Man | Dashboard, My Assigned, Notifications, My Salary |
+| Makeup Artist | Dashboard, My Bookings, Notifications, My Salary |
+| Cleaner | Dashboard, Notifications, My Salary |
+
+Everyone reaches Profile & Password from the card at the bottom of the sidebar.
+
+| Action | Owner | Receptionist | Camera man / makeup artist | Cleaner |
+|---|---|---|---|---|
+| Customers: register, search, update contact, booking history | ✓ | ✓ | | |
+| Bookings: create, confirm, reject, cancel, reschedule, edit details, assign team | ✓ | ✓ | | |
+| Record customer payments and refunds | ✓ | when the owner allows (Settings → Staff permissions) | | |
+| Customer payment ledger (price, deposit, balance, history) | ✓ | ✓ | | |
+| Own assignments: customer, contact, date, place, requirements; start / mark completed | | | ✓ (own only) | |
+| Assignment tracking (who did what, when) | ✓ | | | |
+| Own salary (read-only) | | ✓ | ✓ | ✓ |
+| Own notifications | ✓ | ✓ | ✓ | ✓ |
+| Send announcements / work instructions | ✓ | | | |
+| Stock Management (products, purchases, usage, suppliers, history, reports) | ✓ | | | |
+| Report products used (waits for the owner's approval) | | ✓ | ✓ | ✓ |
+| Delete bookings, packages, gallery, Finance & Reports, Activity Log, My Employees, salaries | ✓ | | | |
+| Change studio phone numbers and deposit accounts (Settings) | ✓ | | | |
+
+All rules are enforced by the API; hiding a sidebar link is only the visible half.
 
 ## API
 
@@ -135,7 +153,21 @@ Admin (send `Authorization: Bearer <token>`):
 | POST | `/api/admin/login` (`identifier`, `password`), `/api/admin/auth` (PIN, disabled unless `ADMIN_*_PIN` set), `/api/admin/logout` |
 | GET | `/api/admin/me` |
 | GET, POST | `/api/admin/bookings` |
-| PATCH, DELETE | `/api/admin/bookings/{id}` (`action`: confirm, reject, cancel, reschedule, record_balance, assign_staff, mark_notified, admin_notes, mark_completed) |
+| PATCH, DELETE | `/api/admin/bookings/{id}` (`action`: confirm, reject, cancel, reschedule, record_balance, assign_staff (`employeeIds`), update_details, mark_notified, admin_notes, mark_completed) |
+| GET, POST, PATCH | `/api/admin/customers`, `/api/admin/customers/{id}` (owner + receptionist) |
+| GET | `/api/admin/assignments` (`status`, `employeeId`, `role`, `search`; summary and per-employee history; owner + receptionist) |
+| GET | `/api/admin/me/dashboard`, `/api/admin/me/salary?month=YYYY-MM`, `/api/admin/me/assignments`; PATCH `/api/admin/me/assignments/{id}` (`status`: in_progress / completed, `note`) — own data only |
+| GET, POST | `/api/admin/notifications`, `…/unread-count`, `…/{id}/read`, `…/read-all` (own); POST `/api/admin/announcements` (owner) |
+| GET, PUT | `/api/admin/staff-permissions` (PUT owner) |
+| GET | `/api/admin/stock/overview`, `/api/admin/stock/meta`; PUT `/api/admin/stock/settings` (expiry alert days) — owner |
+| POST, PATCH | `/api/admin/stock/categories[/{id}]`, `/api/admin/stock/units[/{id}]` — owner |
+| GET, POST, PATCH | `/api/admin/stock/products[/{id}]` (`search`, `categoryId`, `stockStatus`, `status`); POST `/api/admin/stock/products/{id}/adjust` (`type`: adjustment / return / damaged / expired) — owner |
+| GET, POST | `/api/admin/stock/purchases[/{id}]` (several products per invoice, `requestId` against double submits) — owner |
+| GET, POST | `/api/admin/stock/usages`; POST `…/{id}/approve`, `…/{id}/reject` — owner |
+| GET, POST, PATCH | `/api/admin/stock/suppliers[/{id}]` (with purchase history and totals) — owner |
+| GET | `/api/admin/stock/movements`; POST `/api/admin/stock/movements/{id}/reverse` — owner |
+| GET | `/api/admin/stock/reports?type=inventory\|low_stock\|out_of_stock\|purchases\|usage\|employee_usage\|supplier_purchases\|expiring\|valuation` (`productId`, `categoryId`, `employeeId`, `supplierId`, `from`, `to`, `export=csv`) — owner |
+| GET, POST | `/api/admin/me/stock/products`, `/api/admin/me/stock/usages` (employees: report own usage, see own reports) |
 | GET | `/api/admin/bookings/{id}/screenshot` (15-minute signed link) |
 | POST | `/api/admin/bookings/expire`, `/api/admin/bookings/reset-demo` |
 | GET, POST, PATCH | `/api/admin/packages`; PATCH, DELETE `/api/admin/packages/{id}` |
@@ -146,7 +178,7 @@ Admin (send `Authorization: Bearer <token>`):
 | GET, PUT, POST, DELETE | `/api/admin/schedule`, `/api/admin/schedule/limit` (owner), `/api/admin/schedule/closed-dates[/{date}]`, `/api/admin/schedule/day-limits/{date}` (owner) |
 | PUT | `/api/admin/settings` (booking policies), `/api/admin/studio-contact` (phone numbers and deposit accounts; owner) |
 | GET, POST, PATCH | `/api/admin/employees`, `/api/admin/employees/{id}`, `/api/admin/employees/{id}/salary`, `/api/admin/employees/{id}/salary-month?month=YYYY-MM`, `/api/admin/employees/stats` (owner) |
-| GET | `/api/admin/employees/directory` (active employees for staff assignment; owner + receptionist) |
+| GET | `/api/admin/employees/directory` (`bookingId` or `date`+`period`: who is busy then; owner + receptionist) |
 | GET, POST | `/api/admin/salaries?month=YYYY-MM` (opens the month), `/api/admin/salaries/{salaryMonth}/transactions` (owner) |
 | GET, POST | `/api/admin/employee-invitations`, `…/{id}/resend`, `…/{id}/revoke` (owner); public `/api/public/invitations/{token}` and `…/accept` |
 | GET, POST | `/api/cron/expire-bookings` (needs `Authorization: Bearer $CRON_SECRET`; only for external schedulers) |
@@ -168,18 +200,36 @@ Admin (send `Authorization: Bearer <token>`):
   bookings only (a pending booking's submitted deposit counts once it is confirmed), and a transaction
   reference can be recorded only once.
 - My Employees (owner only): employees are created directly or by single-use invitation links (`/join/{token}`,
-  7 days by default, resend = new link). Every employee gets a **staff** login (sees only bookings assigned to
-  them), never owner or finance access. Salaries are dated rates that are only ever added; a change applies from
+  7 days by default, resend = new link). Receptionists get a **receptionist** login; everyone else a **staff**
+  login (own assignments, notifications and salary only). Employees never get owner, salary-management or
+  business-finance access. Salaries are dated rates that are only ever added; a change applies from
   its effective date's month and cannot start in a past month. Each employee has one salary record per month
   (unique), created when the month is opened (Salary Management or the daily scheduler). Paid = advances +
   payments + withdrawals; adjustments (+ bonus / − deduction, reason required) change what is owed; a payout
   cannot exceed what is still owed for that month. Unpaid balances stay on their own month.
+- Assignments: only active camera men and makeup artists can be assigned. One person cannot work two active
+  bookings at the same date and overlapping period (a full-day booking overlaps the whole day); a clash is
+  refused. Only the assigned employee can move their own work forward (pending → in progress → completed);
+  completion records who and when, notifies the owner and receptionists, and cannot be unassigned afterwards.
+- Notifications are in-app (and a push alert on devices with alerts on): new assignment, assignment change or
+  removal, date change, cancellation, new booking, customer contact update, completed work, announcements, and a
+  daily "tomorrow's appointments" reminder at 18:00 (Addis Ababa) from the scheduler.
+- Customers: one record per phone number; each booking links to it (created with the first booking, or
+  registered first). Updating contact details updates the customer's bookings too.
+- Stock: a product's quantity changes only together with an insert-only stock movement (before, change, after,
+  who, why), inside a transaction that locks the product row, so parallel operations cannot produce a wrong or
+  negative quantity (the database also refuses negative stock). Mistakes are corrected with an adjustment or a
+  reversal, never by editing history. Purchases raise stock, keep the latest unit cost and write exactly one
+  Finance expense; usage, damage and expiry lower stock and count as consumption (not a second expense).
+  Employee usage reports wait for the owner's approval before stock changes. Low-stock, out-of-stock, expiring
+  (configurable days ahead, checked daily at 07:00) and expired alerts notify the owner once per condition.
+- Finance shows expenses (stock purchases) apart from revenue, plus inventory value and monthly consumption.
 - The activity log is append-only.
 
 ## Tests
 
 ```bash
-cd backend && php artisan test     # 75 feature tests against MySQL database `hawi_test`
+cd backend && php artisan test     # 111 feature tests against MySQL database `hawi_test`
 cd frontend && npm run build       # type check + production build
 cd frontend && npm run lint
 ```

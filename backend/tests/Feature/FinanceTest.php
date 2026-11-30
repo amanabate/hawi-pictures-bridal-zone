@@ -97,7 +97,11 @@ class FinanceTest extends TestCase
     {
         $this->assertApiError($this->getJson('/api/admin/finance'), 401, 'UNAUTHENTICATED');
 
+        // Business finance is owner only; receptionists see customer payments (the ledger).
         $this->actAsReceptionist();
+        $this->assertApiError($this->getJson('/api/admin/finance'), 403, 'FORBIDDEN');
+        $this->getJson('/api/admin/finance/payments')->assertOk();
+        $this->actAsOwner();
         $this->getJson('/api/admin/finance')->assertOk();
 
         $staff = User::create(['name' => 'Staff', 'username' => 'staff-fin', 'email' => 'staff-fin@example.com', 'role' => User::ROLE_STAFF, 'is_active' => true, 'password' => 'secret-pass']);

@@ -35,7 +35,6 @@ import {
   AlertTriangle,
   AlertCircle,
   Copy,
-  UserCheck,
   Bell,
   BellOff,
   LogOut,
@@ -44,7 +43,10 @@ import {
   Volume2,
   VolumeX,
   Banknote,
-  UserCog
+  UserCog,
+  ClipboardList,
+  Wallet,
+  Boxes
 } from 'lucide-react';
 import {
   Booking,
@@ -76,8 +78,20 @@ import StudioContactSettings from './StudioContactSettings';
 import ScheduleSettings from './ScheduleSettings';
 import AdminBookingForm from './AdminBookingForm';
 import FinanceView from './FinanceView';
-import PasswordInput from '@/components/ui/PasswordInput';
 import EmployeesView from './employees/EmployeesView';
+import EmployeePortal from './portal/EmployeePortal';
+import DeskDashboard from './portal/DeskDashboard';
+import CustomersView from './portal/CustomersView';
+import CalendarView from './portal/CalendarView';
+import NotificationsView from './portal/NotificationsView';
+import MySalaryView from './portal/MySalaryView';
+import AssignmentsTracker from './portal/AssignmentsTracker';
+import ProfilePanel from './portal/ProfilePanel';
+import StaffPermissionsSettings from './portal/StaffPermissionsSettings';
+import StockManagementView from './stock/StockManagementView';
+import MobileTabBar, { MobileTab } from './portal/MobileTabBar';
+import { BookingDetailsEditor, BookingTeamPanel } from './portal/BookingTeamPanel';
+import { announceUnreadChanged, notificationsApi, StudioNotification, useCanRecordPayments, useUnreadNotifications } from '@/lib/portal';
 import { employeesApi } from '@/lib/employees';
 import { usePaymentMethods } from '@/lib/studio-contact';
 import { isNotificationSoundEnabled, playNotificationSound, setNotificationSoundEnabled, unlockNotificationSound } from '@/lib/notification-sound';
@@ -87,13 +101,18 @@ import { disablePush, enablePush, isPushSupported, sendTestPush, syncPushSubscri
 type NavTab =
   | 'Dashboard'
   | 'Bookings'
-  | 'Daily Finance'
+  | 'Calendar'
+  | 'Payments'
   | 'Finance'
   | 'Packages'
   | 'Gallery'
   | 'Activity Log'
   | 'Customers'
+  | 'Assignments'
   | 'My Employees'
+  | 'Stock Management'
+  | 'Notifications'
+  | 'My Salary'
   | 'Settings'
   | 'Profile';
 
@@ -112,7 +131,17 @@ const COMMON_REASONS = [
   'Other reason'
 ];
 
+/**
+ * Admin area entry. Employee logins (camera man, makeup artist, cleaner) get the employee portal;
+ * the owner and receptionists get the studio dashboard, each with their own sidebar.
+ */
 export default function AdminDashboard() {
+  const { user } = useAdminAuth();
+  if (user?.role === 'Staff') return <EmployeePortal />;
+  return <StudioDashboard />;
+}
+
+function StudioDashboard() {
   const navigate = useNavigate();
   const { logout, user } = useAdminAuth();
   const { t, language, formatCurrency, formatDate } = useLanguage();
@@ -138,13 +167,14 @@ export default function AdminDashboard() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
-  // Studio Role Switcher: Studio Owner vs Receptionist
-  const [currentRole, setCurrentRole] = useState<'Studio Owner' | 'Receptionist'>(() => {
-    if (user?.role === 'Studio Owner' || user?.role === 'Receptionist') {
-      return user.role;
-    }
-    return 'Studio Owner';
-  });
+  // The signed-in role decides the sidebar (the API enforces the same limits).
+  const currentRole: 'Studio Owner' | 'Receptionist' = user?.role === 'Receptionist' ? 'Receptionist' : 'Studio Owner';
+  const isOwner = currentRole === 'Studio Owner';
+  const unreadNotifications = useUnreadNotifications(Boolean(user));
+  // Owner always; a receptionist only while the owner allows it (Settings → Staff permissions).
+  const canRecordPayments = useCanRecordPayments(Boolean(user)) ?? isOwner;
+  // Customers → New booking: the form opens prefilled with that customer.
+  const [bookingFormCustomer, setBookingFormCustomer] = useState<{ fullName: string; phone: string; telegramUsername: string | null } | null>(null);
 
   // Reason Modal State (for Rejection / Cancellation)
   const [reasonModalTarget, setReasonModalTarget] = useState<{
@@ -165,15 +195,6 @@ export default function AdminDashboard() {
   const [telegramModalBooking, setTelegramModalBooking] = useState<Booking | null>(null);
   const [editableTelegramMsg, setEditableTelegramMsg] = useState('');
   const [copiedMsg, setCopiedMsg] = useState(false);
-
-  // Password Change State
-  const [passwordForm, setPasswordForm] = useState({
-    currentPassword: '',
-    newPassword: '',
-    confirmPassword: ''
-  });
-  const [passwordChanging, setPasswordChanging] = useState(false);
-  const [passwordError, setPasswordError] = useState('');
 
   // Toast notification with optional Undo
   const showToast = useCallback((message: string, undoAction?: () => void) => {
@@ -330,48 +351,6 @@ export default function AdminDashboard() {
   const confirmLogout = () => {
     setShowLogoutConfirm(false);
     handleAdminLogout();
-  };
-
-  // Password Change Handler
-  const handlePasswordChange = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordError('');
-
-    // Validation
-    if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
-      setPasswordError('All fields are required');
-      return;
-    }
-
-    if (passwordForm.newPassword.length < 6) {
-      setPasswordError('New password must be at least 6 characters');
-      return;
-    }
-
-    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      setPasswordError('New passwords do not match');
-      return;
-    }
-
-    setPasswordChanging(true);
-
-    try {
-      await apiRequest<{ message: string }>('/admin/profile/change-password', {
-        method: 'POST',
-        body: {
-          current_password: passwordForm.currentPassword,
-          new_password: passwordForm.newPassword,
-          new_password_confirmation: passwordForm.confirmPassword
-        }
-      });
-
-      showToast('Password changed successfully');
-      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-    } catch (err) {
-      setPasswordError(err instanceof Error ? err.message : 'An error occurred while changing password');
-    } finally {
-      setPasswordChanging(false);
-    }
   };
 
   // Status Action Handlers
@@ -566,7 +545,7 @@ export default function AdminDashboard() {
   // Revenue received this month: the same figure as Finance (verified payments − refunds, Addis time).
   const [monthlyIncome, setMonthlyIncome] = useState<number | null>(null);
   useEffect(() => {
-    if (user?.role === 'Staff') return;
+    if (user?.role !== 'Studio Owner') return;
     const fetchIncome = () =>
       apiRequest<{ periods: { month: { total: number } } }>('/api/admin/finance')
         .then((d) => setMonthlyIncome(d.periods.month.total))
@@ -610,42 +589,66 @@ export default function AdminDashboard() {
     });
   }, [bookings, statusFilter, searchQuery]);
 
-  // Sidebar Items - Role-based access control
-  const allSidebarItems: Array<{ id: NavTab; label: string; icon: React.ElementType; badge?: number | string }> = [
+  // Sidebar: one list per role.
+  //   Receptionist: Dashboard · Customers · Bookings · Calendar · Payments · Notifications · My Salary
+  //   Owner: everything, including Assignments, Finance & Reports, My Employees and Settings.
+  const bookingsBadge = pendingCount > 0 ? pendingCount : notNotifiedCount > 0 ? `${notNotifiedCount} unnotified` : undefined;
+  const notificationsItem = { id: 'Notifications' as NavTab, label: 'Notifications', icon: Bell, badge: unreadNotifications > 0 ? unreadNotifications : undefined };
+  const sidebarItems: Array<{ id: NavTab; label: string; icon: React.ElementType; badge?: number | string }> = isOwner
+    ? [
+        { id: 'Dashboard', label: t('admin.nav.dashboard'), icon: LayoutDashboard },
+        { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: bookingsBadge },
+        { id: 'Calendar', label: 'Calendar', icon: CalendarIcon },
+        { id: 'Customers', label: t('admin.nav.customers'), icon: Users },
+        { id: 'Assignments', label: 'Assignments', icon: ClipboardList },
+        { id: 'Finance', label: 'Finance & Reports', icon: Banknote },
+        { id: 'Packages', label: t('admin.nav.packages'), icon: Package, badge: packagesTrashCount > 0 ? `${packagesTrashCount} in trash` : undefined },
+        { id: 'Gallery', label: t('admin.nav.gallery'), icon: ImageIcon, badge: galleryTrashCount > 0 ? `${galleryTrashCount} in trash` : undefined },
+        { id: 'Activity Log', label: t('admin.nav.activityLog'), icon: History, badge: activityLogs.length > 0 ? activityLogs.length : undefined },
+        { id: 'My Employees', label: t('admin.nav.employees'), icon: UserCog },
+        { id: 'Stock Management', label: 'Stock Management', icon: Boxes },
+        notificationsItem,
+        { id: 'Settings', label: t('admin.nav.settings'), icon: Settings }
+      ]
+    : [
+        { id: 'Dashboard', label: t('admin.nav.dashboard'), icon: LayoutDashboard },
+        { id: 'Customers', label: t('admin.nav.customers'), icon: Users },
+        { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: bookingsBadge },
+        { id: 'Calendar', label: 'Calendar', icon: CalendarIcon },
+        { id: 'Payments', label: 'Payments', icon: Banknote },
+        notificationsItem,
+        { id: 'My Salary', label: 'My Salary', icon: Wallet }
+      ];
+
+  // Phones: bottom bar with the pages each role opens most; everything else is under "More".
+  const mobileTabs: Array<MobileTab<NavTab>> = [
     { id: 'Dashboard', label: t('admin.nav.dashboard'), icon: LayoutDashboard },
-    { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: pendingCount > 0 ? pendingCount : notNotifiedCount > 0 ? `${notNotifiedCount} unnotified` : undefined },
-    // Daily Finance - Receptionist only
-    ...(currentRole === 'Receptionist' ? [{ id: 'Daily Finance' as NavTab, label: 'Daily Finance', icon: Banknote }] : []),
-    // Finance & Reports - Admin/Owner only
-    ...(currentRole === 'Studio Owner' && user?.role !== 'Staff' ? [{ id: 'Finance' as NavTab, label: 'Finance & Reports', icon: Banknote }] : []),
-    // Packages - Admin only
-    ...(currentRole === 'Studio Owner' ? [{
-      id: 'Packages' as NavTab,
-      label: t('admin.nav.packages'),
-      icon: Package,
-      badge: packagesTrashCount > 0 ? `${packagesTrashCount} in trash` : undefined
-    }] : []),
-    // Gallery - Admin only
-    ...(currentRole === 'Studio Owner' ? [{
-      id: 'Gallery' as NavTab,
-      label: t('admin.nav.gallery'),
-      icon: ImageIcon,
-      badge: galleryTrashCount > 0 ? `${galleryTrashCount} in trash` : undefined
-    }] : []),
-    // Activity Log - Both roles
-    { id: 'Activity Log', label: t('admin.nav.activityLog'), icon: History, badge: activityLogs.length > 0 ? activityLogs.length : undefined },
-    // Customers - Both roles
-    { id: 'Customers', label: t('admin.nav.customers'), icon: Users },
-    // Employees and salaries: Studio Owner only (the API refuses everyone else).
-    ...(user?.role === 'Studio Owner' ? [{ id: 'My Employees' as NavTab, label: t('admin.nav.employees'), icon: UserCog }] : []),
-    // Settings - Admin only
-    ...(currentRole === 'Studio Owner' ? [{ id: 'Settings' as NavTab, label: t('admin.nav.settings'), icon: Settings }] : []),
-    // Profile - Receptionist only
-    ...(currentRole === 'Receptionist' ? [{ id: 'Profile' as NavTab, label: 'Profile & Password', icon: UserCheck }] : []),
+    { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: pendingCount > 0 ? pendingCount : undefined },
+    isOwner ? { id: 'Calendar', label: 'Calendar', icon: CalendarIcon } : { id: 'Customers', label: t('admin.nav.customers'), icon: Users },
+    { id: 'Notifications', label: 'Alerts', icon: Bell, badge: unreadNotifications > 0 ? unreadNotifications : undefined }
   ];
 
-  // Staff logins (employees) only work with the bookings assigned to them.
-  const sidebarItems = user?.role === 'Staff' ? allSidebarItems.filter((i) => i.id === 'Dashboard' || i.id === 'Bookings') : allSidebarItems;
+  // Notification about a booking → open that booking (loading the list again if it is new).
+  const openBookingById = useCallback(
+    async (id: string) => {
+      let found = getBookings().find((b) => b.id === id);
+      if (!found) {
+        await refreshBookings();
+        found = getBookings().find((b) => b.id === id);
+      }
+      if (found) setSelectedBooking(found);
+      else showToast('That booking is no longer available.');
+    },
+    [showToast]
+  );
+  const openNotification = async (n: StudioNotification) => {
+    if (!n.readAt) {
+      await notificationsApi.read(n.id).catch(() => undefined);
+      announceUnreadChanged();
+    }
+    if (n.bookingId) void openBookingById(n.bookingId);
+    else setActiveTab('Notifications');
+  };
 
   const getStatusLabel = (st: string) => {
     switch (st) {
@@ -800,7 +803,7 @@ export default function AdminDashboard() {
       <aside
         className={`${
           mobileSidebarOpen ? 'fixed' : 'hidden'
-        } md:flex md:sticky top-0 left-0 w-full md:w-64 h-screen bg-[var(--surface)] border-r border-[var(--border)] flex-shrink-0 flex flex-col z-50 md:z-40 transition-colors duration-200`}
+        } md:flex md:sticky top-0 left-0 w-full md:w-64 h-screen bg-[var(--surface)] border-r border-[var(--border)] flex-shrink-0 flex flex-col z-50 md:z-40 transition-colors duration-200 pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0`}
       >
         <div className="flex-1 flex flex-col overflow-y-auto">
           {/* Studio Brand Header */}
@@ -870,57 +873,28 @@ export default function AdminDashboard() {
 
         {/* Sidebar Footer - Role Switcher, Profile & Logout */}
         <div className="flex-shrink-0 p-4 border-t border-[var(--border)] space-y-2 bg-[var(--surface)]">
-          {/* Role Switcher for Testing */}
-          <div className="p-2 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-1">
-            <div className="text-[9px] font-semibold text-[var(--text-muted)] uppercase tracking-wider px-1">
-              Switch Role:
-            </div>
-            <div className="grid grid-cols-2 gap-1 text-[10px]">
-              <button
-                type="button"
-                onClick={() => {
-                  setCurrentRole('Studio Owner');
-                  setActiveTab('Dashboard');
-                }}
-                className={`py-1 px-1.5 rounded-lg font-semibold transition-all ${
-                  currentRole === 'Studio Owner'
-                    ? 'bg-[var(--gold)] text-black shadow-xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCurrentRole('Receptionist');
-                  setActiveTab('Dashboard');
-                }}
-                className={`py-1 px-1.5 rounded-lg font-semibold transition-all ${
-                  currentRole === 'Receptionist'
-                    ? 'bg-[var(--gold)] text-black shadow-xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                Receptionist
-              </button>
-            </div>
-          </div>
-
           {/* Profile Info */}
-          <div className="flex items-center gap-3 p-3 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('Profile');
+              setMobileSidebarOpen(false);
+            }}
+            title="Profile & Password"
+            className={`w-full text-left flex items-center gap-3 p-3 rounded-xl bg-[var(--card-subtle)] border transition-colors ${activeTab === 'Profile' ? 'border-[var(--gold)]/50' : 'border-[var(--border)] hover:border-[var(--gold)]/40'}`}
+          >
             <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--gold)] to-[var(--gold-dark)] flex items-center justify-center text-white font-bold text-sm">
-              {currentRole === 'Studio Owner' ? 'SO' : currentRole === 'Receptionist' ? 'RC' : 'ST'}
+              {isOwner ? 'SO' : 'RC'}
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-xs font-bold text-[var(--text)] truncate">
-                {currentRole}
+                {user?.name ?? currentRole}
               </div>
               <div className="text-[10px] text-[var(--text-muted)] truncate">
-                Admin Access
+                {currentRole} · Profile & Password
               </div>
             </div>
-          </div>
+          </button>
 
           {/* Logout Button */}
           <button
@@ -934,7 +908,7 @@ export default function AdminDashboard() {
       </aside>
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 bg-[var(--bg)] overflow-y-auto min-h-screen transition-colors duration-200">
+      <main className="flex-1 bg-[var(--bg)] overflow-y-auto min-h-screen transition-colors duration-200 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
         
         {/* ==================== UNIVERSAL COMPACT HEADER ==================== */}
         <div className="bg-[var(--surface)] border-b border-[var(--border)]">
@@ -975,8 +949,23 @@ export default function AdminDashboard() {
 
             {/* Right: Actions */}
             <div className="flex items-center gap-2 flex-shrink-0">
-              <LanguageSwitcher />
-              <ThemeToggle />
+              <button
+                type="button"
+                onClick={() => setActiveTab('Notifications')}
+                className="relative p-2 rounded-xl border border-[var(--border)] text-[var(--text)] hover:bg-[var(--card-subtle)]"
+                aria-label={`Notifications, ${unreadNotifications} unread`}
+                title="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadNotifications > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[var(--gold)] text-black text-[9px] font-bold flex items-center justify-center">{unreadNotifications}</span>
+                )}
+              </button>
+              {/* On phones these two are already in the top bar */}
+              <div className="hidden md:flex items-center gap-2">
+                <LanguageSwitcher />
+                <ThemeToggle />
+              </div>
               {user?.role !== 'Staff' && (
                 <button
                   type="button"
@@ -996,7 +985,17 @@ export default function AdminDashboard() {
         <div className="p-4 sm:p-6 lg:p-8">
 
         {/* ==================== 1. DASHBOARD VIEW ==================== */}
-        {activeTab === 'Dashboard' && (
+        {activeTab === 'Dashboard' && !isOwner && (
+          <DeskDashboard
+            name={user?.name ?? 'Receptionist'}
+            onNavigate={(tab) => setActiveTab(tab)}
+            onOpenBooking={(id) => void openBookingById(id)}
+            onOpenNotification={openNotification}
+            onToast={(m) => showToast(m)}
+          />
+        )}
+
+        {activeTab === 'Dashboard' && isOwner && (
           <div className="max-w-7xl mx-auto space-y-8">
             {/* CARDS ROW */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -1527,104 +1526,23 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* ==================== 3. DAILY FINANCE VIEW (Receptionist Only) ==================== */}
-        {activeTab === 'Daily Finance' && (
-          <div className="max-w-7xl mx-auto space-y-6">
-            <div className="pb-6 border-b border-[var(--border)]">
-              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
-                Daily Finance Summary
-              </h1>
-              <p className="text-xs text-[var(--text-muted)] mt-1">
-                Today's bookings and payments for {new Date().toLocaleDateString()}
-              </p>
-            </div>
+        {/* ==================== CALENDAR · PAYMENTS · NOTIFICATIONS · MY SALARY · ASSIGNMENTS ==================== */}
+        {activeTab === 'Calendar' && <CalendarView bookings={bookings} onOpenBooking={setSelectedBooking} />}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Today's Bookings */}
-              <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm">
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                    Today's Bookings
-                  </span>
-                  <FileText className="w-5 h-5 text-[var(--gold)]" />
-                </div>
-                <div className="font-serif text-3xl font-bold text-[var(--text)]">
-                  {bookings.filter(b => b.createdAt && b.createdAt.startsWith(new Date().toISOString().slice(0, 10))).length}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-2">New reservations</div>
-              </div>
+        {activeTab === 'Payments' && <FinanceView customerPaymentsOnly canRecord={canRecordPayments} />}
 
-              {/* Pending Review */}
-              <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm">
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                    Pending Review
-                  </span>
-                  <Clock className="w-5 h-5 text-amber-600" />
-                </div>
-                <div className="font-serif text-3xl font-bold text-[var(--text)]">
-                  {pendingCount}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-2">Awaiting approval</div>
-              </div>
+        {activeTab === 'Notifications' && <NotificationsView canAnnounce={isOwner} onOpenBooking={(id) => void openBookingById(id)} />}
 
-              {/* Confirmed Today */}
-              <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm">
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                    Confirmed Today
-                  </span>
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                </div>
-                <div className="font-serif text-3xl font-bold text-[var(--text)]">
-                  {bookings.filter(b => b.status === 'Confirmed' && b.createdAt && b.createdAt.startsWith(new Date().toISOString().slice(0, 10))).length}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-2">Approved bookings</div>
-              </div>
-            </div>
+        {activeTab === 'My Salary' && <MySalaryView />}
 
-            {/* Today's Bookings List */}
-            <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6">
-              <h2 className="font-serif text-lg font-bold text-[var(--text)] mb-4">Today's Activity</h2>
-              <div className="space-y-3">
-                {bookings
-                  .filter(b => b.createdAt && b.createdAt.startsWith(new Date().toISOString().slice(0, 10)))
-                  .slice(0, 10)
-                  .map((booking) => (
-                    <div
-                      key={booking.id}
-                      className="flex items-center justify-between p-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--gold)]/50 transition-colors cursor-pointer"
-                      onClick={() => setSelectedBooking(booking)}
-                    >
-                      <div className="flex-1">
-                        <div className="font-semibold text-sm text-[var(--text)]">{booking.fullName}</div>
-                        <div className="text-xs text-[var(--text-muted)] mt-0.5">
-                          {booking.eventDate} • {booking.packageName}
-                        </div>
-                      </div>
-                      <span className={`px-3 py-1 rounded-full text-xs font-bold ${
-                        booking.status === 'Confirmed' ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/30' :
-                        booking.status === 'Pending' ? 'bg-amber-500/10 text-amber-600 border border-amber-500/30' :
-                        'bg-zinc-500/10 text-zinc-600 border border-zinc-500/30'
-                      }`}>
-                        {booking.status}
-                      </span>
-                    </div>
-                  ))}
-                {bookings.filter(b => b.createdAt && b.createdAt.startsWith(new Date().toISOString().slice(0, 10))).length === 0 && (
-                  <div className="text-center py-8 text-[var(--text-muted)] text-sm">
-                    No bookings recorded today
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+        {activeTab === 'Assignments' && isOwner && <AssignmentsTracker onOpenBooking={(id) => void openBookingById(id)} />}
+
+        {activeTab === 'Stock Management' && isOwner && <StockManagementView />}
 
         {/* ==================== 4. FINANCE & REPORTS VIEW (Admin Only) ==================== */}
         {activeTab === 'My Employees' && <EmployeesView />}
 
-        {activeTab === 'Finance' && <FinanceView canRecord={user?.role === 'Studio Owner' || user?.role === 'Receptionist'} />}
+        {activeTab === 'Finance' && isOwner && <FinanceView canRecord />}
 
         {/* ==================== 5. PACKAGES VIEW ==================== */}
         {activeTab === 'Packages' && (
@@ -1643,150 +1561,24 @@ export default function AdminDashboard() {
 
         {/* ==================== 6. CUSTOMERS VIEW ==================== */}
         {activeTab === 'Customers' && (
-          <div className="space-y-6 max-w-7xl mx-auto">
-            <div className="pb-6 border-b border-[var(--border)]">
-              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
-                Customer Roster
-              </h1>
-              <p className="text-xs text-[var(--text-muted)] mt-1">
-                Directory of brides, grooms, and booking representatives.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-sm overflow-hidden">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider border-b border-[var(--border)]">
-                  <tr>
-                    <th className="py-3 px-4 font-semibold">Client Name</th>
-                    <th className="py-3 px-4 font-semibold">Phone Number</th>
-                    <th className="py-3 px-4 font-semibold">Telegram</th>
-                    <th className="py-3 px-4 font-semibold">Selected Package</th>
-                    <th className="py-3 px-4 font-semibold">Event Date</th>
-                    <th className="py-3 px-4 font-semibold text-right">Direct Contact</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {bookings.map((c) => (
-                    <tr key={c.id} className="hover:bg-[var(--card-subtle)] transition-colors">
-                      <td className="py-3.5 px-4 font-semibold text-[var(--text)]">{c.fullName}</td>
-                      <td className="py-3.5 px-4 font-mono text-[var(--gold-text)]">{c.phone}</td>
-                      <td className="py-3.5 px-4 font-mono text-sky-500">
-                        {c.telegramUsername ? `@${c.telegramUsername}` : 'Phone-only'}
-                      </td>
-                      <td className="py-3.5 px-4 text-[var(--text-muted)]">{c.packageName}</td>
-                      <td className="py-3.5 px-4 font-mono text-[var(--text)]">{c.eventDate}</td>
-                      <td className="py-3.5 px-4 text-right">
-                        <a
-                          href={`tel:${c.phone}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--card-subtle)] hover:bg-[var(--surface)] border border-[var(--border)] text-xs font-semibold text-[var(--text)]"
-                        >
-                          <Phone className="w-3 h-3 text-[var(--gold)]" />
-                          <span>Call</span>
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <CustomersView
+            onNewBooking={(c) => {
+              setBookingFormCustomer(c);
+              setShowBookingForm(true);
+            }}
+            onOpenBooking={(id) => void openBookingById(id)}
+          />
         )}
 
-        {/* ==================== 7. PROFILE & PASSWORD VIEW (Receptionist Only) ==================== */}
-        {activeTab === 'Profile' && (
-          <div className="max-w-2xl mx-auto space-y-6">
-            <div className="pb-6 border-b border-[var(--border)]">
-              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
-                Profile & Password
-              </h1>
-              <p className="text-xs text-[var(--text-muted)] mt-1">
-                Manage your account information and change your password
-              </p>
-            </div>
-
-            {/* Profile Information */}
-            <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-6">
-              <div className="flex items-center gap-4 pb-6 border-b border-[var(--border)]">
-                <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[var(--gold)] to-[#AA771C] flex items-center justify-center text-white font-bold text-xl">
-                  {currentRole === 'Receptionist' ? 'RC' : 'SO'}
-                </div>
-                <div className="flex-1">
-                  <h3 className="font-serif text-xl font-bold text-[var(--text)]">{user?.username || 'User'}</h3>
-                  <p className="text-sm text-[var(--text-muted)] mt-0.5">{currentRole}</p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="text-xs font-semibold text-[var(--text)] uppercase tracking-wider">Username</label>
-                  <div className="mt-1 px-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]">
-                    {user?.username || 'N/A'}
-                  </div>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-[var(--text)] uppercase tracking-wider">Role</label>
-                  <div className="mt-1 px-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]">
-                    {currentRole}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Change Password */}
-            <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
-              <h3 className="font-serif text-lg font-bold text-[var(--text)] flex items-center gap-2">
-                <Shield className="w-4 h-4 text-[var(--gold)]" />
-                <span>Change Password</span>
-              </h3>
-              <form className="space-y-4" onSubmit={handlePasswordChange}>
-                {passwordError && (
-                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-sm text-red-600 dark:text-red-400">
-                    {passwordError}
-                  </div>
-                )}
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-[var(--text)]">Current Password</label>
-                  <PasswordInput
-                    autoComplete="current-password"
-                    value={passwordForm.currentPassword}
-                    onChange={(v) => setPasswordForm({ ...passwordForm, currentPassword: v })}
-                    className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
-                    placeholder="Enter current password"
-                    disabled={passwordChanging}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-[var(--text)]">New Password</label>
-                  <PasswordInput
-                    autoComplete="new-password"
-                    value={passwordForm.newPassword}
-                    onChange={(v) => setPasswordForm({ ...passwordForm, newPassword: v })}
-                    className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
-                    placeholder="Enter new password (min. 6 characters)"
-                    disabled={passwordChanging}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-[var(--text)]">Confirm New Password</label>
-                  <PasswordInput
-                    autoComplete="new-password"
-                    value={passwordForm.confirmPassword}
-                    onChange={(v) => setPasswordForm({ ...passwordForm, confirmPassword: v })}
-                    className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
-                    placeholder="Confirm new password"
-                    disabled={passwordChanging}
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={passwordChanging}
-                  className="w-full px-6 py-3 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {passwordChanging ? 'Updating...' : 'Update Password'}
-                </button>
-              </form>
-            </div>
-          </div>
+        {/* ==================== 7. PROFILE & PASSWORD VIEW (every role) ==================== */}
+        {activeTab === 'Profile' && user && (
+          <ProfilePanel
+            name={user.name}
+            username={user.username}
+            roleLabel={user.employeeRoleLabel ? `${currentRole} · ${user.employeeRoleLabel}` : currentRole}
+            details={[['Employee ID', user.employeeCode], ['Phone', user.phone], ['Email', user.email]]}
+            onSaved={(m) => showToast(m)}
+          />
         )}
 
         {/* ==================== 8. SETTINGS VIEW (Admin Only) ==================== */}
@@ -1810,6 +1602,9 @@ export default function AdminDashboard() {
 
               {/* Phone numbers & deposit accounts (owner edits; the public site reads them) */}
               <StudioContactSettings canEdit={user?.role === 'Studio Owner'} />
+
+              {/* What receptionists may do with customer money */}
+              {isOwner && <StaffPermissionsSettings />}
 
               {/* Push Notifications Setting */}
               <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
@@ -1956,11 +1751,28 @@ export default function AdminDashboard() {
         </div> {/* End content wrapper */}
       </main>
 
+      <MobileTabBar
+        tabs={mobileTabs}
+        active={activeTab}
+        menuOpen={mobileSidebarOpen}
+        onToggleMenu={() => setMobileSidebarOpen((o) => !o)}
+        onSelect={(id) => {
+          setActiveTab(id);
+          setMobileSidebarOpen(false);
+          window.scrollTo({ top: 0 });
+        }}
+      />
+
       {showBookingForm && (
         <AdminBookingForm
-          onClose={() => setShowBookingForm(false)}
+          initialCustomer={bookingFormCustomer ?? undefined}
+          onClose={() => {
+            setShowBookingForm(false);
+            setBookingFormCustomer(null);
+          }}
           onCreated={(booking) => {
             setShowBookingForm(false);
+            setBookingFormCustomer(null);
             setSelectedBooking(booking);
             showToast(`Booking ${booking.bookingCode} registered for ${booking.fullName}.`);
           }}
@@ -2003,7 +1815,7 @@ export default function AdminDashboard() {
                 </select>
               </div>
 
-              {reasonModalTarget.action === 'Cancelled' && (reasonModalTarget.booking.amountReceived ?? 0) > 0 && (
+              {reasonModalTarget.action === 'Cancelled' && canRecordPayments && (reasonModalTarget.booking.amountReceived ?? 0) > 0 && (
                 <div className="space-y-1">
                   <label className="font-semibold text-[var(--text)]" htmlFor="refund-amount">Refund to client (Birr)</label>
                   <input
@@ -2330,6 +2142,28 @@ export default function AdminDashboard() {
               </div>
             )}
 
+            {/* Team: camera men / makeup artists, their progress and completion */}
+            <div className="p-4 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-3">
+              <BookingTeamPanel
+                booking={selectedBooking}
+                canEdit
+                onSaved={(b, message) => {
+                  setSelectedBooking(b);
+                  showToast(message);
+                }}
+              />
+              {!['Rejected', 'Cancelled', 'Expired'].includes(selectedBooking.status) && (
+                <BookingDetailsEditor
+                  key={selectedBooking.id}
+                  booking={selectedBooking}
+                  onSaved={(b, message) => {
+                    setSelectedBooking(b);
+                    showToast(message);
+                  }}
+                />
+              )}
+            </div>
+
             {/* Payments: what was received, what is left, and recording a new payment */}
             <div className="p-4 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2360,8 +2194,11 @@ export default function AdminDashboard() {
                 </p>
               )}
 
+              {['Confirmed', 'Completed'].includes(selectedBooking.status) && !canRecordPayments && (
+                <p className="text-[11px] text-[var(--text-muted)]">Recording payments is not enabled for your account. Ask the studio owner.</p>
+              )}
               {['Confirmed', 'Completed'].includes(selectedBooking.status) &&
-                user?.role !== 'Staff' &&
+                canRecordPayments &&
                 (paymentDraft === null || paymentDraft.bookingId !== selectedBooking.id ? (
                   <button
                     type="button"

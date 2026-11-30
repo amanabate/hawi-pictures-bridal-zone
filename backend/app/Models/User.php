@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -43,6 +44,12 @@ class User extends Authenticatable
         return $this->hasMany(PushSubscription::class);
     }
 
+    /** The employee profile behind this login (none for the owner and the built-in accounts). */
+    public function employee(): HasOne
+    {
+        return $this->hasOne(Employee::class);
+    }
+
     public function isOwner(): bool
     {
         return $this->role === self::ROLE_OWNER;
@@ -69,6 +76,10 @@ class User extends Authenticatable
             'phone' => $this->phone,
             'role' => $this->role,
             'roleLabel' => $this->roleLabel(),
+            // Job inside the studio (camera_man, makeup_artist, receptionist, cleaner) when the login belongs to an employee.
+            'employeeRole' => $this->employee?->role,
+            'employeeRoleLabel' => $this->employee?->roleLabel(),
+            'employeeCode' => $this->employee?->employee_code,
         ];
     }
 }

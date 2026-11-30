@@ -8,6 +8,7 @@ use App\Models\Package;
 use App\Models\Payment;
 use App\Models\User;
 use App\Support\ContactInput;
+use App\Support\StaffPermissions;
 use App\Support\StudioClock;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,8 @@ class BookingService
         private readonly DateRules $dates,
         private readonly DayAvailability $availability,
         private readonly ActivityLogger $logger,
+        private readonly AssignmentService $assignments,
+        private readonly StudioNotifier $notifier,
     ) {}
 
     /**
@@ -26,7 +29,7 @@ class BookingService
      * $input keys: customerName, phone, telegramUsername, phoneOnly, packageId,
      * eventDate, period, timeOfDay, venue, city, notes, language, paymentMethod,
      * paymentMethodLabel, referenceNumber, screenshotPath; admin-only:
-     * status, assignedStaff.
+     * status, assignedStaff (names), assignedEmployeeIds (camera men / makeup artists).
      *
      * @return array{booking: Booking, payment: ?Payment, isDuplicateRef: bool}
      */
@@ -131,6 +134,17 @@ class BookingService
                 'is_duplicate_ref' => $isDuplicateRef,
             ];
 
+            // Team chosen on the form: checked for clashes; any clash cancels the whole booking.
+            if ($admin && ! empty($input['assignedEmployeeIds'])) {
+                $booking = $this->assignments->sync($booking, (array) $input['assignedEmployeeIds'], $admin);
+            }
+
+            $this->notifier->send(
+                $this->notifier->bookingDesk($admin), 'new_booking', 'New booking',
+                sprintf('%s · %s%s', StudioNotifier::bookingLine($booking), $booking->package_name_snapshot, $admin ? ' (added by '.$admin->name.')' : ''),
+                StudioNotifier::bookingExtra($booking)
+            );
+
             if ($admin) {
                 $this->logger->log(
                     'BOOKING_CREATED', 'Direct Booking Created', 'bookings', 'bookings', $booking->id,
@@ -156,6 +170,15 @@ class BookingService
      */
     public function applyAction(Booking $booking, string $action, array $data, User $admin): array
     {
+        // Assigning employees (by id) has its own rules, log and notifications.
+        if ($action === 'assign_staff' && array_key_exists('employeeIds', $data)) {
+            return ['booking' => $this->assignments->sync($booking, (array) ($data['employeeIds'] ?? []), $admin), 'warning' => null];
+        }
+        // Money in or out: owner, or a receptionist the owner authorized.
+        if ($action === 'record_balance' || ($action === 'cancel' && (float) ($data['refundAmount'] ?? 0) > 0)) {
+            StaffPermissions::assertCanRecordPayments($admin);
+        }
+
         $before = $booking->only(['status', 'payment_status', 'event_date', 'period', 'status_reason', 'assigned_staff_names', 'notified_at', 'admin_private_notes']);
         $warning = null;
         $reasonText = fn () => trim(implode(' - ', array_filter([$data['reason'] ?? null, $data['reasonNotes'] ?? null])));
@@ -171,6 +194,7 @@ class BookingService
                 'mark_notified' => $this->markNotified($booking, $data, $admin),
                 'admin_notes' => $this->saveNotes($booking, $data['notes'] ?? null),
                 'mark_completed' => $this->complete($booking),
+                'update_details' => $this->updateDetails($booking, $data),
                 default => throw new ApiException('INVALID_ACTION', 'Unknown action specified.', 400, 'errors.invalid_action'),
             };
 
@@ -185,6 +209,8 @@ class BookingService
                 'BOOKING_'.strtoupper($action), $title, 'bookings', 'bookings', $booking->id, $details,
                 $before, $booking->only(array_keys($before)) + ($warning ? ['warning' => $warning] : [])
             );
+
+            $this->notifyChange($booking, $action, $details, $admin, $warning);
 
             return ['booking' => $booking->fresh('payments'), 'warning' => $warning];
         });
@@ -436,6 +462,59 @@ class BookingService
         $booking->admin_private_notes = $notes ?: null;
 
         return ['Internal Note Saved', "Updated internal notes for {$booking->booking_code}."];
+    }
+
+    /** Booking information the desk can correct: venue, city, time of day and the client's requirements. */
+    private function updateDetails(Booking $booking, array $data): array
+    {
+        $changes = [];
+        foreach (['venue' => 'venue', 'city' => 'city', 'timeOfDay' => 'time_of_day', 'notes' => 'notes'] as $key => $column) {
+            if (array_key_exists($key, $data)) {
+                $value = trim((string) $data[$key]);
+                $value = $value === '' ? ($column === 'venue' ? '' : ($column === 'city' ? 'Addis Ababa' : null)) : $value;
+                if ((string) $booking->{$column} !== (string) $value) {
+                    $booking->{$column} = $value;
+                    $changes[] = str_replace('_', ' ', $column);
+                }
+            }
+        }
+        if ($changes === []) {
+            throw new ApiException('NOTHING_CHANGED', 'Nothing was changed.', 400, 'validation.invalid_input');
+        }
+
+        return ['Booking Details Updated', sprintf('Updated %s for %s.', implode(', ', $changes), $booking->booking_code)];
+    }
+
+    /** Tells the assigned employees and the rest of the desk what changed. */
+    private function notifyChange(Booking $booking, string $action, string $details, User $actor, ?string &$warning): void
+    {
+        $line = StudioNotifier::bookingLine($booking);
+        $extra = StudioNotifier::bookingExtra($booking);
+        [$kind, $title, $toTeam] = match ($action) {
+            'reschedule' => ['booking_rescheduled', 'Booking date changed', "{$line}: the date or time changed. {$details}"],
+            'cancel' => ['booking_cancelled', 'Booking cancelled', "{$line} was cancelled. Reason: {$booking->cancellation_reason}"],
+            'reject' => ['booking_cancelled', 'Booking cancelled', "{$line} was rejected and will not go ahead."],
+            'update_details' => ['assignment_changed', 'Assignment details changed', "{$line}: {$details}"],
+            'confirm' => ['booking_changed', 'Booking confirmed', "{$line} is confirmed."],
+            default => [null, null, null],
+        };
+        if ($kind === null) {
+            return;
+        }
+
+        $this->notifier->send($this->notifier->assignedUsers($booking), $kind, $title, $toTeam, $extra);
+        if ($action !== 'confirm') {
+            $this->notifier->send($this->notifier->bookingDesk($actor), 'booking_changed', $title, "{$details} (by {$actor->name})", $extra);
+        }
+
+        // Moved to a time when someone on the team is already busy elsewhere: say so.
+        if ($action === 'reschedule') {
+            foreach ($booking->assignments()->with('employee')->where('status', '!=', 'completed')->get() as $a) {
+                if ($a->employee && ($clash = $this->assignments->conflictFor($a->employee, $booking))) {
+                    $warning = trim(($warning ? $warning.' ' : '')."{$a->employee->full_name} is also assigned to {$clash->booking_code} at that time; change the team if needed.");
+                }
+            }
+        }
     }
 
     private function complete(Booking $booking): array

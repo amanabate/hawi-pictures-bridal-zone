@@ -1,12 +1,20 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { apiRequest, getAdminToken, setAdminToken, AUTH_CHANGED_EVENT } from '@/lib/api-client';
 
-interface AdminUser {
+export type EmployeeJob = 'camera_man' | 'makeup_artist' | 'receptionist' | 'cleaner';
+
+export interface AdminUser {
   id: string;
   username: string;
+  /** Display name (e.g. "John Bekele"). */
+  name: string;
   email: string;
   phone: string;
   role: 'Studio Owner' | 'Receptionist' | 'Staff';
+  /** Job inside the studio when the login belongs to an employee (decides the employee portal). */
+  employeeRole: EmployeeJob | null;
+  employeeRoleLabel: string | null;
+  employeeCode: string | null;
 }
 
 interface AdminAuthContextType {
@@ -19,9 +27,13 @@ interface AdminAuthContextType {
 interface ApiAdminUser {
   id: string;
   username: string;
+  name?: string;
   email: string;
   phone: string | null;
   roleLabel: AdminUser['role'];
+  employeeRole?: EmployeeJob | null;
+  employeeRoleLabel?: string | null;
+  employeeCode?: string | null;
 }
 
 const USER_KEY = 'adminUser';
@@ -29,7 +41,17 @@ const USER_KEY = 'adminUser';
 const AdminAuthContext = createContext<AdminAuthContextType | undefined>(undefined);
 
 function toAdminUser(u: ApiAdminUser): AdminUser {
-  return { id: u.id, username: u.username, email: u.email, phone: u.phone ?? '', role: u.roleLabel };
+  return {
+    id: u.id,
+    username: u.username,
+    name: u.name || u.username,
+    email: u.email,
+    phone: u.phone ?? '',
+    role: u.roleLabel,
+    employeeRole: u.employeeRole ?? null,
+    employeeRoleLabel: u.employeeRoleLabel ?? null,
+    employeeCode: u.employeeCode ?? null
+  };
 }
 
 export function AdminAuthProvider({ children }: { children: React.ReactNode }) {

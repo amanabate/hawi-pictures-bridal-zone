@@ -14,8 +14,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Employee accounts. Every employee gets a "staff" login (sees only bookings assigned to them):
- * employees never receive owner or finance access automatically, whatever their job role.
+ * Employee accounts. Receptionists get a "receptionist" login (customers, bookings, customer payments);
+ * every other job gets a "staff" login (only their own assignments, notifications and salary).
+ * Employees never receive owner, salary-management or business-finance access.
  */
 class EmployeeService
 {
@@ -44,7 +45,7 @@ class EmployeeService
                 'username' => $phone,
                 'email' => $email,
                 'phone' => $phone,
-                'role' => User::ROLE_STAFF,
+                'role' => Employee::userRoleFor($data['role']),
                 'is_active' => true,
                 'password' => $data['password'], // hashed by the model cast
             ]);
@@ -111,9 +112,14 @@ class EmployeeService
                     'name' => $employee->full_name,
                     'phone' => $phone,
                     'email' => $email,
+                    // the login follows the job (a receptionist gets the receptionist role)
+                    'role' => Employee::userRoleFor($employee->role),
                     // inactive or suspended employees cannot sign in
                     'is_active' => $employee->status === 'active',
                 ]);
+                if ($employee->wasChanged('role')) {
+                    $employee->user->tokens()->delete(); // sign in again with the new access
+                }
                 if ($employee->status !== 'active') {
                     $employee->user->tokens()->delete();
                 }
@@ -291,7 +297,7 @@ class EmployeeService
                 'username' => $phone,
                 'email' => $email,
                 'phone' => $phone,
-                'role' => User::ROLE_STAFF,
+                'role' => Employee::userRoleFor($invitation->role),
                 'is_active' => true,
                 'password' => $data['password'],
             ]);

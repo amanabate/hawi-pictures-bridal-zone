@@ -54,6 +54,18 @@ class PushNotifier
         ]);
     }
 
+    /** Push a short alert to these users' devices (whoever turned notifications on). */
+    public function notifyUsers(array $userIds, string $title, string $body, string $tag): int
+    {
+        if ($userIds === []) {
+            return 0;
+        }
+
+        return $this->send(PushSubscription::whereIn('user_id', $userIds)->get(), [
+            'title' => $title, 'body' => $body, 'url' => '/admin', 'tag' => $tag,
+        ]);
+    }
+
     /**
      * Push a test message to one user's devices.
      *

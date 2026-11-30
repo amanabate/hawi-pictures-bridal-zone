@@ -26,6 +26,13 @@ interface FinanceData {
   byMethod: { month: Array<{ method: string; total: number }>; year: Array<{ method: string; total: number }> };
   awaitingVerification: { total: number; count: number };
   toCollect: { total: number; count: number };
+  /** Money spent (e.g. stock purchases), kept apart from revenue. */
+  expenses?: {
+    month: { total: number; byCategory: Array<{ category: string; label: string; total: number; count: number }> };
+    year: { total: number; byCategory: Array<{ category: string; label: string; total: number; count: number }> };
+  };
+  /** Inventory value (an asset) and stock used up this month (not an expense: it was paid when bought). */
+  stock?: { inventoryValue: number; consumptionMonth: { value: number; count: number } };
 }
 
 type Range = 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -225,8 +232,12 @@ function RevenueChart({ range, buckets }: { range: Range; buckets: Bucket[] }) {
 
 type FinanceTab = 'overview' | LedgerTab;
 
-export default function FinanceView({ canRecord = true }: { canRecord?: boolean }) {
-  const [tab, setTab] = useState<FinanceTab>('overview');
+/**
+ * Owner: Overview (business revenue) plus the payment ledgers.
+ * customerPaymentsOnly (receptionist "Payments"): only the customer payment ledgers, never the revenue report.
+ */
+export default function FinanceView({ canRecord = true, customerPaymentsOnly = false }: { canRecord?: boolean; customerPaymentsOnly?: boolean }) {
+  const [tab, setTab] = useState<FinanceTab>(customerPaymentsOnly ? 'pending' : 'overview');
   // Badge counts for the two payment tabs (all records, no filters), from the database.
   const [ledgerCounts, setLedgerCounts] = useState<{ pending: number; completed: number } | null>(null);
   const fetchCounts = useCallback(
@@ -268,12 +279,13 @@ export default function FinanceView({ canRecord = true }: { canRecord?: boolean 
   };
 
   useEffect(() => {
+    if (customerPaymentsOnly) return;
     void fetchFinance();
     // refresh after confirmations, balance payments, deletions…
     const onChange = () => void fetchFinance();
     window.addEventListener(DATA_CHANGED_EVENT, onChange);
     return () => window.removeEventListener(DATA_CHANGED_EVENT, onChange);
-  }, [fetchFinance]);
+  }, [fetchFinance, customerPaymentsOnly]);
 
   const buckets = useMemo(() => data?.series[range] ?? [], [data, range]);
   const rangeTotal = useMemo(() => buckets.reduce((s, b) => s + b.total, 0), [buckets]);
@@ -284,15 +296,17 @@ export default function FinanceView({ canRecord = true }: { canRecord?: boolean 
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3 pb-4 border-b border-[var(--border)]">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">Finance</h1>
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">{customerPaymentsOnly ? 'Payments' : 'Finance'}</h1>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            Revenue received: verified deposits and balance payments, minus refunds, by the day they were verified (Addis Ababa time).
+            {customerPaymentsOnly
+              ? `Customer payments: booking price, deposit, balance still due and payment history.${canRecord ? '' : ' Recording payments is not enabled for your account.'}`
+              : 'Revenue received: verified deposits and balance payments, minus refunds, by the day they were verified (Addis Ababa time).'}
           </p>
         </div>
         <button
           type="button"
           onClick={() => {
-            load();
+            if (!customerPaymentsOnly) load();
             void fetchCounts();
           }}
           disabled={loading}
@@ -308,7 +322,7 @@ export default function FinanceView({ canRecord = true }: { canRecord?: boolean 
           { id: 'overview', label: 'Overview', Icon: LayoutDashboard, count: null },
           { id: 'pending', label: 'Pending Payments', Icon: Clock3, count: ledgerCounts?.pending ?? null },
           { id: 'completed', label: 'Completed Payments', Icon: CheckCircle2, count: ledgerCounts?.completed ?? null }
-        ] as const).map(({ id, label, Icon, count }) => (
+        ] as const).filter((t) => !customerPaymentsOnly || t.id !== 'overview').map(({ id, label, Icon, count }) => (
           <button
             key={id}
             type="button"
@@ -492,6 +506,36 @@ export default function FinanceView({ canRecord = true }: { canRecord?: boolean 
           </div>
         </div>
       </div>
+
+      {/* Expenses and stock: separate from revenue, and never added to each other */}
+      {data?.expenses && data.stock && (
+        <section className="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+          <div>
+            <h2 className="font-serif text-lg font-bold text-[var(--text)]">Expenses & stock</h2>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              Stock purchases are expenses (recorded once per purchase). Inventory value is what is still on the shelf, and consumption is stock
+              already paid for and used up: neither is a second expense.
+            </p>
+          </div>
+          <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              ['Expenses this month', birr(data.expenses.month.total), data.expenses.month.byCategory.map((c) => `${c.label}: ${birr(c.total)}`).join(' · ') || 'None recorded'],
+              ['Expenses this year', birr(data.expenses.year.total), data.expenses.year.byCategory.map((c) => `${c.label}: ${birr(c.total)}`).join(' · ') || 'None recorded'],
+              ['Inventory value', birr(data.stock.inventoryValue), 'Stock on hand at latest cost'],
+              ['Stock used this month', birr(data.stock.consumptionMonth.value), `${data.stock.consumptionMonth.count} usage line${data.stock.consumptionMonth.count === 1 ? '' : 's'}, at cost`]
+            ].map(([label, value, hint]) => (
+              <div key={label} className="p-3 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
+                <dt className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</dt>
+                <dd className="mt-1 text-lg font-bold text-[var(--text)] tabular-nums">{value}</dd>
+                <dd className="text-[11px] text-[var(--text-muted)]">{hint}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Revenue this month minus expenses this month: <strong className="text-[var(--text)]">{birr(data.periods.month.total - data.expenses.month.total)}</strong> (salaries are managed in My Employees and not included here).
+          </p>
+        </section>
+      )}
       </div>
       )}
     </div>

@@ -116,3 +116,11 @@
 .animate-cursor-blink {
   animation: cursorBlink 0.85s infinite cubic-bezier(0.4, 0, 0.6, 1);
 }
+
+/* Stock reports → Print / Save as PDF: only the report is printed. */
+@media print {
+  body:has(.stock-report) * { visibility: hidden; }
+  body:has(.stock-report) .stock-report,
+  body:has(.stock-report) .stock-report * { visibility: visible; }
+  body:has(.stock-report) .stock-report { position: absolute; inset: 0 auto auto 0; width: 100%; }
+}

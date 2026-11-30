@@ -268,6 +268,16 @@ const sortByOrder = <T extends { order: number }>(items: T[]) => [...items].sort
 /** Staff logins may not read admin catalogs; they quietly get the public view instead of an error. */
 const isForbidden = (err: unknown) => err instanceof ApiError && err.status === 403;
 
+/** Gallery management and the activity log are owner only: other logins don't ask for them. */
+const isOwnerSession = () => {
+  if (!hasAdminSession()) return false;
+  try {
+    return JSON.parse(localStorage.getItem('adminUser') ?? 'null')?.role === 'Studio Owner';
+  } catch {
+    return false;
+  }
+};
+
 const packagesStore = createApiStore<ManagedPackage[]>(INITIAL_PACKAGES, async () => {
   const publicRows = () => apiRequest<ApiPackage[]>('/api/public/packages', { auth: false });
   const rows = hasAdminSession()
@@ -277,7 +287,7 @@ const packagesStore = createApiStore<ManagedPackage[]>(INITIAL_PACKAGES, async (
 });
 
 const galleryStore = createApiStore<ManagedGalleryItem[]>(INITIAL_GALLERY, async () =>
-  hasAdminSession()
+  isOwnerSession()
     ? apiRequest<ApiGalleryItem[]>('/api/admin/gallery')
         .then((rows) => sortByOrder(rows.map(galleryFromApi)))
         .catch((err) => (isForbidden(err) ? INITIAL_GALLERY : Promise.reject(err)))
@@ -288,7 +298,7 @@ const galleryStore = createApiStore<ManagedGalleryItem[]>(INITIAL_GALLERY, async
 const ACTIVITY_CLEARED_KEY = 'hawi_activity_cleared_at';
 
 const activityStore = createApiStore<ActivityLogItem[]>(NO_LOGS, async () => {
-  if (!hasAdminSession()) return NO_LOGS;
+  if (!isOwnerSession()) return NO_LOGS;
   const clearedAt = localStorage.getItem(ACTIVITY_CLEARED_KEY) ?? '';
   const rows = await apiRequest<ApiActivity[]>('/api/admin/activity-log?limit=100').catch((err) => (isForbidden(err) ? [] : Promise.reject(err)));
   return rows

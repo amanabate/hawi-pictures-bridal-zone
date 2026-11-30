@@ -3,7 +3,6 @@
  * pages comes from the server (employees, salary rates, monthly salary records
  * and salary transactions); nothing here is sample data.
  */
-import { useEffect, useState } from 'react';
 import { apiRequest, apiRequestRaw } from '@/lib/api-client';
 
 export type EmployeeRole = 'camera_man' | 'makeup_artist' | 'receptionist' | 'cleaner';
@@ -173,21 +172,6 @@ export const employeesApi = {
       '/api/admin/employees/stats'
     )
 };
-
-/** Active employees for assigning staff to bookings (owner and receptionist). */
-export function useEmployeeDirectory() {
-  const [list, setList] = useState<Array<{ id: number; name: string; role: EmployeeRole; roleLabel: string }>>([]);
-  useEffect(() => {
-    let alive = true;
-    apiRequest<Array<{ id: number; name: string; role: EmployeeRole; roleLabel: string }>>('/api/admin/employees/directory')
-      .then((d) => alive && setList(d))
-      .catch(() => alive && setList([]));
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return list;
-}
 
 /** "11000" → 11000, rejecting blanks, negatives and junk. */
 export function parseAmount(value: string, allowNegative = false): number | null {

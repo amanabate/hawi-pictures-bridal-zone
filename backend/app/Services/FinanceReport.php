@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\Booking;
+use App\Models\Expense;
 use App\Models\Payment;
+use App\Models\Product;
 use App\Support\StudioClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -13,6 +15,10 @@ use Illuminate\Support\Collection;
  * payments, minus verified refunds. Each payment counts on the day it was
  * verified (falling back to when it was recorded), in Addis Ababa time.
  * Weeks start on Monday.
+ *
+ * Expenses (money spent, e.g. stock purchases) are reported apart from revenue, once per source record.
+ * Stock is shown as three different things that are never added together: what was bought (an expense),
+ * what is on the shelf (inventory value, an asset) and what was used up (consumption, not a new expense).
  */
 class FinanceReport
 {
@@ -62,6 +68,14 @@ class FinanceReport
             ],
             'awaitingVerification' => $this->awaiting(),
             'toCollect' => $this->toCollect(),
+            'expenses' => [
+                'month' => $this->expenses($month),
+                'year' => $this->expenses($year),
+            ],
+            'stock' => [
+                'inventoryValue' => round((float) Product::where('status', 'active')->selectRaw('SUM(quantity * purchase_price) AS v')->value('v'), 2),
+                'consumptionMonth' => app(StockReports::class)->consumptionBetween($month, $this->now->addSecond()),
+            ],
         ];
     }
 
@@ -108,6 +122,18 @@ class FinanceReport
     private function between(CarbonImmutable $start, CarbonImmutable $end): Collection
     {
         return $this->payments->filter(fn ($p) => $p['at']->greaterThanOrEqualTo($start) && $p['at']->lessThan($end));
+    }
+
+    /** Expenses from $start (by expense date) up to today, by category. */
+    private function expenses(CarbonImmutable $start): array
+    {
+        $rows = Expense::where('expense_date', '>=', $start->toDateString())->where('expense_date', '<=', $this->now->toDateString())
+            ->selectRaw('category, SUM(amount) AS total, COUNT(*) AS n')->groupBy('category')->get();
+
+        return [
+            'total' => round((float) $rows->sum('total'), 2),
+            'byCategory' => $rows->map(fn ($r) => ['category' => $r->category, 'label' => Expense::CATEGORY_LABELS[$r->category] ?? $r->category, 'total' => round((float) $r->total, 2), 'count' => (int) $r->n])->values()->all(),
+        ];
     }
 
     /** Submitted deposits of bookings still pending (not of rejected, expired or cancelled ones). */

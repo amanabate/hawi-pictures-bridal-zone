@@ -28,3 +28,15 @@ Schedule::call(fn () => app(SalaryService::class)->openMonth(StudioClock::now()-
     ->name('open-salary-month')
     ->dailyAt('00:10')
     ->timezone('Africa/Addis_Ababa');
+
+// Tomorrow's appointments: reminders to the desk and to the assigned employees (once a day).
+Schedule::call(fn () => app(\App\Services\AppointmentReminders::class)->run())
+    ->name('appointment-reminders')
+    ->dailyAt('18:00')
+    ->timezone('Africa/Addis_Ababa');
+
+// Products in stock that expire soon or have expired: alert the owner (one open alert per product).
+Schedule::call(fn () => app(\App\Services\StockService::class)->checkExpiries())
+    ->name('stock-expiry-alerts')
+    ->dailyAt('07:00')
+    ->timezone('Africa/Addis_Ababa');
