@@ -161,6 +161,15 @@ export default function AdminDashboard() {
   const [editableTelegramMsg, setEditableTelegramMsg] = useState('');
   const [copiedMsg, setCopiedMsg] = useState(false);
 
+  // Password Change State
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: ''
+  });
+  const [passwordChanging, setPasswordChanging] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+
   // Toast notification with optional Undo
   const showToast = useCallback((message: string, undoAction?: () => void) => {
     const id = `${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
@@ -313,6 +322,48 @@ export default function AdminDashboard() {
   const confirmLogout = () => {
     setShowLogoutConfirm(false);
     handleAdminLogout();
+  };
+
+  // Password Change Handler
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError('');
+
+    // Validation
+    if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
+      setPasswordError('All fields are required');
+      return;
+    }
+
+    if (passwordForm.newPassword.length < 6) {
+      setPasswordError('New password must be at least 6 characters');
+      return;
+    }
+
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordError('New passwords do not match');
+      return;
+    }
+
+    setPasswordChanging(true);
+
+    try {
+      await apiRequest<{ message: string }>('/admin/profile/change-password', {
+        method: 'POST',
+        body: {
+          current_password: passwordForm.currentPassword,
+          new_password: passwordForm.newPassword,
+          new_password_confirmation: passwordForm.confirmPassword
+        }
+      });
+
+      showToast('Password changed successfully');
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : 'An error occurred while changing password');
+    } finally {
+      setPasswordChanging(false);
+    }
   };
 
   // Status Action Handlers
@@ -1632,39 +1683,51 @@ export default function AdminDashboard() {
                 <Shield className="w-4 h-4 text-[var(--gold)]" />
                 <span>Change Password</span>
               </h3>
-              <form className="space-y-4" onSubmit={(e) => {
-                e.preventDefault();
-                showToast('Password change functionality coming soon');
-              }}>
+              <form className="space-y-4" onSubmit={handlePasswordChange}>
+                {passwordError && (
+                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-sm text-red-600 dark:text-red-400">
+                    {passwordError}
+                  </div>
+                )}
                 <div className="space-y-2">
                   <label className="text-xs font-semibold text-[var(--text)]">Current Password</label>
                   <input
                     type="password"
+                    value={passwordForm.currentPassword}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
                     className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
                     placeholder="Enter current password"
+                    disabled={passwordChanging}
                   />
                 </div>
                 <div className="space-y-2">
                   <label className="text-xs font-semibold text-[var(--text)]">New Password</label>
                   <input
                     type="password"
+                    value={passwordForm.newPassword}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
                     className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
-                    placeholder="Enter new password"
+                    placeholder="Enter new password (min. 6 characters)"
+                    disabled={passwordChanging}
                   />
                 </div>
                 <div className="space-y-2">
                   <label className="text-xs font-semibold text-[var(--text)]">Confirm New Password</label>
                   <input
                     type="password"
+                    value={passwordForm.confirmPassword}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
                     className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
                     placeholder="Confirm new password"
+                    disabled={passwordChanging}
                   />
                 </div>
                 <button
                   type="submit"
-                  className="w-full px-6 py-3 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all"
+                  disabled={passwordChanging}
+                  className="w-full px-6 py-3 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Update Password
+                  {passwordChanging ? 'Updating...' : 'Update Password'}
                 </button>
               </form>
             </div>

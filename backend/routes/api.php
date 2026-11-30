@@ -40,6 +40,7 @@ Route::prefix('admin')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('logout', [Admin\AuthController::class, 'logout']);
         Route::get('me', [Admin\AuthController::class, 'me']);
+        Route::post('profile/change-password', [Admin\ProfileController::class, 'changePassword']);
 
         // Staff see only bookings assigned to them (enforced in the controller).
         Route::get('bookings', [Admin\BookingController::class, 'index']);
