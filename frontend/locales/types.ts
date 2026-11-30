@@ -344,6 +344,7 @@ export interface TranslationSchema {
       activityLog: string;
       reviews: string;
       customers: string;
+      employees: string;
       settings: string;
     };
     metrics: {

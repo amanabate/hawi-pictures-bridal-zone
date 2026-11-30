@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { PACKAGES_DATA, WeddingPackage } from '@/data/packages';
 import { GALLERY_SECTION_DATA } from '@/data/gallery';
-import { apiRequest, DATA_CHANGED_EVENT, hasAdminSession } from '@/lib/api-client';
+import { ApiError, apiRequest, DATA_CHANGED_EVENT, hasAdminSession } from '@/lib/api-client';
 import { createApiStore } from '@/lib/stores/api-store';
 import { getBookings } from '@/lib/storage';
 
@@ -265,15 +265,23 @@ interface ApiActivity {
 
 const sortByOrder = <T extends { order: number }>(items: T[]) => [...items].sort((a, b) => a.order - b.order);
 
+/** Staff logins may not read admin catalogs; they quietly get the public view instead of an error. */
+const isForbidden = (err: unknown) => err instanceof ApiError && err.status === 403;
+
 const packagesStore = createApiStore<ManagedPackage[]>(INITIAL_PACKAGES, async () => {
+  const publicRows = () => apiRequest<ApiPackage[]>('/api/public/packages', { auth: false });
   const rows = hasAdminSession()
-    ? await apiRequest<ApiPackage[]>('/api/admin/packages?includeDeleted=true')
-    : await apiRequest<ApiPackage[]>('/api/public/packages', { auth: false });
+    ? await apiRequest<ApiPackage[]>('/api/admin/packages?includeDeleted=true').catch((err) => (isForbidden(err) ? publicRows() : Promise.reject(err)))
+    : await publicRows();
   return sortByOrder(rows.map(packageFromApi));
 });
 
 const galleryStore = createApiStore<ManagedGalleryItem[]>(INITIAL_GALLERY, async () =>
-  hasAdminSession() ? sortByOrder((await apiRequest<ApiGalleryItem[]>('/api/admin/gallery')).map(galleryFromApi)) : INITIAL_GALLERY
+  hasAdminSession()
+    ? apiRequest<ApiGalleryItem[]>('/api/admin/gallery')
+        .then((rows) => sortByOrder(rows.map(galleryFromApi)))
+        .catch((err) => (isForbidden(err) ? INITIAL_GALLERY : Promise.reject(err)))
+    : INITIAL_GALLERY
 );
 
 // Entries hidden with "Clear" are only hidden in this browser; the audit log itself is append-only.
@@ -282,7 +290,7 @@ const ACTIVITY_CLEARED_KEY = 'hawi_activity_cleared_at';
 const activityStore = createApiStore<ActivityLogItem[]>(NO_LOGS, async () => {
   if (!hasAdminSession()) return NO_LOGS;
   const clearedAt = localStorage.getItem(ACTIVITY_CLEARED_KEY) ?? '';
-  const rows = await apiRequest<ApiActivity[]>('/api/admin/activity-log?limit=100');
+  const rows = await apiRequest<ApiActivity[]>('/api/admin/activity-log?limit=100').catch((err) => (isForbidden(err) ? [] : Promise.reject(err)));
   return rows
     .filter((r) => r.created_at > clearedAt)
     .map((r) => ({ id: r.id, action: r.title, category: r.category, details: r.details, timestamp: r.created_at }));

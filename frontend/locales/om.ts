@@ -379,6 +379,7 @@ export const om: TranslationSchema = {
       activityLog: 'Galmee Gochaa',
       reviews: 'Yaada Maamiltootaa',
       customers: 'Maamiltoota',
+      employees: 'Hojjettoota Koo',
       settings: 'Qindaa\'inoota',
     },
     metrics: {

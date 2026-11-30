@@ -5,7 +5,7 @@ import { useManagedPackages } from '@/lib/data-store';
 import { usePaymentMethods } from '@/lib/studio-contact';
 import { createStudioBooking, Booking } from '@/lib/storage';
 import { refreshAvailability, DayInfo } from '@/lib/availability';
-import { STAFF_ROSTER } from '@/lib/client-messages';
+import { useEmployeeDirectory } from '@/lib/employees';
 import { ETHIOPIA_COUNTRY_CODE, isValidLocalMobile, toInternationalMobile, toLocalMobileDigits } from '@/lib/phone';
 import { formatEthiopian } from '@/lib/ethiopian-calendar';
 import { useServerDate } from '@/hooks/use-server-date';
@@ -35,6 +35,8 @@ export default function AdminBookingForm({ onClose, onCreated }: { onClose: () =
   const { today } = useServerDate();
   const packages = useManagedPackages().filter((p) => p.status === 'active' && !p.deletedAt);
   const accounts = usePaymentMethods();
+  // Active employees from My Employees (no hard-coded staff list).
+  const team = useEmployeeDirectory();
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -311,7 +313,8 @@ export default function AdminBookingForm({ onClose, onCreated }: { onClose: () =
             <div>
               <span className={labelClass}>Assign staff (optional)</span>
               <div className="flex flex-wrap gap-1.5">
-                {STAFF_ROSTER.map((m) => {
+                {team.length === 0 && <span className="text-[11px] text-[var(--text-muted)]">No active employees yet (add them in My Employees).</span>}
+                {team.map((m) => {
                   const on = staff.includes(m.name);
                   return (
                     <button
@@ -322,7 +325,7 @@ export default function AdminBookingForm({ onClose, onCreated }: { onClose: () =
                       className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
                         on ? 'bg-[var(--gold)] text-black border-[var(--gold)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                       }`}
-                      title={m.role}
+                      title={m.roleLabel}
                     >
                       {m.name}
                     </button>

@@ -377,6 +377,7 @@ export const en: TranslationSchema = {
       activityLog: 'Activity Log',
       reviews: 'Reviews',
       customers: 'Customers',
+      employees: 'My Employees',
       settings: 'Settings',
     },
     metrics: {

@@ -9,6 +9,7 @@ const PackagesPage = lazy(() => import('./pages/PackagesPage'));
 const BookingPage = lazy(() => import('./pages/BookingPage'));
 const CheckBookingPage = lazy(() => import('./pages/CheckBookingPage'));
 const OfflinePage = lazy(() => import('./pages/OfflinePage'));
+const JoinPage = lazy(() => import('./pages/JoinPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
 
@@ -40,6 +41,7 @@ export default function App() {
         <Route path="booking" element={<Lazy page={<BookingPage />} />} />
         <Route path="booking/check" element={<Lazy page={<CheckBookingPage />} />} />
         <Route path="offline" element={<Lazy page={<OfflinePage />} />} />
+        <Route path="join/:token" element={<Lazy page={<JoinPage />} />} />
         <Route path="*" element={<Lazy page={<NotFoundPage />} />} />
       </Route>
       <Route element={<AdminLayout />}>

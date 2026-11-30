@@ -43,7 +43,8 @@ import {
   Plus,
   Volume2,
   VolumeX,
-  Banknote
+  Banknote,
+  UserCog
 } from 'lucide-react';
 import {
   Booking,
@@ -63,7 +64,7 @@ import {
   useManagedGallery,
   useActivityLogs
 } from '@/lib/data-store';
-import { formatTelegramMessage, formatConfirmedMessage, buildTelegramUrl, STAFF_ROSTER, TELEGRAM_TEMPLATES } from '@/lib/client-messages';
+import { formatTelegramMessage, formatConfirmedMessage, buildTelegramUrl, TELEGRAM_TEMPLATES } from '@/lib/client-messages';
 import { API_ERROR_EVENT, apiRequest, DATA_CHANGED_EVENT } from '@/lib/api-client';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
@@ -75,6 +76,9 @@ import StudioContactSettings from './StudioContactSettings';
 import ScheduleSettings from './ScheduleSettings';
 import AdminBookingForm from './AdminBookingForm';
 import FinanceView from './FinanceView';
+import PasswordInput from '@/components/ui/PasswordInput';
+import EmployeesView from './employees/EmployeesView';
+import { employeesApi } from '@/lib/employees';
 import { usePaymentMethods } from '@/lib/studio-contact';
 import { isNotificationSoundEnabled, playNotificationSound, setNotificationSoundEnabled, unlockNotificationSound } from '@/lib/notification-sound';
 import { usePWA } from '@/lib/use-pwa';
@@ -89,6 +93,7 @@ type NavTab =
   | 'Gallery'
   | 'Activity Log'
   | 'Customers'
+  | 'My Employees'
   | 'Settings'
   | 'Profile';
 
@@ -180,7 +185,10 @@ export default function AdminDashboard() {
   }, []);
 
   // Check and auto-expire timed out bookings on component mount
+  const userRole = user?.role;
   useEffect(() => {
+    // Expiring holds is an owner/receptionist action; staff logins skip it.
+    if (!userRole || userRole === 'Staff') return;
     let cancelled = false;
     expireStaleBookings()
       .then((expiredCount) => {
@@ -192,7 +200,7 @@ export default function AdminDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [showToast]);
+  }, [showToast, userRole]);
 
   // Background saves that the server rejected (permissions, validation, conflicts) are rolled back; say why.
   useEffect(() => {
@@ -543,6 +551,18 @@ export default function AdminDashboard() {
   const galleryTrashCount = managedGallery.filter((g) => g.deletedAt).length;
 
   // Monthly income estimate (Confirmed + Completed)
+  // Team & salaries on the dashboard (owner): from My Employees' records.
+  const [teamStats, setTeamStats] = useState<null | {
+    activeEmployees: number; pendingInvitations: number; monthExpected: number; monthPaid: number; outstandingAllMonths: number;
+  }>(null);
+  useEffect(() => {
+    if (user?.role !== 'Studio Owner') return;
+    const fetchTeam = () => employeesApi.stats().then(setTeamStats).catch(() => setTeamStats(null));
+    void fetchTeam();
+    window.addEventListener(DATA_CHANGED_EVENT, fetchTeam);
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, fetchTeam);
+  }, [user?.role]);
+
   // Revenue received this month: the same figure as Finance (verified payments − refunds, Addis time).
   const [monthlyIncome, setMonthlyIncome] = useState<number | null>(null);
   useEffect(() => {
@@ -591,7 +611,7 @@ export default function AdminDashboard() {
   }, [bookings, statusFilter, searchQuery]);
 
   // Sidebar Items - Role-based access control
-  const sidebarItems: Array<{ id: NavTab; label: string; icon: React.ElementType; badge?: number | string }> = [
+  const allSidebarItems: Array<{ id: NavTab; label: string; icon: React.ElementType; badge?: number | string }> = [
     { id: 'Dashboard', label: t('admin.nav.dashboard'), icon: LayoutDashboard },
     { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: pendingCount > 0 ? pendingCount : notNotifiedCount > 0 ? `${notNotifiedCount} unnotified` : undefined },
     // Daily Finance - Receptionist only
@@ -616,11 +636,16 @@ export default function AdminDashboard() {
     { id: 'Activity Log', label: t('admin.nav.activityLog'), icon: History, badge: activityLogs.length > 0 ? activityLogs.length : undefined },
     // Customers - Both roles
     { id: 'Customers', label: t('admin.nav.customers'), icon: Users },
+    // Employees and salaries: Studio Owner only (the API refuses everyone else).
+    ...(user?.role === 'Studio Owner' ? [{ id: 'My Employees' as NavTab, label: t('admin.nav.employees'), icon: UserCog }] : []),
     // Settings - Admin only
     ...(currentRole === 'Studio Owner' ? [{ id: 'Settings' as NavTab, label: t('admin.nav.settings'), icon: Settings }] : []),
     // Profile - Receptionist only
     ...(currentRole === 'Receptionist' ? [{ id: 'Profile' as NavTab, label: 'Profile & Password', icon: UserCheck }] : []),
   ];
+
+  // Staff logins (employees) only work with the bookings assigned to them.
+  const sidebarItems = user?.role === 'Staff' ? allSidebarItems.filter((i) => i.id === 'Dashboard' || i.id === 'Bookings') : allSidebarItems;
 
   const getStatusLabel = (st: string) => {
     switch (st) {
@@ -1077,6 +1102,34 @@ export default function AdminDashboard() {
                 </div>
               </div>
             </div>
+
+            {/* TEAM & SALARIES (owner) */}
+            {user?.role === 'Studio Owner' && teamStats && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-serif text-lg font-bold text-[var(--text)] flex items-center gap-2">
+                    <UserCog className="w-4 h-4 text-[var(--gold)]" /> Team &amp; salaries
+                  </h3>
+                  <button type="button" onClick={() => setActiveTab('My Employees')} className="text-xs font-semibold text-[var(--gold-text)] hover:underline">
+                    Open My Employees →
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                  {([
+                    ['Active employees', String(teamStats.activeEmployees)],
+                    ['Salary expense this month', formatCurrency(teamStats.monthExpected)],
+                    ['Salaries paid this month', formatCurrency(teamStats.monthPaid)],
+                    ['Outstanding salaries (all months)', formatCurrency(teamStats.outstandingAllMonths)],
+                    ['Pending invitations', String(teamStats.pendingInvitations)]
+                  ] as const).map(([label, value]) => (
+                    <div key={label} className="p-3 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] min-w-0">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</div>
+                      <div className="mt-1 text-base sm:text-lg font-bold text-[var(--text)] tabular-nums truncate">{value}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* RECENT BOOKINGS TABLE */}
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-sm overflow-hidden">
@@ -1569,6 +1622,8 @@ export default function AdminDashboard() {
         )}
 
         {/* ==================== 4. FINANCE & REPORTS VIEW (Admin Only) ==================== */}
+        {activeTab === 'My Employees' && <EmployeesView />}
+
         {activeTab === 'Finance' && <FinanceView canRecord={user?.role === 'Studio Owner' || user?.role === 'Receptionist'} />}
 
         {/* ==================== 5. PACKAGES VIEW ==================== */}
@@ -1691,10 +1746,10 @@ export default function AdminDashboard() {
                 )}
                 <div className="space-y-2">
                   <label className="text-xs font-semibold text-[var(--text)]">Current Password</label>
-                  <input
-                    type="password"
+                  <PasswordInput
+                    autoComplete="current-password"
                     value={passwordForm.currentPassword}
-                    onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                    onChange={(v) => setPasswordForm({ ...passwordForm, currentPassword: v })}
                     className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
                     placeholder="Enter current password"
                     disabled={passwordChanging}
@@ -1702,10 +1757,10 @@ export default function AdminDashboard() {
                 </div>
                 <div className="space-y-2">
                   <label className="text-xs font-semibold text-[var(--text)]">New Password</label>
-                  <input
-                    type="password"
+                  <PasswordInput
+                    autoComplete="new-password"
                     value={passwordForm.newPassword}
-                    onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                    onChange={(v) => setPasswordForm({ ...passwordForm, newPassword: v })}
                     className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
                     placeholder="Enter new password (min. 6 characters)"
                     disabled={passwordChanging}
@@ -1713,10 +1768,10 @@ export default function AdminDashboard() {
                 </div>
                 <div className="space-y-2">
                   <label className="text-xs font-semibold text-[var(--text)]">Confirm New Password</label>
-                  <input
-                    type="password"
+                  <PasswordInput
+                    autoComplete="new-password"
                     value={passwordForm.confirmPassword}
-                    onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                    onChange={(v) => setPasswordForm({ ...passwordForm, confirmPassword: v })}
                     className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
                     placeholder="Confirm new password"
                     disabled={passwordChanging}

@@ -26,6 +26,10 @@ Route::prefix('public')->group(function () {
     Route::get('bookings/check', [PublicApi\BookingController::class, 'check'])->middleware('throttle:public-lookup');
 
     Route::post('bookings', [PublicApi\BookingController::class, 'store'])->middleware('throttle:bookings');
+
+    // Employee invitation links (single use, expiring)
+    Route::get('invitations/{token}', [PublicApi\InvitationController::class, 'show'])->middleware('throttle:public-lookup')->where('token', '[A-Za-z0-9]{20,100}');
+    Route::post('invitations/{token}/accept', [PublicApi\InvitationController::class, 'accept'])->middleware('throttle:public-forms')->where('token', '[A-Za-z0-9]{20,100}');
     Route::post('reviews', [PublicApi\ReviewController::class, 'store'])->middleware('throttle:public-forms');
 });
 
@@ -76,11 +80,27 @@ Route::prefix('admin')->group(function () {
 
             Route::get('activity-log', Admin\ActivityLogController::class);
             Route::get('reports', Admin\ReportController::class);
+            Route::get('employees/directory', [Admin\EmployeeController::class, 'directory']);
             Route::get('finance', Admin\FinanceController::class);
             Route::get('finance/payments', Admin\PaymentLedgerController::class);
         });
 
         Route::middleware('role:owner')->group(function () {
+            // My Employees: employees, invitations and salaries
+            Route::get('employees', [Admin\EmployeeController::class, 'index']);
+            Route::post('employees', [Admin\EmployeeController::class, 'store']);
+            Route::get('employees/stats', [Admin\EmployeeController::class, 'stats']);
+            Route::get('employees/{employee}', [Admin\EmployeeController::class, 'show'])->whereNumber('employee');
+            Route::patch('employees/{employee}', [Admin\EmployeeController::class, 'update'])->whereNumber('employee');
+            Route::post('employees/{employee}/salary', [Admin\EmployeeController::class, 'changeSalary'])->whereNumber('employee');
+            Route::get('employees/{employee}/salary-month', [Admin\SalaryController::class, 'employeeMonth'])->whereNumber('employee');
+            Route::get('salaries', [Admin\SalaryController::class, 'month']);
+            Route::post('salaries/{salaryMonth}/transactions', [Admin\SalaryController::class, 'record'])->whereNumber('salaryMonth');
+            Route::get('employee-invitations', [Admin\InvitationController::class, 'index']);
+            Route::post('employee-invitations', [Admin\InvitationController::class, 'store']);
+            Route::post('employee-invitations/{invitation}/resend', [Admin\InvitationController::class, 'resend'])->whereNumber('invitation');
+            Route::post('employee-invitations/{invitation}/revoke', [Admin\InvitationController::class, 'revoke'])->whereNumber('invitation');
+
             Route::delete('bookings/{booking}', [Admin\BookingController::class, 'destroy']);
             Route::post('bookings/reset-demo', [Admin\BookingController::class, 'resetDemo']);
 

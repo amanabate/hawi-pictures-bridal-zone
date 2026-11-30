@@ -379,6 +379,7 @@ export const am: TranslationSchema = {
       activityLog: 'የድርጊት መዝገብ',
       reviews: 'አስተያየቶች',
       customers: 'ደንበኞች',
+      employees: 'ሰራተኞቼ',
       settings: 'ቅንብሮች',
     },
     metrics: {

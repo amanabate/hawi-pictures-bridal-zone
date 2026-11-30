@@ -1,6 +1,8 @@
 <?php
 
 use App\Services\HoldExpiry;
+use App\Services\SalaryService;
+use App\Support\StudioClock;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 use Minishlink\WebPush\VAPID;
@@ -20,3 +22,9 @@ Artisan::command('hawi:vapid-keys', function () {
     $this->line('VAPID_SUBJECT=mailto:you@example.com');
     $this->comment('Changing the keys later disconnects every subscribed device; each must turn notifications on again.');
 })->purpose('Generate VAPID keys for Web Push notifications');
+
+// New month: create this month's salary records for active employees (once; existing records are kept).
+Schedule::call(fn () => app(SalaryService::class)->openMonth(StudioClock::now()->startOfMonth()))
+    ->name('open-salary-month')
+    ->dailyAt('00:10')
+    ->timezone('Africa/Addis_Ababa');

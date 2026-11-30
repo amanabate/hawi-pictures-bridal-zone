@@ -145,6 +145,10 @@ Admin (send `Authorization: Bearer <token>`):
 | GET | `/api/admin/finance/payments?tab=pending\|completed` (`search`, `state`, `bookingStatus`, `method`, `from`, `to`, `page`, `perPage` 10/25/50): bookings classified from their payments — received < price → pending, received ≥ price → completed |
 | GET, PUT, POST, DELETE | `/api/admin/schedule`, `/api/admin/schedule/limit` (owner), `/api/admin/schedule/closed-dates[/{date}]`, `/api/admin/schedule/day-limits/{date}` (owner) |
 | PUT | `/api/admin/settings` (booking policies), `/api/admin/studio-contact` (phone numbers and deposit accounts; owner) |
+| GET, POST, PATCH | `/api/admin/employees`, `/api/admin/employees/{id}`, `/api/admin/employees/{id}/salary`, `/api/admin/employees/{id}/salary-month?month=YYYY-MM`, `/api/admin/employees/stats` (owner) |
+| GET | `/api/admin/employees/directory` (active employees for staff assignment; owner + receptionist) |
+| GET, POST | `/api/admin/salaries?month=YYYY-MM` (opens the month), `/api/admin/salaries/{salaryMonth}/transactions` (owner) |
+| GET, POST | `/api/admin/employee-invitations`, `…/{id}/resend`, `…/{id}/revoke` (owner); public `/api/public/invitations/{token}` and `…/accept` |
 | GET, POST | `/api/cron/expire-bookings` (needs `Authorization: Bearer $CRON_SECRET`; only for external schedulers) |
 
 ## Business rules
@@ -163,6 +167,13 @@ Admin (send `Authorization: Bearer <token>`):
   Payments lists received ≥ price (paid in full or overpaid). Payments can be recorded on confirmed or completed
   bookings only (a pending booking's submitted deposit counts once it is confirmed), and a transaction
   reference can be recorded only once.
+- My Employees (owner only): employees are created directly or by single-use invitation links (`/join/{token}`,
+  7 days by default, resend = new link). Every employee gets a **staff** login (sees only bookings assigned to
+  them), never owner or finance access. Salaries are dated rates that are only ever added; a change applies from
+  its effective date's month and cannot start in a past month. Each employee has one salary record per month
+  (unique), created when the month is opened (Salary Management or the daily scheduler). Paid = advances +
+  payments + withdrawals; adjustments (+ bonus / − deduction, reason required) change what is owed; a payout
+  cannot exceed what is still owed for that month. Unpaid balances stay on their own month.
 - The activity log is append-only.
 
 ## Tests
