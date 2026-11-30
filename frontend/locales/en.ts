@@ -371,6 +371,7 @@ export const en: TranslationSchema = {
     nav: {
       dashboard: 'Dashboard',
       bookings: 'Bookings',
+      finance: 'Finance',
       packages: 'Packages',
       gallery: 'Gallery',
       activityLog: 'Activity Log',
@@ -383,8 +384,8 @@ export const en: TranslationSchema = {
       pendingSub: 'Awaiting deposit review',
       upcomingTitle: 'Upcoming Events',
       upcomingSub: 'Next 30 days',
-      incomeTitle: 'Confirmed Revenue',
-      incomeSub: 'Total confirmed deposits',
+      incomeTitle: 'Revenue This Month',
+      incomeSub: 'Money received · see Finance',
     },
     table: {
       title: 'Recent Reservations & Inquiries',

@@ -40,7 +40,10 @@ import {
   BellOff,
   LogOut,
   Package,
-  Plus
+  Plus,
+  Volume2,
+  VolumeX,
+  Banknote
 } from 'lucide-react';
 import {
   Booking,
@@ -52,7 +55,9 @@ import {
   updateBooking,
   markBookingNotified,
   deleteBooking,
-  resetDemoBookings
+  resetDemoBookings,
+  refreshBookings,
+  recordBookingPayment
 } from '@/lib/storage';
 import {
   useManagedPackages,
@@ -60,7 +65,7 @@ import {
   useActivityLogs
 } from '@/lib/data-store';
 import { formatTelegramMessage, formatConfirmedMessage, buildTelegramUrl, STAFF_ROSTER, TELEGRAM_TEMPLATES } from '@/lib/client-messages';
-import { API_ERROR_EVENT } from '@/lib/api-client';
+import { API_ERROR_EVENT, apiRequest, DATA_CHANGED_EVENT } from '@/lib/api-client';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { useLanguage } from '@/lib/language-context';
@@ -70,12 +75,16 @@ import ActivityLogView from './ActivityLogView';
 import StudioContactSettings from './StudioContactSettings';
 import ScheduleSettings from './ScheduleSettings';
 import AdminBookingForm from './AdminBookingForm';
+import FinanceView from './FinanceView';
+import { usePaymentMethods } from '@/lib/studio-contact';
+import { isNotificationSoundEnabled, playNotificationSound, setNotificationSoundEnabled, unlockNotificationSound } from '@/lib/notification-sound';
 import { usePWA } from '@/lib/use-pwa';
 import { disablePush, enablePush, isPushSupported, sendTestPush, syncPushSubscription } from '@/lib/push-notifications';
 
 type NavTab =
   | 'Dashboard'
   | 'Bookings'
+  | 'Finance'
   | 'Packages'
   | 'Gallery'
   | 'Activity Log'
@@ -138,6 +147,13 @@ export default function AdminDashboard() {
   } | null>(null);
   const [selectedPresetReason, setSelectedPresetReason] = useState(COMMON_REASONS[0]);
   const [customReasonText, setCustomReasonText] = useState('');
+  // Cancel: money given back to the client (recorded as a refund in Finance).
+  const [refundDraft, setRefundDraft] = useState('');
+  // Booking details: record a payment received (balance or any later payment).
+  const paymentAccounts = usePaymentMethods();
+  const [paymentDraft, setPaymentDraft] = useState<{ bookingId: string; amount: string; method: string; reference: string } | null>(null);
+  const [paymentSaving, setPaymentSaving] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
 
   // Telegram Notification Modal State
   const [telegramModalBooking, setTelegramModalBooking] = useState<Booking | null>(null);
@@ -224,6 +240,44 @@ export default function AdminDashboard() {
   const { checkForUpdates, clearPrivateCaches } = usePWA();
   const [checkingUpdate, setCheckingUpdate] = useState(false);
 
+  // Chime + live refresh when a push arrives while the dashboard is open.
+  const [soundOn, setSoundOn] = useState(() => isNotificationSoundEnabled());
+  useEffect(() => {
+    // Browsers only allow sound after the user has interacted with the page.
+    const unlock = () => unlockNotificationSound();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; title?: string; body?: string; tag?: string | null } | null;
+      if (data?.type !== 'HAWI_PUSH') return;
+      if (isNotificationSoundEnabled()) void playNotificationSound();
+      showToast(`🔔 ${data.title ?? 'New booking'}${data.body ? ` — ${data.body}` : ''}`);
+      if (data.tag?.startsWith('booking-')) void refreshBookings();
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [showToast]);
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    setNotificationSoundEnabled(next);
+    if (next) void playNotificationSound();
+  };
+
+  const handleTestSound = async () => {
+    unlockNotificationSound();
+    const played = await playNotificationSound();
+    if (!played) showToast('⚠️ Your browser blocked the sound. Click anywhere on the page and try again.');
+  };
+
   const handleTestPushNotification = async () => {
     try {
       const delivered = await sendTestPush();
@@ -295,9 +349,17 @@ export default function AdminDashboard() {
         ? customReasonText.trim() || 'Date unavailable / payment unverified'
         : selectedPresetReason;
 
+    const refund = action === 'Cancelled' ? Math.max(0, Number(refundDraft) || 0) : 0;
+    if (refund > (booking.amountReceived ?? 0)) {
+      showToast(`⚠️ The refund can't be more than ${formatCurrency(booking.amountReceived ?? 0)} received.`);
+      return;
+    }
+    setRefundDraft('');
+
     // Update status and save reason
     const updated = updateBooking(booking.id, {
       status: action,
+      refundAmount: refund || undefined,
       rejectionReason: action === 'Rejected' ? effectiveReason : undefined,
       cancellationReason: action === 'Cancelled' ? effectiveReason : undefined,
       notificationStatus: { notified: false },
@@ -437,14 +499,18 @@ export default function AdminDashboard() {
   const galleryTrashCount = managedGallery.filter((g) => g.deletedAt).length;
 
   // Monthly income estimate (Confirmed + Completed)
-  const monthlyIncome = useMemo(() => {
-    return bookings
-      .filter((b) => b.status === 'Confirmed' || b.status === 'Completed')
-      .reduce((sum, b) => {
-        const num = b.priceNumeric || parseInt(b.packagePrice.replace(/[^0-9]/g, ''), 10) || 0;
-        return sum + num;
-      }, 0);
-  }, [bookings]);
+  // Revenue received this month: the same figure as Finance (verified payments − refunds, Addis time).
+  const [monthlyIncome, setMonthlyIncome] = useState<number | null>(null);
+  useEffect(() => {
+    if (user?.role === 'Staff') return;
+    const fetchIncome = () =>
+      apiRequest<{ periods: { month: { total: number } } }>('/api/admin/finance')
+        .then((d) => setMonthlyIncome(d.periods.month.total))
+        .catch(() => setMonthlyIncome(null));
+    void fetchIncome();
+    window.addEventListener(DATA_CHANGED_EVENT, fetchIncome);
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, fetchIncome);
+  }, [user?.role]);
 
   // Upcoming confirmed events
   const upcomingEvents = useMemo(() => {
@@ -484,6 +550,8 @@ export default function AdminDashboard() {
   const sidebarItems: Array<{ id: NavTab; label: string; icon: React.ElementType; badge?: number | string }> = [
     { id: 'Dashboard', label: t('admin.nav.dashboard'), icon: LayoutDashboard },
     { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: pendingCount > 0 ? pendingCount : notNotifiedCount > 0 ? `${notNotifiedCount} unnotified` : undefined },
+    // Revenue is not shown to staff accounts (the API refuses them too).
+    ...(user?.role !== 'Staff' ? [{ id: 'Finance' as NavTab, label: t('admin.nav.finance'), icon: Banknote }] : []),
     {
       id: 'Packages',
       label: t('admin.nav.packages'),
@@ -911,7 +979,7 @@ export default function AdminDashboard() {
 
                 <div className="mt-4">
                   <div className="font-serif text-2xl sm:text-3xl font-bold text-[var(--gold-text)] tabular-nums">
-                    {formatCurrency(monthlyIncome)}
+                    {monthlyIncome === null ? '—' : formatCurrency(monthlyIncome)}
                   </div>
                   <div className="text-xs text-[var(--text-muted)] mt-1">
                     {t('admin.metrics.incomeSub')}
@@ -1327,6 +1395,8 @@ export default function AdminDashboard() {
         )}
 
         {/* ==================== 5. ACTIVITY LOG VIEW ==================== */}
+        {activeTab === 'Finance' && <FinanceView canRecord={user?.role === 'Studio Owner' || user?.role === 'Receptionist'} />}
+
         {activeTab === 'Activity Log' && (
           <ActivityLogView />
         )}
@@ -1484,6 +1554,40 @@ export default function AdminDashboard() {
                     Permission is requested only upon turning this on. Telegram remains the primary notification channel.
                   </span>
                 </div>
+
+                {/* Notification sound */}
+                <div className="pt-4 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[var(--text)] flex items-center gap-2">
+                      {soundOn ? <Volume2 className="w-4 h-4 text-[var(--gold)]" /> : <VolumeX className="w-4 h-4 text-[var(--text-muted)]" />}
+                      <span>Play a sound</span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      Chime when a new booking arrives while this dashboard is open. When it is closed, your phone or computer plays its
+                      own notification sound.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleTestSound}
+                      className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--card-subtle)] hover:bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] hover:border-[var(--gold)]/50 transition-colors flex items-center gap-1.5"
+                    >
+                      <Volume2 className="w-3.5 h-3.5 text-[var(--gold)]" />
+                      <span>Test sound</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={soundOn}
+                      aria-label="Play a sound for new bookings"
+                      onClick={toggleSound}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${soundOn ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600'}`}
+                    >
+                      <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform ${soundOn ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {/* Maintenance & Reset */}
@@ -1589,6 +1693,26 @@ export default function AdminDashboard() {
                   ))}
                 </select>
               </div>
+
+              {reasonModalTarget.action === 'Cancelled' && (reasonModalTarget.booking.amountReceived ?? 0) > 0 && (
+                <div className="space-y-1">
+                  <label className="font-semibold text-[var(--text)]" htmlFor="refund-amount">Refund to client (Birr)</label>
+                  <input
+                    id="refund-amount"
+                    type="number"
+                    min={0}
+                    max={reasonModalTarget.booking.amountReceived}
+                    inputMode="numeric"
+                    value={refundDraft}
+                    onChange={(e) => setRefundDraft(e.target.value)}
+                    placeholder="0 = no refund"
+                    className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-[var(--text)] font-mono"
+                  />
+                  <p className="text-[10px] text-[var(--text-muted)]">
+                    Received so far: {formatCurrency(reasonModalTarget.booking.amountReceived ?? 0)}. A refund lowers revenue in Finance by that amount.
+                  </p>
+                </div>
+              )}
 
               {selectedPresetReason === 'Other reason' && (
                 <div className="space-y-1">
@@ -1896,6 +2020,138 @@ export default function AdminDashboard() {
                 </p>
               </div>
             )}
+
+            {/* Payments: what was received, what is left, and recording a new payment */}
+            <div className="p-4 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-semibold text-[var(--text)] uppercase tracking-wider">Payments</div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)]">
+                  {(selectedBooking.paymentStatus ?? 'unpaid').replace(/_/g, ' ')}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="p-2 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
+                  <div className="text-[10px] text-[var(--text-muted)]">Received</div>
+                  <div className="font-bold text-[var(--text)] tabular-nums">{formatCurrency(selectedBooking.amountReceived ?? 0)}</div>
+                </div>
+                <div className="p-2 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
+                  <div className="text-[10px] text-[var(--text-muted)]">Package price</div>
+                  <div className="font-bold text-[var(--text)] tabular-nums">{formatCurrency(selectedBooking.priceNumeric)}</div>
+                </div>
+                <div className="p-2 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
+                  <div className="text-[10px] text-[var(--text-muted)]">Remaining</div>
+                  <div className="font-bold text-[var(--text)] tabular-nums">
+                    {formatCurrency(Math.max(0, selectedBooking.priceNumeric - (selectedBooking.amountReceived ?? 0)))}
+                  </div>
+                </div>
+              </div>
+              {(selectedBooking.amountAwaiting ?? 0) > 0 && (
+                <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                  {formatCurrency(selectedBooking.amountAwaiting ?? 0)} deposit submitted by the client is waiting for you to confirm it.
+                </p>
+              )}
+
+              {['Confirmed', 'Completed'].includes(selectedBooking.status) &&
+                user?.role !== 'Staff' &&
+                (paymentDraft === null || paymentDraft.bookingId !== selectedBooking.id ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaymentError('');
+                      setPaymentDraft({
+                        bookingId: selectedBooking.id,
+                        amount: String(Math.max(0, selectedBooking.priceNumeric - (selectedBooking.amountReceived ?? 0)) || ''),
+                        method: 'cash',
+                        reference: ''
+                      });
+                    }}
+                    className="w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-bold text-black bg-gradient-to-r from-[#D4AF37] to-[#AA771C] hover:opacity-90"
+                  >
+                    + Record payment received
+                  </button>
+                ) : (
+                  <div className="space-y-2 pt-1 border-t border-[var(--border)]">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2">
+                      <label className="block">
+                        <span className="block text-[10px] font-semibold text-[var(--text-muted)] mb-1">Amount (Birr)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          inputMode="numeric"
+                          aria-label="Payment amount"
+                          value={paymentDraft.amount}
+                          onChange={(e) => setPaymentDraft({ ...paymentDraft, amount: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-[var(--text)] font-mono"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="block text-[10px] font-semibold text-[var(--text-muted)] mb-1">Paid by</span>
+                        <select
+                          aria-label="Payment method"
+                          value={paymentDraft.method}
+                          onChange={(e) => setPaymentDraft({ ...paymentDraft, method: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-[var(--text)]"
+                        >
+                          <option value="cash">Cash (in studio)</option>
+                          {paymentAccounts.map((a) => (
+                            <option key={a.provider} value={a.provider}>{a.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="block text-[10px] font-semibold text-[var(--text-muted)] mb-1">Reference (optional)</span>
+                        <input
+                          aria-label="Payment reference"
+                          value={paymentDraft.reference}
+                          maxLength={128}
+                          onChange={(e) => setPaymentDraft({ ...paymentDraft, reference: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-[var(--text)] font-mono"
+                        />
+                      </label>
+                    </div>
+                    {paymentError && <p role="alert" className="text-[11px] text-red-600 dark:text-red-400">{paymentError}</p>}
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentDraft(null)}
+                        className="px-3 py-2 rounded-xl text-xs font-semibold border border-[var(--border)] text-[var(--text-muted)]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={paymentSaving}
+                        onClick={async () => {
+                          const amount = Number(paymentDraft.amount);
+                          if (!Number.isFinite(amount) || amount <= 0) {
+                            setPaymentError('Enter an amount greater than 0.');
+                            return;
+                          }
+                          setPaymentSaving(true);
+                          setPaymentError('');
+                          try {
+                            const updated = await recordBookingPayment(selectedBooking.id, {
+                              amount,
+                              method: paymentDraft.method,
+                              referenceNumber: paymentDraft.reference.trim() || undefined
+                            });
+                            setSelectedBooking(updated);
+                            setPaymentDraft(null);
+                            showToast(`Recorded ${formatCurrency(amount)} for ${updated.bookingCode}.`);
+                          } catch (err) {
+                            setPaymentError(err instanceof Error ? err.message : 'Could not record the payment.');
+                          } finally {
+                            setPaymentSaving(false);
+                          }
+                        }}
+                        className="px-3.5 py-2 rounded-xl text-xs font-bold text-black bg-gradient-to-r from-[#D4AF37] to-[#AA771C] hover:opacity-90 disabled:opacity-50"
+                      >
+                        {paymentSaving ? 'Saving…' : 'Save payment'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
 
             {/* Payment Screenshot Preview */}
             <div className="space-y-2">

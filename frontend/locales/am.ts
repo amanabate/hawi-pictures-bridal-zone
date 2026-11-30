@@ -373,6 +373,7 @@ export const am: TranslationSchema = {
     nav: {
       dashboard: 'ዳሽቦርድ',
       bookings: 'ቀጠሮዎች',
+      finance: 'ፋይናንስ',
       packages: 'ፓኬጆች',
       gallery: 'ጋለሪ',
       activityLog: 'የድርጊት መዝገብ',
@@ -385,8 +386,8 @@ export const am: TranslationSchema = {
       pendingSub: 'ደረሰኝ ማረጋገጫ የሚጠብቁ',
       upcomingTitle: 'ቀጣይ ሰርጎች',
       upcomingSub: 'በሚቀጥሉት 30 ቀናት',
-      incomeTitle: 'የተረጋገጠ ገቢ',
-      incomeSub: 'የተከፈለ ቅድመ ክፍያ',
+      incomeTitle: 'የዚህ ወር ገቢ',
+      incomeSub: 'የተቀበለው ገንዘብ · ፋይናንስን ይመልከቱ',
     },
     table: {
       title: 'የቅርብ ጊዜ ቀጠሮዎች እና ጥያቄዎች',

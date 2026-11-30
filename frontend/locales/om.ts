@@ -373,6 +373,7 @@ export const om: TranslationSchema = {
     nav: {
       dashboard: 'Daashboordii',
       bookings: 'Qabannaawwan',
+      finance: 'Faayinaansii',
       packages: 'Paakeejjiiwwan',
       gallery: 'Gaalarii',
       activityLog: 'Galmee Gochaa',
@@ -385,8 +386,8 @@ export const om: TranslationSchema = {
       pendingSub: 'Mirkaneessa nagahee kan eegu',
       upcomingTitle: 'Cidha Dhufuuf Jiru',
       upcomingSub: 'Guyyoota 30 keessatti',
-      incomeTitle: 'Galii Mirkanaa\'e',
-      incomeSub: 'Qabsiisa kaffalame',
+      incomeTitle: 'Galii Ji\'a Kanaa',
+      incomeSub: 'Maallaqa argame · Faayinaansii ilaali',
     },
     table: {
       title: 'Qabannaawwan Yeroo Dhiyoo',

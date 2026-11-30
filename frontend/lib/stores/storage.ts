@@ -34,6 +34,12 @@ export interface Booking {
   notificationStatus?: NotificationStatus;
   createdAt: string;
   adminNotes?: string;
+  /** unpaid · deposit_submitted · deposit_paid · fully_paid · refunded (from the server). */
+  paymentStatus?: string;
+  /** Money received so far: verified deposits + balance payments − refunds (Birr). */
+  amountReceived?: number;
+  /** Submitted deposits not yet verified (Birr). */
+  amountAwaiting?: number;
 }
 
 /** Server snapshot / signed-out state: the admin booking list is never public. */
@@ -89,6 +95,8 @@ interface ApiBooking {
   admin_private_notes: string | null;
   screenshot_url: string | null;
   created_at: string;
+  payment_status?: string;
+  payments?: Array<{ kind: 'deposit' | 'balance' | 'refund'; amount: number | string; status: 'submitted' | 'verified' | 'rejected' }>;
 }
 
 const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -122,6 +130,13 @@ export function bookingFromApi(b: ApiBooking): Booking {
       : { notified: false },
     createdAt: b.created_at,
     adminNotes: b.admin_private_notes ?? undefined,
+    paymentStatus: b.payment_status,
+    amountReceived: (b.payments ?? [])
+      .filter((p) => p.status === 'verified')
+      .reduce((sum, p) => sum + (p.kind === 'refund' ? -Number(p.amount) : Number(p.amount)), 0),
+    amountAwaiting: (b.payments ?? [])
+      .filter((p) => p.status === 'submitted' && p.kind !== 'refund')
+      .reduce((sum, p) => sum + Number(p.amount), 0),
   };
 }
 
@@ -154,6 +169,8 @@ function patchBooking(id: string, body: Record<string, unknown>, optimistic: Par
 // ------------------------------------------------------------- public API
 
 export const subscribeBookings = store.subscribe;
+/** Reloads bookings from the server (e.g. when a new-booking push arrives). */
+export const refreshBookings = () => store.reload();
 export const getBookings = store.getSnapshot;
 
 export interface NewStudioBooking {
@@ -168,6 +185,8 @@ export interface NewStudioBooking {
   paymentMethodLabel: string;
   referenceNumber?: string;
   status: 'pending' | 'confirmed';
+  /** Confirmed only: deposit actually received now (Birr; 0 = nothing yet). */
+  depositPaid?: number;
   notes?: string;
   assignedStaff?: string[];
   language: 'en' | 'om' | 'am';
@@ -196,11 +215,30 @@ export async function createStudioBooking(input: NewStudioBooking): Promise<Book
       paymentMethodLabel: input.paymentMethodLabel,
       referenceNumber: input.referenceNumber || null,
       status: input.status,
+      ...(input.status === 'confirmed' && input.depositPaid !== undefined ? { depositPaid: input.depositPaid } : {}),
       assignedStaff: input.assignedStaff?.length ? input.assignedStaff : null,
     },
   });
   const booking = bookingFromApi(saved);
   store.set([booking, ...store.getSnapshot()]);
+  notifyDataChanged();
+  return booking;
+}
+
+/**
+ * Records money received for a booking (balance or any later payment) as a
+ * verified payment. Resolves with the updated booking; Finance updates too.
+ */
+export async function recordBookingPayment(
+  id: string,
+  payment: { amount: number; method: string; referenceNumber?: string }
+): Promise<Booking> {
+  const saved = await apiRequest<ApiBooking>(`/api/admin/bookings/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: { action: 'record_balance', amount: payment.amount, method: payment.method, referenceNumber: payment.referenceNumber || undefined },
+  });
+  const booking = bookingFromApi(saved);
+  store.set(replaceBooking(store.getSnapshot(), booking));
   notifyDataChanged();
   return booking;
 }
@@ -212,6 +250,8 @@ export interface UpdateBookingOptions {
   adminNotes?: string;
   assignedStaff?: string[];
   notificationStatus?: NotificationStatus;
+  /** When cancelling: money given back to the client (recorded as a refund). */
+  refundAmount?: number;
 }
 
 const STATUS_ACTIONS: Partial<Record<Booking['status'], string>> = {
@@ -229,7 +269,11 @@ export function updateBooking(id: string, updates: UpdateBookingOptions): Bookin
     const action = STATUS_ACTIONS[updates.status];
     if (!action) throw new Error(`Status ${updates.status} cannot be set manually.`);
     const reason = updates.status === 'Rejected' ? updates.rejectionReason : updates.cancellationReason;
-    return patchBooking(id, { action, reason, adminNotes: updates.adminNotes }, optimistic);
+    return patchBooking(
+      id,
+      { action, reason, adminNotes: updates.adminNotes, ...(updates.refundAmount ? { refundAmount: updates.refundAmount } : {}) },
+      optimistic
+    );
   }
   if (updates.assignedStaff) {
     return patchBooking(id, { action: 'assign_staff', staffNames: updates.assignedStaff }, optimistic);

@@ -338,6 +338,7 @@ export interface TranslationSchema {
     nav: {
       dashboard: string;
       bookings: string;
+      finance: string;
       packages: string;
       gallery: string;
       activityLog: string;

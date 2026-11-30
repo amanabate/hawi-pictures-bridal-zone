@@ -75,6 +75,8 @@ Route::prefix('admin')->group(function () {
 
             Route::get('activity-log', Admin\ActivityLogController::class);
             Route::get('reports', Admin\ReportController::class);
+            Route::get('finance', Admin\FinanceController::class);
+            Route::get('finance/payments', Admin\PaymentLedgerController::class);
         });
 
         Route::middleware('role:owner')->group(function () {

@@ -46,12 +46,19 @@ export default function AdminBookingForm({ onClose, onCreated }: { onClose: () =
   const [payment, setPayment] = useState('cash');
   const [reference, setReference] = useState('');
   const [status, setStatus] = useState<'pending' | 'confirmed'>('confirmed');
+  // Confirmed only: what the client actually paid now. null = the package deposit.
+  const [paidDraft, setPaidDraft] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [staff, setStaff] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const selectedPackage = packages.find((p) => p.id === (packageId || packages[0]?.id));
+  // Same rule as the server: the package's own deposit, otherwise 30% of the price.
+  const packageDeposit = selectedPackage
+    ? Number(String(selectedPackage.depositAmount ?? '').replace(/[^0-9.]/g, '')) || Math.round(selectedPackage.price * 0.3)
+    : 0;
+  const paidValue = paidDraft ?? String(packageDeposit);
   const paymentOptions = useMemo(
     () => [{ value: 'cash', label: 'Cash (in studio)' }, ...accounts.map((a) => ({ value: a.provider, label: a.name }))],
     [accounts]
@@ -75,6 +82,11 @@ export default function AdminBookingForm({ onClose, onCreated }: { onClose: () =
     }
     if (!selectedPackage) return setError('Choose a package.');
     if (!eventDate) return setError('Choose the event date on the calendar.');
+    const paid = Number(paidValue);
+    if (status === 'confirmed' && (!Number.isFinite(paid) || paid < 0)) return setError('Enter the amount received (0 or more).');
+    if (status === 'confirmed' && selectedPackage && paid > selectedPackage.price) {
+      return setError(`The amount received can't be more than the package price (${selectedPackage.price.toLocaleString('en-US')} Birr).`);
+    }
 
     setSaving(true);
     try {
@@ -88,6 +100,7 @@ export default function AdminBookingForm({ onClose, onCreated }: { onClose: () =
         paymentMethodLabel: paymentOptions.find((o) => o.value === payment)?.label ?? payment,
         referenceNumber: reference.trim() || undefined,
         status,
+        depositPaid: status === 'confirmed' ? paid : undefined,
         notes: notes.trim() || undefined,
         assignedStaff: staff,
         language
@@ -164,7 +177,10 @@ export default function AdminBookingForm({ onClose, onCreated }: { onClose: () =
               </div>
               <div>
                 <label className={labelClass} htmlFor="ab-package">Package *</label>
-                <select id="ab-package" className={inputClass} value={selectedPackage?.id ?? ''} onChange={(e) => setPackageId(e.target.value)}>
+                <select id="ab-package" className={inputClass} value={selectedPackage?.id ?? ''} onChange={(e) => {
+                  setPackageId(e.target.value);
+                  setPaidDraft(null);
+                }}>
                   {packages.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.nameEnglish || p.name} — {p.priceDisplay}
@@ -207,8 +223,46 @@ export default function AdminBookingForm({ onClose, onCreated }: { onClose: () =
                     </button>
                   ))}
                 </div>
-                {status === 'pending' && (
-                  <p className="text-[10px] text-[var(--text-muted)] mt-1">Pending bookings expire automatically if not confirmed in time.</p>
+                {status === 'pending' ? (
+                  <p className="text-[10px] text-[var(--text-muted)] mt-1">
+                    No payment is recorded yet. When you confirm it later, the package deposit ({packageDeposit.toLocaleString('en-US')} Birr) is recorded as received.
+                    Pending bookings expire automatically if not confirmed in time.
+                  </p>
+                ) : (
+                  <div className="mt-2">
+                    <label className={labelClass} htmlFor="ab-paid">Amount received now (Birr)</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="ab-paid"
+                        type="number"
+                        min={0}
+                        step="1"
+                        inputMode="numeric"
+                        className={`${inputClass} font-mono`}
+                        value={paidValue}
+                        onChange={(e) => setPaidDraft(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {[
+                        { label: `Deposit ${packageDeposit.toLocaleString('en-US')}`, value: packageDeposit },
+                        { label: `Full price ${(selectedPackage?.price ?? 0).toLocaleString('en-US')}`, value: selectedPackage?.price ?? 0 },
+                        { label: 'Nothing yet', value: 0 }
+                      ].map((o) => (
+                        <button
+                          key={o.label}
+                          type="button"
+                          onClick={() => setPaidDraft(String(o.value))}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors ${
+                            Number(paidValue) === o.value ? 'bg-[var(--gold)] text-black border-[var(--gold)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                          }`}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-[var(--text-muted)] mt-1">Counted as revenue today in Finance.</p>
+                  </div>
                 )}
               </div>
             </div>

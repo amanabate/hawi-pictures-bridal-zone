@@ -104,7 +104,7 @@ Never enable it on a live studio: the reset deletes all bookings.
 | Create packages, change prices, trash or delete packages | ✓ | | |
 | Manage gallery | ✓ | ✓ | |
 | Change studio phone numbers and deposit accounts (Settings) | ✓ | view only | |
-| Activity log, reports, CSV export | ✓ | ✓ | |
+| Activity log, reports, CSV export, Finance | ✓ | ✓ | |
 
 All rules are enforced by the API.
 
@@ -141,6 +141,8 @@ Admin (send `Authorization: Bearer <token>`):
 | GET, POST, PATCH | `/api/admin/packages`; PATCH, DELETE `/api/admin/packages/{id}` |
 | GET, POST, PATCH | `/api/admin/gallery`; PATCH `/api/admin/gallery/{id}` |
 | GET | `/api/admin/activity-log`, `/api/admin/reports` (`?export=csv`) |
+| GET | `/api/admin/finance` (revenue today / week / month / year, history, by method, awaiting, to collect) |
+| GET | `/api/admin/finance/payments?tab=pending\|completed` (`search`, `state`, `bookingStatus`, `method`, `from`, `to`, `page`, `perPage` 10/25/50): bookings classified from their payments — received < price → pending, received ≥ price → completed |
 | GET, PUT, POST, DELETE | `/api/admin/schedule`, `/api/admin/schedule/limit` (owner), `/api/admin/schedule/closed-dates[/{date}]`, `/api/admin/schedule/day-limits/{date}` (owner) |
 | PUT | `/api/admin/settings` (booking policies), `/api/admin/studio-contact` (phone numbers and deposit accounts; owner) |
 | GET, POST | `/api/cron/expire-bookings` (needs `Authorization: Bearer $CRON_SECRET`; only for external schedulers) |
@@ -156,12 +158,17 @@ Admin (send `Authorization: Bearer <token>`):
   or if the event date passes unconfirmed.
 - Booking codes are `HAWI-<year>-<sequence>`. A deposit is snapshotted at booking time (30% unless the
   package defines one). Duplicate payment reference numbers are flagged.
+- Payments: received = verified deposits + balance payments − refunds. Finance → Pending Payments lists
+  pending/confirmed/completed bookings with received < package price (unpaid or partially paid); Completed
+  Payments lists received ≥ price (paid in full or overpaid). Payments can be recorded on confirmed or completed
+  bookings only (a pending booking's submitted deposit counts once it is confirmed), and a transaction
+  reference can be recorded only once.
 - The activity log is append-only.
 
 ## Tests
 
 ```bash
-cd backend && php artisan test     # 71 feature tests against MySQL database `hawi_test`
+cd backend && php artisan test     # 75 feature tests against MySQL database `hawi_test`
 cd frontend && npm run build       # type check + production build
 cd frontend && npm run lint
 ```
