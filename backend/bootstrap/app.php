@@ -28,6 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['role' => EnsureRole::class]);
+        // This is an API: unauthenticated requests get a JSON 401, never a redirect to a login page
+        // (there is no "login" route, so building that redirect would fail with a 500).
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/admin');
         // Requests arrive through the Next.js proxy; trust it for client IPs (rate limiting).
         $middleware->trustProxies(at: ['127.0.0.1', '::1']);
     })
