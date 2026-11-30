@@ -285,17 +285,19 @@ export const om: TranslationSchema = {
     telegramPlaceholder: '@username (fkn. @abebe_k)',
     telegramHint: 'Haala qabannaa fi beellama yeroodhaa gara yerootti isin beeksisuuf gargaara.',
     phoneOnlyCheckbox: 'Telegiraamii hin qabu (Bilbila qofaan na qunnamaa)',
-    dateSectionTitle: '2. Guyyaa Cidhaa Filachuu & Humna Waraabsaa',
+    dateSectionTitle: '2. Guyyaa Cidhaa Filachuu',
     selectDateLabel: 'Guyyaa Cidhaa (Wedding / Melse)',
-    timeSectionTitle: '3. Yeroo Guyyaa / Kutaa Sirnaa',
-    morningLabel: 'Ganama (Qophii & Sirna Eebbaa)',
-    morningDesc: 'Miidhagina rifeensaa, make-up fi sirna ganamaa waraabuu.',
-    afternoonLabel: 'Waaree Booda (Bataskaana & Suuraa Paarkii)',
-    afternoonDesc: 'Suuraa paarkii fi adeemsa konkolaataa misirrootaa.',
-    eveningLabel: 'Galgala (Sirna Galmaa & Raawwii)',
-    eveningDesc: 'Seensa galmaa, kukkuttaa keekii fi sirna nyaataa.',
-    fullDayLabel: 'Guyyaa Guutuu (Ganamaa hanga Galgalaa)',
-    fullDayDesc: 'Gareen keenya ganama hanga halkanitti guutummaatti isin faana jiraata.',
+    calendar: {
+      available: 'Banaa',
+      full: 'Guutameera',
+      closed: 'Cufaa',
+      unavailable: 'Hin argamu',
+      previousMonth: 'Ji\'a darbe',
+      nextMonth: 'Ji\'a itti aanu',
+      loading: 'Guyyoota banaa fe\'aa jira…',
+      pickDate: 'Guyyaa keessan filachuuf guyyaa magariisa tuqaa.',
+      selectedDate: 'Guyyaa filatame',
+    },
     morningFullWarning: 'Yeroon ganamaa guyyaa kanatti guutameera.',
     afternoonFullWarning: 'Yeroon waaree boodaa guyyaa kanatti guutameera.',
     eveningFullWarning: 'Yeroon galgalaa guyyaa kanatti guutameera.',
@@ -325,6 +327,8 @@ export const om: TranslationSchema = {
     offlineSubmitMessage: 'Toora irra hin jirtu. Qabannaa keessan erguuf tooraan wal-qunnamsiisaa.',
     securityNote: 'Qabannaan keessan battalatti mirkanaa\'a. Nagaheen kaffaltii sa\'aatii 2-4 keessatti ilaalama.',
     errors: {
+      dateFull: 'Guyyaan kun guutummaatti qabameera. Maaloo guyyaa biraa filadhaa.',
+      dateClosed: 'Istuudiyoon guyyaa kana cufaadha. Maaloo guyyaa biraa filadhaa.',
       enterName: 'Maaloo maqaa keessan guutuu galchaa (Misirroo lamaanii).',
       enterPhone: 'Maaloo lakkoofsa bilbilaa sirrii ta\'e galchaa.',
       validPhone: 'Lakkoofsa bilbilaa Itoophiyaa sirrii galchaa: lakkoofsa 9 kan 9n jalqabu (912 345 678) ykn lakkoofsa 10 kan 09n jalqabu (0912 345 678).', // REVIEW
@@ -346,13 +350,12 @@ export const om: TranslationSchema = {
       summaryTitle: 'Cuunfaa Qabannaa',
       packageLabel: 'Paakeejjii',
       dateLabel: 'Guyyaa Cidhaa',
-      periodLabel: 'Kutaa Guyyaa',
       telegramLabel: 'Telegiraamii',
       phoneOnlyLabel: 'Bilbila Qofaan',
       depositLabel: 'Qabsiisa Barbaachisu',
       statusLabel: 'Haala Qabannaa',
       reviewingReceipt: 'Eeggachaa Jira (Nagaheen Gamaaggamaa Jira)',
-      viewAdminButton: 'Gara Fuula Bulchiinsaatti →',
+      checkStatusButton: 'Haala Qabannaa Ilaali →',
       closeButton: 'Cufii Gara Jalqabaatti Deebi\'i',
     },
   },
@@ -423,6 +426,10 @@ export const om: TranslationSchema = {
       customNoteLabel: 'Ibsa Dabalataa',
       customNotePlaceholder: 'Waan sirreeffamuu qabu ykn guyyaa biroo ibsaa...',
       confirmButton: 'Kufaa Gochuu Mirkaneessi',
+      cancelTitle: 'Qabannaa Haquu',
+      cancelSubtitle: 'Sababa qabannaan kun itti haqame filadhaa. Kun ergaa maamilaatiif ergamu keessatti ni hammatama.',
+      cancelReasonLabel: 'Sababa Haqameef',
+      confirmCancelButton: 'Haquu Mirkaneessi',
       cancelButton: 'Dhiisi',
       reasons: {
         paymentNotReceived: 'Kaffaltiin hin qaqqabne',
@@ -520,8 +527,8 @@ export const om: TranslationSchema = {
     fullDay: 'Guyyaa Guutuu',
   },
   telegram: {
-    confirmedTemplate: 'Akkam {name}, qabannaan cidha keessanii {code} Hawi Pictures & Bridal Zone waliin paakeejjii {package} guyyaa {date} ({period}) MIRKANAA\'EERA! Gareen keenya qophii eegaleera. Odeeffannoof 0988018016 bilbilaa.', // REVIEW
-    rejectedTemplate: 'Akkam {name}, qabannaa keessan {code} kan guyyaa {date}: Qabannaan keessan kufaa ta\'eera. Sababni: {reason}. Guyyaa biraa marsariitii keenya irratti filachuu dandeessu yookiin 0988018016 bilbilaa.', // REVIEW
+    confirmedTemplate: 'Akkam {name}, qabannaan cidha keessanii {code} Hawi Pictures & Bridal Zone waliin paakeejjii {package} guyyaa {date} ({period}) MIRKANAA\'EERA! Gareen keenya qophii eegaleera. Odeeffannoof {phone} bilbilaa.', // REVIEW
+    rejectedTemplate: 'Akkam {name}, qabannaa keessan {code} kan guyyaa {date}: Qabannaan keessan kufaa ta\'eera. Sababni: {reason}. Guyyaa biraa marsariitii keenya irratti filachuu dandeessu yookiin {phone} bilbilaa.', // REVIEW
   },
   notFound: {
     badge: '404 - Hin Argamne',

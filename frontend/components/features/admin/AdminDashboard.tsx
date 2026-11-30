@@ -58,7 +58,7 @@ import {
   useManagedGallery,
   useActivityLogs
 } from '@/lib/data-store';
-import { formatTelegramMessage, buildTelegramUrl, STAFF_ROSTER, TELEGRAM_TEMPLATES } from '@/lib/client-messages';
+import { formatTelegramMessage, formatConfirmedMessage, buildTelegramUrl, STAFF_ROSTER, TELEGRAM_TEMPLATES } from '@/lib/client-messages';
 import { API_ERROR_EVENT } from '@/lib/api-client';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
@@ -67,6 +67,7 @@ import PackagesManager from './PackagesManager';
 import GalleryManager from './GalleryManager';
 import ActivityLogView from './ActivityLogView';
 import StudioContactSettings from './StudioContactSettings';
+import ScheduleSettings from './ScheduleSettings';
 import { usePWA } from '@/lib/use-pwa';
 import { disablePush, enablePush, isPushSupported, sendTestPush, syncPushSubscription } from '@/lib/push-notifications';
 
@@ -259,10 +260,13 @@ export default function AdminDashboard() {
   const handleConfirm = (id: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
     updateBookingStatus(id, 'Confirmed', `Confirmed by ${currentRole}`);
+    const target = selectedBooking?.id === id ? selectedBooking : bookings.find((b) => b.id === id);
     if (selectedBooking && selectedBooking.id === id) {
       setSelectedBooking({ ...selectedBooking, status: 'Confirmed' });
     }
-    showToast(`Booking ${id} marked as Confirmed!`);
+    showToast(`Booking ${target?.bookingCode ?? id} marked as Confirmed!`);
+    // Offer to tell the client right away, as after a rejection or cancellation.
+    if (target) handleOpenTelegramModal({ ...target, status: 'Confirmed' });
   };
 
   const handleStartReject = (booking: Booking, e?: React.MouseEvent) => {
@@ -319,7 +323,9 @@ export default function AdminDashboard() {
     const lang = booking.clientLanguage || 'en';
     const template = TELEGRAM_TEMPLATES[lang] || TELEGRAM_TEMPLATES.en;
     const reason = explicitReason || booking.rejectionReason || booking.cancellationReason || 'Requested slot unavailable / payment unverified';
-    const formatted = formatTelegramMessage(template, booking, reason);
+    const formatted = booking.status === 'Confirmed'
+      ? formatConfirmedMessage(lang, booking)
+      : formatTelegramMessage(template, booking, reason);
 
     setTelegramModalBooking(booking);
     setEditableTelegramMsg(formatted);
@@ -1218,7 +1224,7 @@ export default function AdminDashboard() {
                       <div className="text-xs text-[var(--text-muted)] space-y-1">
                         <div><strong className="text-[var(--text)]">Package:</strong> {b.packageName} ({b.packagePrice})</div>
                         <div><strong className="text-[var(--text)]">Event Date:</strong> {b.eventDate} · {b.timeOfDay}</div>
-                        <div><strong className="text-[var(--text)]">Venue:</strong> {b.venue}</div>
+                        <div><strong className="text-[var(--text)]">Venue:</strong> {b.venue || '—'}</div>
                         <div className="flex items-center gap-2">
                           <strong className="text-[var(--text)]">Telegram:</strong>
                           {b.telegramUsername ? (
@@ -1375,11 +1381,17 @@ export default function AdminDashboard() {
                 Studio & System Settings
               </h1>
               <p className="text-xs text-[var(--text-muted)] mt-1">
-                Manage the studio's phone numbers, deposit accounts and notifications.
+                Manage booking days, the studio's phone numbers, deposit accounts and notifications.
               </p>
             </div>
 
             <div className="space-y-6">
+              {/* Booking days: daily limit and closed days (customer calendar reads them) */}
+              <ScheduleSettings
+                canEditLimit={user?.role === 'Studio Owner'}
+                canCloseDays={user?.role === 'Studio Owner' || user?.role === 'Receptionist'}
+              />
+
               {/* Phone numbers & deposit accounts (owner edits; the public site reads them) */}
               <StudioContactSettings canEdit={user?.role === 'Studio Owner'} />
 
@@ -1532,19 +1544,19 @@ export default function AdminDashboard() {
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-5 shadow-2xl relative">
             <div className="space-y-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-red-500">
-                {t('admin.rejectModal.title')}
+                {t(reasonModalTarget.action === 'Cancelled' ? 'admin.rejectModal.cancelTitle' : 'admin.rejectModal.title')}
               </span>
               <h3 className="font-serif text-xl font-bold text-[var(--text)]">
                 {getStatusLabel(reasonModalTarget.action)}
               </h3>
               <p className="text-xs text-[var(--text-muted)]">
-                {t('admin.rejectModal.subtitle')}
+                {t(reasonModalTarget.action === 'Cancelled' ? 'admin.rejectModal.cancelSubtitle' : 'admin.rejectModal.subtitle')}
               </p>
             </div>
 
             <div className="space-y-3 text-xs">
               <div className="space-y-1">
-                <label className="font-semibold text-[var(--text)]">{t('admin.rejectModal.reasonLabel')}</label>
+                <label className="font-semibold text-[var(--text)]">{t(reasonModalTarget.action === 'Cancelled' ? 'admin.rejectModal.cancelReasonLabel' : 'admin.rejectModal.reasonLabel')}</label>
                 <select
                   value={selectedPresetReason}
                   onChange={(e) => setSelectedPresetReason(e.target.value)}
@@ -1585,7 +1597,7 @@ export default function AdminDashboard() {
                 onClick={handleConfirmReasonAndOpenNotify}
                 className="px-4 py-2 rounded-xl bg-red-600 text-white font-bold text-xs hover:bg-red-700 shadow-md"
               >
-                {t('admin.rejectModal.confirmButton')}
+                {t(reasonModalTarget.action === 'Cancelled' ? 'admin.rejectModal.confirmCancelButton' : 'admin.rejectModal.confirmButton')}
               </button>
             </div>
           </div>
@@ -1740,7 +1752,7 @@ export default function AdminDashboard() {
                 <div className="text-xs text-[var(--text-muted)]">Status:</div>
                 <div className="text-sm font-bold mt-0.5 text-[var(--text)] flex items-center gap-2">
                   <span>{selectedBooking.status}</span>
-                  {['Rejected', 'Cancelled', 'Expired'].includes(selectedBooking.status) && (
+                  {['Confirmed', 'Rejected', 'Cancelled', 'Expired'].includes(selectedBooking.status) && (
                     selectedBooking.notificationStatus?.notified ? (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3" />
@@ -1829,7 +1841,7 @@ export default function AdminDashboard() {
                 </div>
                 <div><strong className="text-[var(--text)]">Event Date:</strong> {selectedBooking.eventDate}</div>
                 <div><strong className="text-[var(--text)]">Time:</strong> {selectedBooking.timeOfDay}</div>
-                <div><strong className="text-[var(--text)]">Venue:</strong> {selectedBooking.venue}</div>
+                <div><strong className="text-[var(--text)]">Venue:</strong> {selectedBooking.venue || '—'}</div>
                 <div className="flex items-center gap-1.5 pt-1">
                   <strong className="text-[var(--text)]">Phone:</strong>
                   <a href={`tel:${selectedBooking.phone}`} className="text-[var(--gold-text)] font-mono font-bold hover:underline">

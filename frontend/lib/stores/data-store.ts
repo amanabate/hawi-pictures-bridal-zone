@@ -434,6 +434,9 @@ export function toPublicWeddingPackage(pkg: ManagedPackage): WeddingPackage {
   return {
     id: pkg.id,
     name: pkg.name,
+    nameEnglish: pkg.nameEnglish || undefined,
+    nameAfaanOromoo: pkg.nameAfaanOromoo || undefined,
+    nameAmharic: pkg.nameAmharic || undefined,
     tagline: pkg.tagline,
     price: pkg.price,
     priceDisplay: pkg.priceDisplay,

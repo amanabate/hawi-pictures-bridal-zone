@@ -1,4 +1,5 @@
-import { getPrimaryPhone } from '@/lib/studio-contact';
+import { translations } from '@/locales';
+import { formatPhone, getPrimaryPhone } from '@/lib/studio-contact';
 
 /**
  * Client messages the studio sends from the admin dashboard (Telegram), and the
@@ -65,7 +66,7 @@ export function formatTelegramMessage(
   msg = msg.replace(/\[Date\]/g, booking.eventDate);
   msg = msg.replace(/\[Status\]/g, (booking.status || '').toLowerCase());
   msg = msg.replace(/\[Reason\]/g, reason || 'Requested slot unavailable / payment unverified');
-  msg = msg.replace(/\[Phone\]/g, getPrimaryPhone());
+  msg = msg.replace(/\[Phone\]/g, formatPhone(getPrimaryPhone()));
   return msg;
 }
 
@@ -73,4 +74,22 @@ export function buildTelegramUrl(username: string, text: string): string {
   const cleanUser = username.trim().replace(/^@+/, '');
   const encodedText = encodeURIComponent(text);
   return `https://t.me/${cleanUser}?text=${encodedText}`;
+}
+
+/** "Your booking is confirmed" message in the client's language (locales: telegram.confirmedTemplate). */
+export function formatConfirmedMessage(
+  lang: 'en' | 'om' | 'am',
+  booking: { fullName: string; bookingCode: string; packageName: string; eventDate: string; timeOfDay: string }
+): string {
+  const template = (translations[lang] ?? translations.en).telegram.confirmedTemplate;
+  const values: Record<string, string> = {
+    name: booking.fullName,
+    code: booking.bookingCode,
+    package: booking.packageName,
+    date: booking.eventDate,
+    // "Afternoon (1:00 PM - 5:00 PM)" → "Afternoon"; the template already wraps it in brackets.
+    period: booking.timeOfDay.replace(/\s*\(.*\)\s*$/, ''),
+    phone: formatPhone(getPrimaryPhone()),
+  };
+  return template.replace(/\{(\w+)\}/g, (match, key) => values[key] ?? match);
 }

@@ -12,8 +12,9 @@ const inputClass =
 
 /**
  * Studio phone numbers and deposit accounts. The owner edits them here; the
- * public site (navbar, footer, booking form, packages, contact section,
- * offline page, call bar) reads the saved values.
+ * public site (navbar, footer, call bar, home page, packages, booking form,
+ * offline page) reads the saved values. Line titles on the site are translated,
+ * so only the numbers are editable; stored labels are kept as they are.
  */
 export default function StudioContactSettings({ canEdit }: { canEdit: boolean }) {
   const saved = useStudioContact();
@@ -63,22 +64,15 @@ export default function StudioContactSettings({ canEdit }: { canEdit: boolean })
             <span>Configured Studio Phone Numbers</span>
           </h3>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            Shown in the navbar, footer, call bar, contact section, packages, booking form and offline page.
+            Shown in the navbar, footer, mobile call bar, home page, packages, booking form and offline page. Line 1 is also used in client Telegram messages.
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {form.phones.map((phone, i) => (
             <div key={i} className="p-3.5 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-2">
-              <label className="block text-[11px] font-semibold text-[var(--text-muted)]">
-                {i === 0 ? 'Line 1 (main bookings line)' : 'Line 2'} label
-                <input
-                  className={`${inputClass} mt-1`}
-                  value={phone.label}
-                  maxLength={60}
-                  disabled={!canEdit}
-                  onChange={(e) => edit((c) => ((c.phones[i].label = e.target.value), c))}
-                />
-              </label>
+              <div className="text-xs font-bold text-[var(--text)]">
+                {i === 0 ? 'Line 1 · Studio & Bookings' : 'Line 2 · Bridal Salon & Gowns'}
+              </div>
               <label className="block text-[11px] font-semibold text-[var(--text-muted)]">
                 Phone number
                 <input

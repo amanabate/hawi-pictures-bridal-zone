@@ -252,15 +252,17 @@ export interface TranslationSchema {
     phoneOnlyCheckbox: string;
     dateSectionTitle: string;
     selectDateLabel: string;
-    timeSectionTitle: string;
-    morningLabel: string;
-    morningDesc: string;
-    afternoonLabel: string;
-    afternoonDesc: string;
-    eveningLabel: string;
-    eveningDesc: string;
-    fullDayLabel: string;
-    fullDayDesc: string;
+    calendar: {
+      available: string;
+      full: string;
+      closed: string;
+      unavailable: string;
+      previousMonth: string;
+      nextMonth: string;
+      loading: string;
+      pickDate: string;
+      selectedDate: string;
+    };
     morningFullWarning: string;
     afternoonFullWarning: string;
     eveningFullWarning: string;
@@ -290,6 +292,8 @@ export interface TranslationSchema {
     offlineSubmitMessage: string;
     securityNote: string;
     errors: {
+      dateFull: string;
+      dateClosed: string;
       enterName: string;
       enterPhone: string;
       validPhone: string;
@@ -311,13 +315,12 @@ export interface TranslationSchema {
       summaryTitle: string;
       packageLabel: string;
       dateLabel: string;
-      periodLabel: string;
       telegramLabel: string;
       phoneOnlyLabel: string;
       depositLabel: string;
       statusLabel: string;
       reviewingReceipt: string;
-      viewAdminButton: string;
+      checkStatusButton: string;
       closeButton: string;
     };
   };
@@ -388,6 +391,10 @@ export interface TranslationSchema {
       customNoteLabel: string;
       customNotePlaceholder: string;
       confirmButton: string;
+      cancelTitle: string;
+      cancelSubtitle: string;
+      cancelReasonLabel: string;
+      confirmCancelButton: string;
       cancelButton: string;
       reasons: {
         paymentNotReceived: string;

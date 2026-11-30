@@ -285,17 +285,19 @@ export const am: TranslationSchema = {
     telegramPlaceholder: '@username (ለምሳሌ @abebe_k)',
     telegramHint: 'የቀጠሮ ሁኔታን እና መረጃዎችን በቴሌግራም ለመላክ ይጠቅማል።',
     phoneOnlyCheckbox: 'የቴሌግራም አድራሻ የለኝም (በስልክ ብቻ ይደወልልኝ)',
-    dateSectionTitle: '2. የሰርግ ቀን መምረጫ እና የአቅም ማረጋገጫ',
+    dateSectionTitle: '2. የሰርግ ቀን መምረጫ',
     selectDateLabel: 'የሰርግ / የመልስ ቀን',
-    timeSectionTitle: '3. የቀኑ ክፍለ ጊዜ',
-    morningLabel: 'ጥዋት (ዝግጅት እና ምርቃት)',
-    morningDesc: 'የፀጉርና ሜካፕ ዝግጅት፣ እና የጥዋት ምርቃት ስነ-ስርዓት።',
-    afternoonLabel: 'ከሰዓት (ቤተክርስቲያን እና የፓርክ ፎቶ)',
-    afternoonDesc: 'የፓርክ ፎቶ ቀረጻ እና የሙሽሮች ጉዞ።',
-    eveningLabel: 'ምሽት (የሰርግ አዳራሽ ድግስ)',
-    eveningDesc: 'ወደ አዳራሽ መግባት፣ ኬክ መቁረጥ እና የእራት ስነ-ስርዓት።',
-    fullDayLabel: 'ሙሉ ቀን (ከጥዋት እስከ ምሽት)',
-    fullDayDesc: 'የሙሉ ቀን ዝግጅት ከጥዋት እስከ ማታ ድረስ ከባለሙያ ቡድናችን ጋር።',
+    calendar: {
+      available: 'ክፍት',
+      full: 'ሞልቷል',
+      closed: 'ዝግ',
+      unavailable: 'አይገኝም',
+      previousMonth: 'ያለፈው ወር',
+      nextMonth: 'የሚቀጥለው ወር',
+      loading: 'ክፍት ቀናትን በመጫን ላይ…',
+      pickDate: 'ቀንዎን ለመምረጥ አረንጓዴ ቀን ይንኩ።',
+      selectedDate: 'የተመረጠው ቀን',
+    },
     morningFullWarning: 'የጥዋቱ ክፍለ ጊዜ በዚህ ቀን ሙሉ በሙሉ ተይዟል።',
     afternoonFullWarning: 'የከሰዓቱ ክፍለ ጊዜ በዚህ ቀን ሙሉ በሙሉ ተይዟል።',
     eveningFullWarning: 'የምሽቱ ክፍለ ጊዜ በዚህ ቀን ሙሉ በሙሉ ተይዟል።',
@@ -325,6 +327,8 @@ export const am: TranslationSchema = {
     offlineSubmitMessage: 'ኢንተርኔት አልተገናኘም። ማስያዣዎትን ለመላክ እባክዎ እንደገና ይገናኙ።',
     securityNote: 'ቀጠሮዎ በእውነተኛ ሰዓት ይያዛል። የክፍያ ደረሰኙ በ2-4 ሰዓታት ውስጥ በባለሙያ ይረጋገጣል።',
     errors: {
+      dateFull: 'ይህ ቀን ሙሉ በሙሉ ተይዟል። እባክዎ ሌላ ቀን ይምረጡ።',
+      dateClosed: 'ስቱዲዮው በዚህ ቀን ዝግ ነው። እባክዎ ሌላ ቀን ይምረጡ።',
       enterName: 'እባክዎ ሙሉ ስምዎን (የሁለቱንም ሙሽሮች) ያስገቡ።',
       enterPhone: 'እባክዎ ትክክለኛ የስልክ ቁጥር ያስገቡ።',
       validPhone: 'እባክዎ ትክክለኛ የኢትዮጵያ ሞባይል ቁጥር ያስገቡ፦ በ9 የሚጀምር 9 አሃዝ (912 345 678) ወይም በ09 የሚጀምር 10 አሃዝ (0912 345 678)።', // REVIEW
@@ -346,13 +350,12 @@ export const am: TranslationSchema = {
       summaryTitle: 'የቀጠሮ ማጠቃለያ',
       packageLabel: 'ፓኬጅ',
       dateLabel: 'የሰርግ ቀን',
-      periodLabel: 'ክፍለ ጊዜ',
       telegramLabel: 'ቴሌግራም',
       phoneOnlyLabel: 'በስልክ ብቻ',
-      depositLabel: 'የቅድመ ክፍያ ሁኔታ',
+      depositLabel: 'የሚፈለግ ቅድመ ክፍያ',
       statusLabel: 'የቀጠሮ ሁኔታ',
       reviewingReceipt: 'በመጠባበቅ ላይ (ደረሰኙ በመረጋገጥ ላይ ነው)',
-      viewAdminButton: 'በአድሚን ዳሽቦርድ ይመልከቱ →',
+      checkStatusButton: 'የቦታ ማስያዣ ሁኔታን ይመልከቱ →',
       closeButton: 'ዝጋና ወደ ዋናው ገጽ ተመለስ',
     },
   },
@@ -423,6 +426,10 @@ export const am: TranslationSchema = {
       customNoteLabel: 'ተጨማሪ ማብራሪያ',
       customNotePlaceholder: 'መስተካከል ያለበትን ወይም ሌላ ቀን ይጠቁሙ...',
       confirmButton: 'ውድቅ መደረጉን አረጋግጥ',
+      cancelTitle: 'ቀጠሮውን ሰርዝ',
+      cancelSubtitle: 'ቀጠሮው የተሰረዘበትን ምክንያት ይምረጡ። ይህ መረጃ ለደንበኛው በሚላከው መልዕክት ውስጥ ይካተታል።',
+      cancelReasonLabel: 'የተሰረዘበት ምክንያት',
+      confirmCancelButton: 'መሰረዙን አረጋግጥ',
       cancelButton: 'ሰርዝ',
       reasons: {
         paymentNotReceived: 'ክፍያ አልደረሰም',
@@ -520,8 +527,8 @@ export const am: TranslationSchema = {
     fullDay: 'ሙሉ ቀን',
   },
   telegram: {
-    confirmedTemplate: 'ሰላም {name}፣ ከሀዊ ፒክቸርስ እና ብራይዳል ዞን ጋር ለ{package} በቀን {date} ({period}) የተያዘው ቀጠሮዎ {code} ተረጋግጧል! ባለሙያዎቻችን ለልዩ ዝግጅትዎ ዝግጅት ጀምረዋል። ለጥያቄ በ0988018016 ይደውሉ።', // REVIEW
-    rejectedTemplate: 'ሰላም {name}፣ የቀን {date} የቀጠሮ ቁጥር {code}ን በተመለከተ፡ ቀጠሮዎ ውድቅ ተደርጓል። ምክንያት፦ {reason}። በድህረ ገጻችን ላይ ሌላ ቀን መምረጥ ወይም በ0988018016 መደወል ይችላሉ።', // REVIEW
+    confirmedTemplate: 'ሰላም {name}፣ ከሀዊ ፒክቸርስ እና ብራይዳል ዞን ጋር ለ{package} በቀን {date} ({period}) የተያዘው ቀጠሮዎ {code} ተረጋግጧል! ባለሙያዎቻችን ለልዩ ዝግጅትዎ ዝግጅት ጀምረዋል። ለጥያቄ በ{phone} ይደውሉ።', // REVIEW
+    rejectedTemplate: 'ሰላም {name}፣ የቀን {date} የቀጠሮ ቁጥር {code}ን በተመለከተ፡ ቀጠሮዎ ውድቅ ተደርጓል። ምክንያት፦ {reason}። በድህረ ገጻችን ላይ ሌላ ቀን መምረጥ ወይም በ{phone} መደወል ይችላሉ።', // REVIEW
   },
   notFound: {
     badge: '404 - አልተገኘም',

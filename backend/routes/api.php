@@ -21,6 +21,7 @@ Route::prefix('public')->group(function () {
     Route::get('services', [PublicApi\CatalogController::class, 'services']);
     Route::get('gallery', [PublicApi\CatalogController::class, 'gallery']);
     Route::get('settings/public', [PublicApi\CatalogController::class, 'settings']);
+    Route::get('availability', PublicApi\AvailabilityController::class)->middleware('throttle:60,1');
     Route::get('reviews', [PublicApi\ReviewController::class, 'index']);
     Route::get('bookings/check', [PublicApi\BookingController::class, 'check'])->middleware('throttle:public-lookup');
 
@@ -57,6 +58,12 @@ Route::prefix('admin')->group(function () {
             Route::post('gallery', [Admin\GalleryController::class, 'store']);
             Route::patch('gallery', [Admin\GalleryController::class, 'bulk']);
             Route::patch('gallery/{galleryItem}', [Admin\GalleryController::class, 'update'])->withTrashed();
+
+            // Booking days: daily limit (owner only, checked inside) and closed days.
+            Route::get('schedule', [Admin\ScheduleController::class, 'show']);
+            Route::put('schedule/limit', [Admin\ScheduleController::class, 'updateLimit']);
+            Route::post('schedule/closed-dates', [Admin\ScheduleController::class, 'close']);
+            Route::delete('schedule/closed-dates/{date}', [Admin\ScheduleController::class, 'reopen'])->where('date', '\d{4}-\d{2}-\d{2}');
 
             // Browser push alerts for new bookings (this device's subscription).
             Route::get('push/key', [Admin\PushSubscriptionController::class, 'key']);

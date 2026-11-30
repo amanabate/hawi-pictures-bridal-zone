@@ -71,6 +71,7 @@ interface ApiBooking {
   package_price_snapshot: number;
   package_price_display: string | null;
   deposit_display: string | null;
+  deposit_amount_snapshot: number | string | null;
   event_date: string;
   period: string;
   time_of_day: string | null;
@@ -105,7 +106,7 @@ export function bookingFromApi(b: ApiBooking): Booking {
     packageName: b.package_name_snapshot,
     packagePrice: b.package_price_display ?? `${Number(b.package_price_snapshot).toLocaleString('en-US')} Birr`,
     priceNumeric: Number(b.package_price_snapshot),
-    depositRequired: b.deposit_display ?? '',
+    depositRequired: b.deposit_display || `${Number(b.deposit_amount_snapshot ?? 0).toLocaleString('en-US')} Birr`,
     eventDate: b.event_date,
     timeOfDay: b.time_of_day ?? PERIOD_LABELS[b.period] ?? b.period,
     venue: b.venue,

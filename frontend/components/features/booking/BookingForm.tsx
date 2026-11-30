@@ -35,6 +35,11 @@ import { usePWA } from '@/lib/use-pwa';
 import { useServerDate } from '@/hooks/use-server-date';
 import { useAdminSettings } from '@/hooks/use-admin-settings';
 import { useContactPhones, usePaymentMethods } from '@/lib/studio-contact';
+import { getDayInfo, refreshAvailability } from '@/lib/availability';
+import AvailabilityCalendar from './AvailabilityCalendar';
+
+/** The form no longer asks for a time of day; bookings cover the full day and the studio arranges exact times with the couple. */
+const timeOfDay = 'Full Day (All Day & Evening)';
 
 export default function BookingForm() {
   const contactPhones = useContactPhones();
@@ -64,16 +69,17 @@ export default function BookingForm() {
     preSelectedPackageId || (activePackages[0]?.id || 'special-package')
   );
 
-  // Initial event date (set to server date after loading)
+  // Chosen on the availability calendar; empty until the customer picks an open day.
   const [eventDate, setEventDate] = useState('');
-  
-  // Update event date when server date loads
-  React.useEffect(() => {
-    if (serverDate && !eventDate) {
-      setEventDate(serverDate);
-    }
-  }, [serverDate, eventDate]);
-  const [timeOfDay, setTimeOfDay] = useState('Full Day (All Day & Evening)');
+  // Earliest bookable day in studio time: today plus the minimum-notice policy.
+  const minBookableDate = useMemo(() => {
+    if (!serverDate) return '';
+    const days = adminSettings?.minimumDaysAhead ?? 0;
+    const d = new Date(`${serverDate}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }, [serverDate, adminSettings]);
+  const calendarLocale = language === 'am' ? 'am-ET' : language === 'om' ? 'om-ET' : 'en-US';
   const [notes, setNotes] = useState('');
   // Provider code of the chosen deposit account (e.g. 'cbe'); falls back to the first listed account.
   const [paymentMethod, setPaymentMethod] = useState('');
@@ -105,7 +111,6 @@ export default function BookingForm() {
           if (draft.telegramUsername) setTelegramUsername(draft.telegramUsername);
           if (typeof draft.isPhoneOnly === 'boolean') setIsPhoneOnly(draft.isPhoneOnly);
           if (draft.eventDate) setEventDate(draft.eventDate);
-          if (draft.timeOfDay) setTimeOfDay(draft.timeOfDay);
           if (draft.notes) setNotes(draft.notes);
           if (draft.paymentMethod) setPaymentMethod(draft.paymentMethod);
         }
@@ -129,14 +134,13 @@ export default function BookingForm() {
         isPhoneOnly,
         notes,
         eventDate,
-        timeOfDay,
         paymentMethod
       };
       localStorage.setItem('hawi_booking_draft_v1', JSON.stringify(draft));
     } catch {
       // ignore
     }
-  }, [hasLoadedDraft, fullName, phone, telegramUsername, isPhoneOnly, notes, eventDate, timeOfDay, paymentMethod]);
+  }, [hasLoadedDraft, fullName, phone, telegramUsername, isPhoneOnly, notes, eventDate, paymentMethod]);
 
   // Synchronize package selection if URL parameter updates
   const [prevParam, setPrevParam] = useState(preSelectedPackageId);
@@ -199,8 +203,13 @@ export default function BookingForm() {
       cleanTelegram = tgValidation.clean;
     }
 
-    if (!eventDate) {
+    if (!eventDate || (minBookableDate && eventDate < minBookableDate)) {
       setErrorMsg(t('booking.errors.selectDate'));
+      return;
+    }
+    const dayInfo = getDayInfo(eventDate);
+    if (dayInfo && dayInfo.status !== 'available') {
+      setErrorMsg(t(dayInfo.status === 'closed' ? 'booking.errors.dateClosed' : 'booking.errors.dateFull'));
       return;
     }
 
@@ -241,7 +250,13 @@ export default function BookingForm() {
 
       if (!res.ok || !resJson?.success) {
         const errObj = resJson?.error;
-        const displayError = errObj?.message || t('booking.errors.saveFailed');
+        let displayError = errObj?.message || t('booking.errors.saveFailed');
+        if (errObj?.code === 'DATE_FULL' || errObj?.code === 'DATE_CLOSED') {
+          // Someone else took the last place (or the studio closed the day) meanwhile.
+          displayError = t(errObj.code === 'DATE_FULL' ? 'booking.errors.dateFull' : 'booking.errors.dateClosed');
+          setEventDate('');
+          refreshAvailability();
+        }
         setErrorMsg(displayError);
         setIsSubmitting(false);
         return;
@@ -262,7 +277,7 @@ export default function BookingForm() {
         packageName: localizedPkgName,
         packagePrice: formatCurrency(currentPackage.price),
         priceNumeric: currentPackage.price,
-        depositRequired: currentPackage.depositAmount,
+        depositRequired: currentPackage.depositAmount || formatCurrency(Number(serverBooking.deposit_amount) || 0),
         eventDate: serverBooking.event_date,
         timeOfDay,
         venue: '',
@@ -282,6 +297,7 @@ export default function BookingForm() {
         // ignore
       }
 
+      refreshAvailability();
       setConfirmedBooking(newBooking);
       setIsSubmitting(false);
     } catch (err) {
@@ -589,7 +605,7 @@ export default function BookingForm() {
                 </div>
               </div>
 
-              {/* Step 3: Event Date & Period Selection */}
+              {/* Step 3: Event Date */}
               <div className="space-y-4 pt-2">
                 <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--gold)]">
@@ -599,62 +615,46 @@ export default function BookingForm() {
                 </div>
 
                 {/* Primary Date Input */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <div className="pt-1">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-[var(--text)]">
                       {t('booking.selectDateLabel')} <span className="text-red-500">*</span>
                     </label>
 
-                    <input
-                      type="date"
-                      required
-                      value={eventDate}
-                      min={serverDate || undefined}
-                      onChange={(e) => setEventDate(e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)] transition-all font-mono [color-scheme:light] dark:[color-scheme:dark]"
-                    />
+                    <p className="text-[11px] text-[var(--text-muted)]">{t('booking.calendar.pickDate')}</p>
+                    {minBookableDate ? (
+                      <AvailabilityCalendar
+                        value={eventDate}
+                        minDate={minBookableDate}
+                        locale={calendarLocale}
+                        onSelect={(date) => {
+                          setEventDate(date);
+                          setErrorMsg('');
+                        }}
+                        labels={{
+                          available: t('booking.calendar.available'),
+                          full: t('booking.calendar.full'),
+                          closed: t('booking.calendar.closed'),
+                          unavailable: t('booking.calendar.unavailable'),
+                          previousMonth: t('booking.calendar.previousMonth'),
+                          nextMonth: t('booking.calendar.nextMonth'),
+                          loading: t('booking.calendar.loading')
+                        }}
+                      />
+                    ) : (
+                      <div className="h-24 rounded-2xl border border-[var(--border)] bg-[var(--input-bg)] animate-pulse" />
+                    )}
+                    {eventDate && (
+                      <p className="text-xs text-[var(--text)]">
+                        {t('booking.calendar.selectedDate')}:{' '}
+                        <span className="font-mono font-bold text-[var(--gold-text)]">{eventDate}</span>
+                      </p>
+                    )}
                     {adminSettings && adminSettings.minimumDaysAhead > 0 && (
                       <p className="text-[10px] text-[var(--text-muted)]">
                         Bookings require at least {adminSettings.minimumDaysAhead} day{adminSettings.minimumDaysAhead > 1 ? 's' : ''} advance notice
                       </p>
                     )}
-                  </div>
-
-                  {/* Period Selector */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[var(--text)]">
-                      {t('booking.timeSectionTitle')} <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      value={timeOfDay}
-                      onChange={(e) => setTimeOfDay(e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)] transition-all cursor-pointer"
-                    >
-                      <option
-                        value="Full Day (All Day & Evening)"
-                        className="bg-[var(--surface)] text-[var(--text)]"
-                      >
-                        {t('booking.fullDayLabel')} ({t('booking.fullDayDesc')})
-                      </option>
-                      <option
-                        value="Morning (8:00 AM - 12:00 PM)"
-                        className="bg-[var(--surface)] text-[var(--text)]"
-                      >
-                        {t('booking.morningLabel')}
-                      </option>
-                      <option
-                        value="Afternoon (1:00 PM - 5:00 PM)"
-                        className="bg-[var(--surface)] text-[var(--text)]"
-                      >
-                        {t('booking.afternoonLabel')}
-                      </option>
-                      <option
-                        value="Evening Reception (5:00 PM - 11:00 PM)"
-                        className="bg-[var(--surface)] text-[var(--text)]"
-                      >
-                        {t('booking.eveningLabel')}
-                      </option>
-                    </select>
                   </div>
                 </div>
 
@@ -868,7 +868,7 @@ export default function BookingForm() {
                 {t('booking.confirmation.badge')}
               </div>
               <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
-                {t('booking.confirmation.title')}, {confirmedBooking.fullName}!
+                {t('booking.confirmation.title', { name: confirmedBooking.fullName })}
               </h2>
               <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
                 {t('booking.confirmation.subtitle')}
@@ -907,10 +907,6 @@ export default function BookingForm() {
                 <span className="font-mono font-semibold text-[var(--text)]">{confirmedBooking.eventDate}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.periodLabel')}:</span>
-                <span className="font-semibold text-[var(--text)]">{confirmedBooking.timeOfDay}</span>
-              </div>
-              <div className="flex justify-between">
                 <span className="text-[var(--text-muted)]">{t('booking.confirmation.telegramLabel')}:</span>
                 <span className="font-mono text-[var(--gold-text)]">
                   {confirmedBooking.telegramUsername ? `@${confirmedBooking.telegramUsername}` : t('booking.confirmation.phoneOnlyLabel')}
@@ -923,7 +919,7 @@ export default function BookingForm() {
               <div className="flex justify-between">
                 <span className="text-[var(--text-muted)]">{t('booking.confirmation.statusLabel')}:</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/30">
-                  {confirmedBooking.status} ({t('booking.confirmation.reviewingReceipt')})
+                  {t('booking.confirmation.reviewingReceipt')}
                 </span>
               </div>
             </div>
@@ -931,10 +927,10 @@ export default function BookingForm() {
             {/* Actions */}
             <div className="space-y-2 pt-2">
               <Link
-                to="/admin"
+                to={`/booking/check?code=${encodeURIComponent(confirmedBooking.bookingCode)}`}
                 className="block w-full py-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#AA771C] text-black font-bold text-xs uppercase tracking-wider hover:opacity-90 shadow-md"
               >
-                {t('booking.confirmation.viewAdminButton')}
+                {t('booking.confirmation.checkStatusButton')}
               </Link>
               <button
                 type="button"

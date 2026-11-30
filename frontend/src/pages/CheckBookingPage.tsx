@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import MobileCallBar from '@/components/MobileCallBar';
@@ -24,7 +24,8 @@ export default function CheckBookingPage() {
   usePageMeta('Check Booking Status | Hawi Pictures & Bridal Zone', 'Check the status of your Hawi Pictures & Bridal Zone wedding booking with your booking code and phone number.');
 
   const { t, language } = useLanguage();
-  const [bookingCode, setBookingCode] = useState('');
+  const [searchParams] = useSearchParams();
+  const [bookingCode, setBookingCode] = useState(() => (searchParams.get('code') || '').toUpperCase());
   const [phone, setPhone] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<BookingStatusData | null>(null);
@@ -225,18 +226,20 @@ export default function CheckBookingPage() {
                   <div>
                     <div className="text-[11px] text-[var(--text-muted)]">Event Date & Period</div>
                     <div className="font-medium text-xs text-[var(--text)]">
-                      {result.event_date} ({result.period})
+                      {result.event_date}{result.period && result.period !== 'full_day' ? ` (${result.period})` : ''}
                     </div>
                   </div>
                 </div>
 
-                <div className="sm:col-span-2 flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-[var(--gold)] shrink-0" />
-                  <div>
-                    <div className="text-[11px] text-[var(--text-muted)]">Venue / Location</div>
-                    <div className="font-medium text-xs text-[var(--text)]">{result.venue}</div>
+                {result.venue && (
+                  <div className="sm:col-span-2 flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-[var(--gold)] shrink-0" />
+                    <div>
+                      <div className="text-[11px] text-[var(--text-muted)]">Venue / Location</div>
+                      <div className="font-medium text-xs text-[var(--text)]">{result.venue}</div>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {result.status_reason && (

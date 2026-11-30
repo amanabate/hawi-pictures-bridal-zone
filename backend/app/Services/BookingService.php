@@ -9,12 +9,14 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Support\ContactInput;
 use App\Support\StudioClock;
+use Closure;
 use Illuminate\Support\Facades\DB;
 
 class BookingService
 {
     public function __construct(
         private readonly DateRules $dates,
+        private readonly DayAvailability $availability,
         private readonly ActivityLogger $logger,
     ) {}
 
@@ -56,7 +58,12 @@ class BookingService
             'validation.package_not_found'
         );
 
-        return DB::transaction(function () use ($input, $admin, $customerName, $phone, $phoneOnly, $telegram, $period, $eventDate, $package) {
+        return $this->withDateLock($eventDate, function () use ($input, $admin, $customerName, $phone, $phoneOnly, $telegram, $period, $eventDate, $package) {
+            // Customers can't book closed or full days; bookings the studio adds itself are not limited.
+            if (! $admin) {
+                $this->availability->assertOpen($eventDate);
+            }
+
             $reference = trim((string) ($input['referenceNumber'] ?? ''));
             $isDuplicateRef = $reference !== '' && Payment::whereRaw('LOWER(TRIM(reference_number)) = ?', [mb_strtolower($reference)])->exists();
             $deposit = $package->depositAmount();
@@ -70,7 +77,7 @@ class BookingService
                 'phone_only' => $phoneOnly || $telegram === null,
                 'language' => in_array($input['language'] ?? null, ['en', 'om', 'am'], true) ? $input['language'] : 'en',
                 'package_id' => $package->id,
-                'package_name_snapshot' => ($package->name['om'] ?? '') ?: $package->display_name,
+                'package_name_snapshot' => ($package->name['en'] ?? '') ?: (($package->name['om'] ?? '') ?: $package->display_name),
                 'package_price_snapshot' => $package->price_birr,
                 'package_price_display' => $package->price_display,
                 'deposit_amount_snapshot' => $deposit,
@@ -380,6 +387,28 @@ class BookingService
         DB::table('sequences')->where('name', 'booking_code')->update(['value' => $value]);
 
         return $code;
+    }
+
+    /**
+     * Serialises customer bookings for one date (MySQL named lock + transaction),
+     * so two customers cannot both take the last place on a day.
+     */
+    private function withDateLock(string $date, Closure $callback): mixed
+    {
+        $isMysql = DB::getDriverName() === 'mysql';
+        $lock = 'hawi_booking_date_'.$date;
+
+        if ($isMysql && ! DB::selectOne('SELECT GET_LOCK(?, 10) AS acquired', [$lock])->acquired) {
+            throw new ApiException('BUSY', 'The booking system is busy. Please try again.', 503, 'errors.server_busy');
+        }
+
+        try {
+            return DB::transaction($callback);
+        } finally {
+            if ($isMysql) {
+                DB::selectOne('SELECT RELEASE_LOCK(?) AS released', [$lock]);
+            }
+        }
     }
 
     /** Hours an unpaid booking is held before it expires (config hawi.booking.hold_hours). */
