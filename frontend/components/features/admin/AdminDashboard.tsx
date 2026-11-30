@@ -55,7 +55,6 @@ import {
   updateBooking,
   markBookingNotified,
   deleteBooking,
-  resetDemoBookings,
   refreshBookings,
   recordBookingPayment
 } from '@/lib/storage';
@@ -471,14 +470,6 @@ export default function AdminDashboard() {
     }
     setAdminNoteInput('');
     showToast('Internal note saved.');
-  };
-
-  const handleResetDemo = () => {
-    if (confirm('Reset bookings back to demo defaults?')) {
-      resetDemoBookings();
-      setSelectedBooking(null);
-      showToast('Demo bookings restored.');
-    }
   };
 
   // KPI Calculations
@@ -1587,34 +1578,6 @@ export default function AdminDashboard() {
                       <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform ${soundOn ? 'translate-x-5' : 'translate-x-0.5'}`} />
                     </button>
                   </div>
-                </div>
-              </div>
-
-              {/* Maintenance & Reset */}
-              <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
-                <h3 className="font-serif text-lg font-bold text-[var(--text)] flex items-center gap-2">
-                  <RotateCcw className="w-4 h-4 text-[var(--gold)]" />
-                  <span>Database & Demo Controls</span>
-                </h3>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Reset your local storage bookings to sample test data with Pending, Confirmed, Completed, and Rejected reservations.
-                </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleResetDemo}
-                    className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-[var(--card-subtle)] text-[var(--text)] hover:bg-[var(--surface)] border border-[var(--border)] transition-colors"
-                  >
-                    Reset Demo Bookings to Default
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleAdminLogout}
-                    className="px-4 py-2.5 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
-                  >
-                    Clear Session &amp; Private Caches
-                  </button>
                 </div>
               </div>
 

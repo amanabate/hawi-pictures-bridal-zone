@@ -1,4 +1,4 @@
-import { apiRequest, apiRequestRaw, hasAdminSession, notifyDataChanged, reportApiError } from '@/lib/api-client';
+import { apiRequest, apiRequestRaw, hasAdminSession, notifyDataChanged } from '@/lib/api-client';
 import { createApiStore } from '@/lib/stores/api-store';
 
 export interface NotificationStatus {
@@ -329,13 +329,6 @@ export function deleteBooking(id: string): Booking[] {
 }
 
 /** Replaces all bookings with the demo set (server must run with HAWI_DEMO_MODE=true). */
-export function resetDemoBookings(): Booking[] {
-  apiRequest('/api/admin/bookings/reset-demo', { method: 'POST' })
-    .then(() => store.reload())
-    .then(notifyDataChanged)
-    .catch(reportApiError);
-  return store.getSnapshot();
-}
 
 /** Expires stale pending holds on the server; resolves with the number expired. */
 export async function expireStaleBookings(): Promise<number> {
