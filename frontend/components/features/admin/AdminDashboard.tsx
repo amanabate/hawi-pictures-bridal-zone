@@ -561,8 +561,8 @@ export default function AdminDashboard() {
       icon: ImageIcon,
       badge: galleryTrashCount > 0 ? `${galleryTrashCount} in trash` : undefined
     }] : []),
-    // Activity Log - Admin only
-    ...(currentRole === 'Studio Owner' ? [{ id: 'Activity Log' as NavTab, label: t('admin.nav.activityLog'), icon: History, badge: activityLogs.length > 0 ? activityLogs.length : undefined }] : []),
+    // Activity Log - Both roles
+    { id: 'Activity Log', label: t('admin.nav.activityLog'), icon: History, badge: activityLogs.length > 0 ? activityLogs.length : undefined },
     // Customers - Both roles
     { id: 'Customers', label: t('admin.nav.customers'), icon: Users },
     // Settings - Admin only
