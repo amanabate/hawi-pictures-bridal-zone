@@ -83,12 +83,14 @@ import { disablePush, enablePush, isPushSupported, sendTestPush, syncPushSubscri
 type NavTab =
   | 'Dashboard'
   | 'Bookings'
+  | 'Daily Finance'
   | 'Finance'
   | 'Packages'
   | 'Gallery'
   | 'Activity Log'
   | 'Customers'
-  | 'Settings';
+  | 'Settings'
+  | 'Profile';
 
 interface ToastState {
   id: string;
@@ -537,27 +539,36 @@ export default function AdminDashboard() {
     });
   }, [bookings, statusFilter, searchQuery]);
 
-  // Sidebar Items
+  // Sidebar Items - Role-based access control
   const sidebarItems: Array<{ id: NavTab; label: string; icon: React.ElementType; badge?: number | string }> = [
     { id: 'Dashboard', label: t('admin.nav.dashboard'), icon: LayoutDashboard },
     { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: pendingCount > 0 ? pendingCount : notNotifiedCount > 0 ? `${notNotifiedCount} unnotified` : undefined },
-    // Revenue is not shown to staff accounts (the API refuses them too).
-    ...(user?.role !== 'Staff' ? [{ id: 'Finance' as NavTab, label: t('admin.nav.finance'), icon: Banknote }] : []),
-    {
-      id: 'Packages',
+    // Daily Finance - Receptionist only
+    ...(currentRole === 'Receptionist' ? [{ id: 'Daily Finance' as NavTab, label: 'Daily Finance', icon: Banknote }] : []),
+    // Finance & Reports - Admin/Owner only
+    ...(currentRole === 'Studio Owner' && user?.role !== 'Staff' ? [{ id: 'Finance' as NavTab, label: 'Finance & Reports', icon: Banknote }] : []),
+    // Packages - Admin only
+    ...(currentRole === 'Studio Owner' ? [{
+      id: 'Packages' as NavTab,
       label: t('admin.nav.packages'),
       icon: Package,
       badge: packagesTrashCount > 0 ? `${packagesTrashCount} in trash` : undefined
-    },
-    {
-      id: 'Gallery',
+    }] : []),
+    // Gallery - Admin only
+    ...(currentRole === 'Studio Owner' ? [{
+      id: 'Gallery' as NavTab,
       label: t('admin.nav.gallery'),
       icon: ImageIcon,
       badge: galleryTrashCount > 0 ? `${galleryTrashCount} in trash` : undefined
-    },
-    { id: 'Activity Log', label: t('admin.nav.activityLog'), icon: History, badge: activityLogs.length > 0 ? activityLogs.length : undefined },
+    }] : []),
+    // Activity Log - Admin only
+    ...(currentRole === 'Studio Owner' ? [{ id: 'Activity Log' as NavTab, label: t('admin.nav.activityLog'), icon: History, badge: activityLogs.length > 0 ? activityLogs.length : undefined }] : []),
+    // Customers - Both roles
     { id: 'Customers', label: t('admin.nav.customers'), icon: Users },
-    { id: 'Settings', label: t('admin.nav.settings'), icon: Settings },
+    // Settings - Admin only
+    ...(currentRole === 'Studio Owner' ? [{ id: 'Settings' as NavTab, label: t('admin.nav.settings'), icon: Settings }] : []),
+    // Profile - Receptionist only
+    ...(currentRole === 'Receptionist' ? [{ id: 'Profile' as NavTab, label: 'Profile & Password', icon: UserCheck }] : []),
   ];
 
   const getStatusLabel = (st: string) => {
@@ -781,8 +792,45 @@ export default function AdminDashboard() {
           </nav>
         </div>
 
-        {/* Sidebar Footer - Profile & Logout */}
+        {/* Sidebar Footer - Role Switcher, Profile & Logout */}
         <div className="flex-shrink-0 p-4 border-t border-[var(--border)] space-y-2 bg-[var(--surface)]">
+          {/* Role Switcher for Testing */}
+          <div className="p-2 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-1">
+            <div className="text-[9px] font-semibold text-[var(--text-muted)] uppercase tracking-wider px-1">
+              Switch Role:
+            </div>
+            <div className="grid grid-cols-2 gap-1 text-[10px]">
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentRole('Studio Owner');
+                  setActiveTab('Dashboard');
+                }}
+                className={`py-1 px-1.5 rounded-lg font-semibold transition-all ${
+                  currentRole === 'Studio Owner'
+                    ? 'bg-[var(--gold)] text-black shadow-xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentRole('Receptionist');
+                  setActiveTab('Dashboard');
+                }}
+                className={`py-1 px-1.5 rounded-lg font-semibold transition-all ${
+                  currentRole === 'Receptionist'
+                    ? 'bg-[var(--gold)] text-black shadow-xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                Receptionist
+              </button>
+            </div>
+          </div>
+
           {/* Profile Info */}
           <div className="flex items-center gap-3 p-3 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
             <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--gold)] to-[var(--gold-dark)] flex items-center justify-center text-white font-bold text-sm">
@@ -1375,7 +1423,104 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* ==================== 3. PACKAGES VIEW ==================== */}
+        {/* ==================== 3. DAILY FINANCE VIEW (Receptionist Only) ==================== */}
+        {activeTab === 'Daily Finance' && (
+          <div className="max-w-7xl mx-auto space-y-6">
+            <div className="pb-6 border-b border-[var(--border)]">
+              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
+                Daily Finance Summary
+              </h1>
+              <p className="text-xs text-[var(--text-muted)] mt-1">
+                Today's bookings and payments for {new Date().toLocaleDateString()}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {/* Today's Bookings */}
+              <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm">
+                <div className="flex items-center justify-between mb-4">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Today's Bookings
+                  </span>
+                  <FileText className="w-5 h-5 text-[var(--gold)]" />
+                </div>
+                <div className="font-serif text-3xl font-bold text-[var(--text)]">
+                  {bookings.filter(b => b.createdAt && b.createdAt.startsWith(new Date().toISOString().slice(0, 10))).length}
+                </div>
+                <div className="text-xs text-[var(--text-muted)] mt-2">New reservations</div>
+              </div>
+
+              {/* Pending Review */}
+              <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm">
+                <div className="flex items-center justify-between mb-4">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Pending Review
+                  </span>
+                  <Clock className="w-5 h-5 text-amber-600" />
+                </div>
+                <div className="font-serif text-3xl font-bold text-[var(--text)]">
+                  {pendingCount}
+                </div>
+                <div className="text-xs text-[var(--text-muted)] mt-2">Awaiting approval</div>
+              </div>
+
+              {/* Confirmed Today */}
+              <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm">
+                <div className="flex items-center justify-between mb-4">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Confirmed Today
+                  </span>
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                </div>
+                <div className="font-serif text-3xl font-bold text-[var(--text)]">
+                  {bookings.filter(b => b.status === 'Confirmed' && b.createdAt && b.createdAt.startsWith(new Date().toISOString().slice(0, 10))).length}
+                </div>
+                <div className="text-xs text-[var(--text-muted)] mt-2">Approved bookings</div>
+              </div>
+            </div>
+
+            {/* Today's Bookings List */}
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6">
+              <h2 className="font-serif text-lg font-bold text-[var(--text)] mb-4">Today's Activity</h2>
+              <div className="space-y-3">
+                {bookings
+                  .filter(b => b.createdAt && b.createdAt.startsWith(new Date().toISOString().slice(0, 10)))
+                  .slice(0, 10)
+                  .map((booking) => (
+                    <div
+                      key={booking.id}
+                      className="flex items-center justify-between p-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--gold)]/50 transition-colors cursor-pointer"
+                      onClick={() => setSelectedBooking(booking)}
+                    >
+                      <div className="flex-1">
+                        <div className="font-semibold text-sm text-[var(--text)]">{booking.fullName}</div>
+                        <div className="text-xs text-[var(--text-muted)] mt-0.5">
+                          {booking.eventDate} • {booking.packageName}
+                        </div>
+                      </div>
+                      <span className={`px-3 py-1 rounded-full text-xs font-bold ${
+                        booking.status === 'Confirmed' ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/30' :
+                        booking.status === 'Pending' ? 'bg-amber-500/10 text-amber-600 border border-amber-500/30' :
+                        'bg-zinc-500/10 text-zinc-600 border border-zinc-500/30'
+                      }`}>
+                        {booking.status}
+                      </span>
+                    </div>
+                  ))}
+                {bookings.filter(b => b.createdAt && b.createdAt.startsWith(new Date().toISOString().slice(0, 10))).length === 0 && (
+                  <div className="text-center py-8 text-[var(--text-muted)] text-sm">
+                    No bookings recorded today
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 4. FINANCE & REPORTS VIEW (Admin Only) ==================== */}
+        {activeTab === 'Finance' && <FinanceView canRecord={user?.role === 'Studio Owner' || user?.role === 'Receptionist'} />}
+
+        {/* ==================== 5. PACKAGES VIEW ==================== */}
         {activeTab === 'Packages' && (
           <PackagesManager onShowToast={showToast} />
         )}
@@ -1386,8 +1531,6 @@ export default function AdminDashboard() {
         )}
 
         {/* ==================== 5. ACTIVITY LOG VIEW ==================== */}
-        {activeTab === 'Finance' && <FinanceView canRecord={user?.role === 'Studio Owner' || user?.role === 'Receptionist'} />}
-
         {activeTab === 'Activity Log' && (
           <ActivityLogView />
         )}
@@ -1443,7 +1586,92 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* ==================== 7. SETTINGS VIEW ==================== */}
+        {/* ==================== 7. PROFILE & PASSWORD VIEW (Receptionist Only) ==================== */}
+        {activeTab === 'Profile' && (
+          <div className="max-w-2xl mx-auto space-y-6">
+            <div className="pb-6 border-b border-[var(--border)]">
+              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
+                Profile & Password
+              </h1>
+              <p className="text-xs text-[var(--text-muted)] mt-1">
+                Manage your account information and change your password
+              </p>
+            </div>
+
+            {/* Profile Information */}
+            <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-6">
+              <div className="flex items-center gap-4 pb-6 border-b border-[var(--border)]">
+                <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[var(--gold)] to-[#AA771C] flex items-center justify-center text-white font-bold text-xl">
+                  {currentRole === 'Receptionist' ? 'RC' : 'SO'}
+                </div>
+                <div className="flex-1">
+                  <h3 className="font-serif text-xl font-bold text-[var(--text)]">{user?.username || 'User'}</h3>
+                  <p className="text-sm text-[var(--text-muted)] mt-0.5">{currentRole}</p>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="text-xs font-semibold text-[var(--text)] uppercase tracking-wider">Username</label>
+                  <div className="mt-1 px-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]">
+                    {user?.username || 'N/A'}
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[var(--text)] uppercase tracking-wider">Role</label>
+                  <div className="mt-1 px-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]">
+                    {currentRole}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Change Password */}
+            <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
+              <h3 className="font-serif text-lg font-bold text-[var(--text)] flex items-center gap-2">
+                <Shield className="w-4 h-4 text-[var(--gold)]" />
+                <span>Change Password</span>
+              </h3>
+              <form className="space-y-4" onSubmit={(e) => {
+                e.preventDefault();
+                showToast('Password change functionality coming soon');
+              }}>
+                <div className="space-y-2">
+                  <label className="text-xs font-semibold text-[var(--text)]">Current Password</label>
+                  <input
+                    type="password"
+                    className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
+                    placeholder="Enter current password"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-semibold text-[var(--text)]">New Password</label>
+                  <input
+                    type="password"
+                    className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
+                    placeholder="Enter new password"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-semibold text-[var(--text)]">Confirm New Password</label>
+                  <input
+                    type="password"
+                    className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
+                    placeholder="Confirm new password"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full px-6 py-3 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all"
+                >
+                  Update Password
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 8. SETTINGS VIEW (Admin Only) ==================== */}
         {activeTab === 'Settings' && (
           <div className="space-y-6 max-w-4xl mx-auto">
             <div className="pb-6 border-b border-[var(--border)]">
