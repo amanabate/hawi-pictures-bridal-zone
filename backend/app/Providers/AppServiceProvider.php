@@ -19,7 +19,7 @@ class AppServiceProvider extends ServiceProvider
         // Booking submissions: 5 per minute per IP (plus a per-phone limit in the controller).
         RateLimiter::for('bookings', fn (Request $request) => Limit::perMinute(config('hawi.booking.rate_limit_per_minute'))->by($request->ip()));
 
-        // Waitlist and review forms.
+        // Review form.
         RateLimiter::for('public-forms', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
 
         // Booking status lookups need code + phone; limit guessing.

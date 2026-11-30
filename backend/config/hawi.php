@@ -56,5 +56,7 @@ return [
     'booking' => [
         'rate_limit_per_minute' => 5,
         'reminder_after_hours' => 24,
+        // How long an unpaid (pending) booking is held before it expires automatically.
+        'hold_hours' => (int) env('HAWI_HOLD_HOURS', 48),
     ],
 ];

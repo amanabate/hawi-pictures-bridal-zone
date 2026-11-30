@@ -4,13 +4,12 @@ namespace Database\Seeders;
 
 use App\Models\Booking;
 use App\Models\Package;
-use App\Models\WaitlistEntry;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 
 /**
- * The sample bookings and waitlist entry the admin dashboard previously
- * showed from browser storage. Loaded for local/demo installs only.
+ * The sample bookings the admin dashboard previously showed from browser
+ * storage. Loaded for local/demo installs only.
  */
 class DemoDataSeeder extends Seeder
 {
@@ -24,20 +23,6 @@ class DemoDataSeeder extends Seeder
     public function run(): void
     {
         $this->seedBookings();
-
-        foreach ($this->seedData('demo_waitlist') as $entry) {
-            WaitlistEntry::firstOrCreate(['id' => $entry['id']], [
-                'customer_name' => $entry['fullName'],
-                'phone' => $entry['phone'],
-                'telegram_username' => $entry['telegramUsername'] ?? null,
-                'preferred_date' => $entry['eventDate'],
-                'package_id' => $entry['packageId'] ?? null,
-                'package_name' => $entry['packageName'] ?? null,
-                'notes' => $entry['notes'] ?? null,
-                'status' => $entry['status'],
-                'created_at' => CarbonImmutable::parse($entry['createdAt']),
-            ]);
-        }
     }
 
     public function seedBookings(): void
@@ -86,7 +71,6 @@ class DemoDataSeeder extends Seeder
                 'notified_at' => $notified ? CarbonImmutable::parse($b['notificationStatus']['notifiedAt']) : null,
                 'notified_by' => $notified ? $b['notificationStatus']['notifiedBy'] : null,
                 'notification_method' => $notified ? $b['notificationStatus']['method'] : null,
-                'is_overridden_by_owner' => (bool) ($b['isOverriddenByOwner'] ?? false),
                 'admin_private_notes' => $b['adminNotes'] ?? null,
                 'created_at' => $createdAt,
                 'updated_at' => $createdAt,

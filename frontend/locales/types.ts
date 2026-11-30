@@ -252,22 +252,19 @@ export interface TranslationSchema {
     phoneOnlyCheckbox: string;
     dateSectionTitle: string;
     selectDateLabel: string;
-    capacityAvailable: string;
-    capacityLimited: string;
-    capacityFull: string;
-    capacityBlocked: string;
-    capacityPassed: string;
-    capacityToday: string;
-    capacityTooSoon: string;
-    timeSectionTitle: string;
-    morningLabel: string;
-    morningDesc: string;
-    afternoonLabel: string;
-    afternoonDesc: string;
-    eveningLabel: string;
-    eveningDesc: string;
-    fullDayLabel: string;
-    fullDayDesc: string;
+    calendar: {
+      gregorian: string;
+      ethiopian: string;
+      chooseDate: string;
+      available: string;
+      full: string;
+      closed: string;
+      unavailable: string;
+      previousMonth: string;
+      nextMonth: string;
+      loading: string;
+      pickDate: string;
+    };
     morningFullWarning: string;
     afternoonFullWarning: string;
     eveningFullWarning: string;
@@ -292,17 +289,24 @@ export interface TranslationSchema {
     uploadHint: string;
     uploadButton: string;
     changeImage: string;
+    uploadProgress: {
+      preparing: string;
+      ready: string;
+      uploading: string;
+      uploaded: string;
+    };
     submitButton: string;
     submittingButton: string;
     offlineSubmitMessage: string;
     securityNote: string;
     errors: {
+      dateFull: string;
+      dateClosed: string;
       enterName: string;
       enterPhone: string;
       validPhone: string;
       validTelegram: string;
       selectDate: string;
-      dateUnavailable: string;
       morningUnavailable: string;
       afternoonUnavailable: string;
       eveningUnavailable: string;
@@ -319,28 +323,13 @@ export interface TranslationSchema {
       summaryTitle: string;
       packageLabel: string;
       dateLabel: string;
-      periodLabel: string;
       telegramLabel: string;
       phoneOnlyLabel: string;
       depositLabel: string;
       statusLabel: string;
       reviewingReceipt: string;
-      viewAdminButton: string;
+      checkStatusButton: string;
       closeButton: string;
-    };
-    waitlist: {
-      title: string;
-      subtitle: string;
-      nameLabel: string;
-      phoneLabel: string;
-      dateLabel: string;
-      packageLabel: string;
-      notesLabel: string;
-      notesPlaceholder: string;
-      submitButton: string;
-      submittedSuccess: string;
-      closeButton: string;
-      openWaitlistPrompt: string;
     };
   };
   admin: {
@@ -349,8 +338,7 @@ export interface TranslationSchema {
     nav: {
       dashboard: string;
       bookings: string;
-      calendar: string;
-      capacity: string;
+      finance: string;
       packages: string;
       gallery: string;
       activityLog: string;
@@ -365,8 +353,6 @@ export interface TranslationSchema {
       upcomingSub: string;
       incomeTitle: string;
       incomeSub: string;
-      capacityTitle: string;
-      capacitySub: string;
     };
     table: {
       title: string;
@@ -414,6 +400,10 @@ export interface TranslationSchema {
       customNoteLabel: string;
       customNotePlaceholder: string;
       confirmButton: string;
+      cancelTitle: string;
+      cancelSubtitle: string;
+      cancelReasonLabel: string;
+      confirmCancelButton: string;
       cancelButton: string;
       reasons: {
         paymentNotReceived: string;
@@ -475,36 +465,6 @@ export interface TranslationSchema {
       dropFilesHere: string;
       selectMultiple: string;
     };
-    capacityManager: {
-      title: string;
-      subtitle: string;
-      defaultDailyLabel: string;
-      defaultDailyDesc: string;
-      periodLimitsLabel: string;
-      morningLabel: string;
-      afternoonLabel: string;
-      eveningLabel: string;
-      weekdayLimitsLabel: string;
-      overridesLabel: string;
-      blockedDatesLabel: string;
-      addBlockDate: string;
-      blockReasonLabel: string;
-      serviceLimitsTitle: string;
-      serviceLimitsComingSoon: string;
-    };
-    calendarView: {
-      title: string;
-      subtitle: string;
-      prevMonth: string;
-      nextMonth: string;
-      today: string;
-      eventsCount: string;
-      dayFull: string;
-      dayLimited: string;
-      dayAvailable: string;
-      dayBlocked: string;
-      bookedEventsTitle: string;
-    };
     activityLog: {
       title: string;
       subtitle: string;
@@ -533,15 +493,6 @@ export interface TranslationSchema {
     completed: string;
     unpaid: string;
     verified: string;
-    waiting: string;
-    contacted: string;
-    resolved: string;
-  };
-  capacity: {
-    available: string;
-    limited: string;
-    full: string;
-    blocked: string;
   };
   timeOfDay: {
     morning: string;

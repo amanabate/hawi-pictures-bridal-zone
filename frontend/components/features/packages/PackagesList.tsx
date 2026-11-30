@@ -11,7 +11,6 @@ import {
   Clock,
 } from 'lucide-react';
 import {
-  CONTACT_PHONES,
   FLYER_NOTICE,
   BRAND_INFO,
   getPackageName,
@@ -20,8 +19,10 @@ import {
 } from '@/data/packages';
 import { useManagedPackages } from '@/lib/data-store';
 import { useLanguage } from '@/lib/language-context';
+import { useContactPhones } from '@/lib/studio-contact';
 
 export default function PackagesList() {
+  const contactPhones = useContactPhones();
   const { t, language, formatCurrency } = useLanguage();
   const [searchParams] = useSearchParams();
   const initialCategory = searchParams.get('category') || 'all';
@@ -105,19 +106,19 @@ export default function PackagesList() {
             <span className="font-medium text-[var(--text)]">Direct Booking Hotline:</span>
             <div className="flex items-center gap-3">
               <a
-                href={`tel:${CONTACT_PHONES[0].raw}`}
+                href={`tel:${contactPhones[0].raw}`}
                 className="font-bold text-[var(--gold)] hover:brightness-125 inline-flex items-center gap-1 font-mono tabular-nums"
               >
                 <Phone className="w-3.5 h-3.5 text-[var(--gold)]" />
-                {CONTACT_PHONES[0].display}
+                {contactPhones[0].display}
               </a>
               <span>/</span>
               <a
-                href={`tel:${CONTACT_PHONES[1].raw}`}
+                href={`tel:${contactPhones[1].raw}`}
                 className="font-bold text-[var(--gold)] hover:brightness-125 inline-flex items-center gap-1 font-mono tabular-nums"
               >
                 <Phone className="w-3.5 h-3.5 text-[var(--gold)]" />
-                {CONTACT_PHONES[1].display}
+                {contactPhones[1].display}
               </a>
             </div>
           </div>
@@ -291,11 +292,11 @@ export default function PackagesList() {
                           <span>{t('packagesPage.bookButton')}</span>
                         </Link>
                         <a
-                          href={`tel:${CONTACT_PHONES[0].raw}`}
+                          href={`tel:${contactPhones[0].raw}`}
                           className="w-full sm:w-auto py-3.5 px-5 rounded-full text-xs font-semibold text-[var(--text)] border border-[var(--border)] hover:bg-[var(--card-subtle)] flex items-center justify-center gap-2"
                         >
                           <Phone className="w-3.5 h-3.5 text-[var(--gold)]" />
-                          <span>{t('packagesPage.callButton')}</span>
+                          <span>{t('packagesPage.callButton', { phone: contactPhones[0].display })}</span>
                         </a>
                       </div>
                     </div>
@@ -450,11 +451,11 @@ export default function PackagesList() {
 
           <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0">
             <a
-              href={`tel:${CONTACT_PHONES[0].raw}`}
+              href={`tel:${contactPhones[0].raw}`}
               className="px-6 py-3.5 rounded-full text-xs font-bold bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] hover:brightness-110 flex items-center gap-2 transition-colors whitespace-nowrap shadow-md"
             >
               <Phone className="w-4 h-4 text-[#141008]" />
-              <span>{t('packagesPage.callButton')}</span>
+              <span>{t('packagesPage.callButton', { phone: contactPhones[0].display })}</span>
             </a>
             <Link
               to="/booking"

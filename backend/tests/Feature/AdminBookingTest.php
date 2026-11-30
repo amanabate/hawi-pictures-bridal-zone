@@ -45,21 +45,6 @@ class AdminBookingTest extends TestCase
         $this->assertTrue(ActivityLog::where('entity_id', $res->json('data.id'))->where('title', 'Direct Booking Created')->exists());
     }
 
-    public function test_capacity_override_is_owner_only_and_needs_reason(): void
-    {
-        $payload = ['customerName' => 'VIP', 'phone' => '0922000222', 'packageId' => 'special-package', 'eventDate' => '2026-11-28', 'period' => 'full_day'];
-
-        $this->actAsReceptionist();
-        $this->assertApiError($this->postJson('/api/admin/bookings', $payload), 409, 'DATE_UNAVAILABLE');
-        $this->assertApiError($this->postJson('/api/admin/bookings', $payload + ['isOwnerOverride' => true, 'overrideReason' => 'x']), 403, 'FORBIDDEN');
-
-        $this->actAsOwner();
-        $this->assertApiError($this->postJson('/api/admin/bookings', $payload + ['isOwnerOverride' => true]), 400, 'REASON_REQUIRED');
-        $this->postJson('/api/admin/bookings', $payload + ['isOwnerOverride' => true, 'overrideReason' => 'Family friend'])
-            ->assertOk()->assertJsonPath('data.is_overridden_by_owner', true);
-        $this->assertApiError($this->postJson('/api/admin/bookings', array_merge($payload, ['eventDate' => '2026-11-01', 'isOwnerOverride' => true, 'overrideReason' => 'x'])), 400, 'DATE_IN_PAST');
-    }
-
     public function test_status_actions(): void
     {
         $this->actAsReceptionist();
@@ -93,17 +78,17 @@ class AdminBookingTest extends TestCase
         $this->assertApiError($this->patchJson('/api/admin/bookings/NOPE', ['action' => 'confirm']), 404, 'NOT_FOUND');
     }
 
-    public function test_reschedule_checks_new_date_capacity(): void
+    public function test_reschedule_moves_date_and_needs_a_valid_date(): void
     {
         $this->actAsReceptionist();
         $url = '/api/admin/bookings/HAWI-2026-9142';
 
         $this->assertApiError($this->patchJson($url, ['action' => 'reschedule']), 400, 'MISSING_DATE');
-        $this->assertApiError($this->patchJson($url, ['action' => 'reschedule', 'newDate' => '2026-11-28']), 409, 'DATE_UNAVAILABLE');
         $this->assertApiError($this->patchJson($url, ['action' => 'reschedule', 'newDate' => '2026-11-01']), 400, 'DATE_IN_PAST');
 
-        $this->patchJson($url, ['action' => 'reschedule', 'newDate' => '2026-12-12', 'newPeriod' => 'afternoon'])->assertOk()
-            ->assertJsonPath('data.event_date', '2026-12-12')
+        // 2026-11-28 already has a full-day booking; there are no date limits any more.
+        $this->patchJson($url, ['action' => 'reschedule', 'newDate' => '2026-11-28', 'newPeriod' => 'afternoon'])->assertOk()
+            ->assertJsonPath('data.event_date', '2026-11-28')
             ->assertJsonPath('data.period', 'afternoon')
             ->assertJsonPath('data.status', 'pending');
     }
@@ -122,12 +107,11 @@ class AdminBookingTest extends TestCase
 
     public function test_assign_staff_warns_on_conflicts(): void
     {
-        // 2026-11-28 is fully taken by a full-day booking, so the owner overrides capacity.
+        // 2026-11-28 already has a full-day booking; another can be added the same day.
         $this->actAsOwner();
         $this->postJson('/api/admin/bookings', [
             'customerName' => 'Second', 'phone' => '0922000333', 'packageId' => 'paakeejii-1ffaa',
             'eventDate' => '2026-11-28', 'period' => 'afternoon', 'status' => 'confirmed',
-            'isOwnerOverride' => true, 'overrideReason' => 'Second crew available',
         ])->assertOk();
         $id = Booking::where('customer_name', 'Second')->value('id');
 

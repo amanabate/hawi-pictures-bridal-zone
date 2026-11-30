@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\ActivityLog;
 use App\Models\Booking;
+use App\Models\ClosedDate;
 use App\Models\SiteSetting;
 use App\Services\DateRules;
 use Illuminate\Http\UploadedFile;
@@ -25,7 +26,7 @@ class PublicBookingTest extends TestCase
         $this->assertMatchesRegularExpression('/^HAWI-2026-\d{4}$/', $code);
 
         $booking = Booking::where('booking_code', $code)->firstOrFail();
-        $this->assertSame('Paakeejii 2ffaa', $booking->package_name_snapshot);
+        $this->assertSame('Package 2 (Paakeejii 2ffaa)', $booking->package_name_snapshot);
         $this->assertSame(36000.0, $booking->package_price_snapshot);
         $this->assertSame(10800.0, $booking->deposit_amount_snapshot); // 30% default deposit
         $this->assertSame('2026-11-22 09:00:00', $booking->hold_expires_at->setTimezone('Africa/Addis_Ababa')->format('Y-m-d H:i:s'));
@@ -102,32 +103,42 @@ class PublicBookingTest extends TestCase
         $this->assertNull(Booking::latest()->first()->telegram_username);
     }
 
-    public function test_blocked_and_full_dates_are_refused(): void
+    public function test_daily_limit_fills_a_day_and_released_bookings_free_it(): void
     {
-        $this->assertApiError($this->postJson('/api/public/bookings', $this->bookingPayload(['eventDate' => '2026-12-25'])), 409, 'DATE_BLOCKED');
-
-        // Tuesday allows one event per day.
+        // Default limit: 2 customer bookings per day (pending + confirmed).
         $this->postJson('/api/public/bookings', $this->bookingPayload())->assertOk();
+        $second = $this->postJson('/api/public/bookings', $this->bookingPayload(['phone' => '0911000333', 'referenceNumber' => 'TXN-2']))->assertOk();
         $this->assertApiError(
-            $this->postJson('/api/public/bookings', $this->bookingPayload(['phone' => '0911000333', 'period' => 'evening'])),
-            409, 'DATE_UNAVAILABLE'
+            $this->postJson('/api/public/bookings', $this->bookingPayload(['phone' => '0911000444', 'referenceNumber' => 'TXN-3'])),
+            409, 'DATE_FULL'
         );
+
+        $day = collect($this->getJson('/api/public/availability?month=2026-12')->assertOk()->json('data.days'))->firstWhere('date', '2026-12-15');
+        $this->assertSame(['date' => '2026-12-15', 'booked' => 2, 'limit' => 2, 'customLimit' => false, 'status' => 'full', 'reason' => null], $day);
+
+        // A rejected booking releases its place.
+        Booking::where('booking_code', $second->json('data.booking_code'))->update(['status' => 'rejected']);
+        $this->postJson('/api/public/bookings', $this->bookingPayload(['phone' => '0911000444', 'referenceNumber' => 'TXN-3']))->assertOk();
     }
 
-    public function test_period_limit_and_full_day_rules(): void
+    public function test_closed_day_is_refused_and_shown(): void
     {
-        // Saturday 2026-12-19: 4 per day, 1 per period.
-        $this->postJson('/api/public/bookings', $this->bookingPayload(['eventDate' => '2026-12-19']))->assertOk();
-        $this->assertApiError(
-            $this->postJson('/api/public/bookings', $this->bookingPayload(['eventDate' => '2026-12-19', 'phone' => '0911000444'])),
-            409, 'DATE_UNAVAILABLE'
-        );
-        // Full day needs a free morning, as in the booking form.
-        $this->assertApiError(
-            $this->postJson('/api/public/bookings', $this->bookingPayload(['eventDate' => '2026-12-19', 'phone' => '0911000555', 'period' => 'full_day'])),
-            409, 'DATE_UNAVAILABLE'
-        );
-        $this->postJson('/api/public/bookings', $this->bookingPayload(['eventDate' => '2026-12-19', 'phone' => '0911000666', 'period' => 'evening']))->assertOk();
+        ClosedDate::create(['date' => '2026-12-15', 'reason' => 'Holiday']);
+
+        $this->assertApiError($this->postJson('/api/public/bookings', $this->bookingPayload()), 409, 'DATE_CLOSED');
+        $day = collect($this->getJson('/api/public/availability?month=2026-12')->json('data.days'))->firstWhere('date', '2026-12-15');
+        $this->assertSame('closed', $day['status']);
+        $this->assertSame('Holiday', $day['reason']);
+    }
+
+    public function test_availability_validates_month_and_has_no_customer_data(): void
+    {
+        $this->assertApiError($this->getJson('/api/public/availability?month=2026-13'), 400, 'INVALID_MONTH_FORMAT');
+        $res = $this->getJson('/api/public/availability?month=2026-12')->assertOk()
+            ->assertJsonPath('data.limit', 2)
+            ->assertJsonCount(31, 'data.days');
+        $this->assertStringNotContainsString('09', json_encode(array_column($res->json('data.days'), 'booked')));
+        $this->assertStringNotContainsStringIgnoringCase('customer', $res->getContent());
     }
 
     public function test_flags_duplicate_payment_reference(): void

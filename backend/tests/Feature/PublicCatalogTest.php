@@ -54,10 +54,11 @@ class PublicCatalogTest extends TestCase
     public function test_public_settings_expose_only_public_keys(): void
     {
         $res = $this->getJson('/api/public/settings/public')->assertOk()
-            ->assertJsonPath('data.phones', ['0988018016', '0914878007']);
+            ->assertJsonPath('data.contact_phones.0.number', '0988018016')
+            ->assertJsonPath('data.deposit_accounts.0.provider', 'cbe');
 
         $this->assertEqualsCanonicalizing(
-            ['phones', 'social_links', 'address', 'opening_hours', 'payment_accounts', 'cancellation_policy', 'notice_text'],
+            ['contact_phones', 'social_links', 'address', 'opening_hours', 'deposit_accounts', 'cancellation_policy', 'notice_text'],
             array_keys($res->json('data'))
         );
     }

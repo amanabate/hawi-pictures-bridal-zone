@@ -15,7 +15,7 @@ class DatabaseSeeder extends Seeder
             ReviewSeeder::class,
         ]);
 
-        // Sample bookings/waitlist only for local development or demo installs.
+        // Sample bookings only for local development or demo installs.
         if (app()->environment('local', 'testing') || config('hawi.demo_mode')) {
             $this->call(DemoDataSeeder::class);
         }

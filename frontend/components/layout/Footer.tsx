@@ -4,8 +4,10 @@ import { Phone, MapPin, Clock, Heart, Camera, Send, MessageCircle, ExternalLink 
 import { OWNER_PLACEHOLDERS } from '@/data/about';
 import { useLanguage } from '@/lib/language-context';
 import PWAInstallButton from '@/components/pwa/PWAInstallButton';
+import { useContactPhones } from '@/lib/studio-contact';
 
 export default function Footer() {
+  const contactPhones = useContactPhones();
   const { t } = useLanguage();
   const owner = OWNER_PLACEHOLDERS;
 
@@ -44,7 +46,7 @@ export default function Footer() {
             </h4>
             <div className="space-y-3">
               <a
-                href={`tel:${owner.phonePrimary}`}
+                href={`tel:${contactPhones[0].raw}`}
                 className="flex items-start gap-3 p-3 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] transition-colors group"
               >
                 <div className="p-2 rounded-lg bg-[var(--surface)] text-[var(--gold)] group-hover:scale-110 transition-transform">
@@ -53,14 +55,14 @@ export default function Footer() {
                 <div>
                   <div className="text-xs text-[var(--text-muted)]">{t('footer.mainStudioLabel')}</div>
                   <div className="text-sm font-semibold text-[var(--text)] font-mono tabular-nums">
-                    {owner.phonePrimaryDisplay}
+                    {contactPhones[0].display}
                   </div>
                   <div className="text-[10px] text-[var(--gold)] mt-0.5">{t('contact.tapToCall')}</div>
                 </div>
               </a>
 
               <a
-                href={`tel:${owner.phoneSecondary}`}
+                href={`tel:${contactPhones[1].raw}`}
                 className="flex items-start gap-3 p-3 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] transition-colors group"
               >
                 <div className="p-2 rounded-lg bg-[var(--surface)] text-[var(--gold)] group-hover:scale-110 transition-transform">
@@ -69,7 +71,7 @@ export default function Footer() {
                 <div>
                   <div className="text-xs text-[var(--text-muted)]">{t('footer.bridalSalonLabel')}</div>
                   <div className="text-sm font-semibold text-[var(--text)] font-mono tabular-nums">
-                    {owner.phoneSecondaryDisplay}
+                    {contactPhones[1].display}
                   </div>
                   <div className="text-[10px] text-[var(--gold)] mt-0.5">{t('contact.tapToCall')}</div>
                 </div>

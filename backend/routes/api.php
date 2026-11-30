@@ -21,12 +21,11 @@ Route::prefix('public')->group(function () {
     Route::get('services', [PublicApi\CatalogController::class, 'services']);
     Route::get('gallery', [PublicApi\CatalogController::class, 'gallery']);
     Route::get('settings/public', [PublicApi\CatalogController::class, 'settings']);
-    Route::get('availability', PublicApi\AvailabilityController::class);
+    Route::get('availability', PublicApi\AvailabilityController::class)->middleware('throttle:60,1');
     Route::get('reviews', [PublicApi\ReviewController::class, 'index']);
     Route::get('bookings/check', [PublicApi\BookingController::class, 'check'])->middleware('throttle:public-lookup');
 
     Route::post('bookings', [PublicApi\BookingController::class, 'store'])->middleware('throttle:bookings');
-    Route::post('waitlist', PublicApi\WaitlistController::class)->middleware('throttle:public-forms');
     Route::post('reviews', [PublicApi\ReviewController::class, 'store'])->middleware('throttle:public-forms');
 });
 
@@ -60,8 +59,13 @@ Route::prefix('admin')->group(function () {
             Route::patch('gallery', [Admin\GalleryController::class, 'bulk']);
             Route::patch('gallery/{galleryItem}', [Admin\GalleryController::class, 'update'])->withTrashed();
 
-            Route::get('capacity', [Admin\CapacityController::class, 'show']);
-            Route::post('capacity', [Admin\CapacityController::class, 'update']); // per-action role checks inside
+            // Booking days: daily limit (owner only, checked inside) and closed days.
+            Route::get('schedule', [Admin\ScheduleController::class, 'show']);
+            Route::put('schedule/limit', [Admin\ScheduleController::class, 'updateLimit']);
+            Route::post('schedule/closed-dates', [Admin\ScheduleController::class, 'close']);
+            Route::delete('schedule/closed-dates/{date}', [Admin\ScheduleController::class, 'reopen'])->where('date', '\d{4}-\d{2}-\d{2}');
+            Route::put('schedule/day-limits/{date}', [Admin\ScheduleController::class, 'setDayLimit'])->where('date', '\d{4}-\d{2}-\d{2}');
+            Route::delete('schedule/day-limits/{date}', [Admin\ScheduleController::class, 'clearDayLimit'])->where('date', '\d{4}-\d{2}-\d{2}');
 
             // Browser push alerts for new bookings (this device's subscription).
             Route::get('push/key', [Admin\PushSubscriptionController::class, 'key']);
@@ -71,6 +75,8 @@ Route::prefix('admin')->group(function () {
 
             Route::get('activity-log', Admin\ActivityLogController::class);
             Route::get('reports', Admin\ReportController::class);
+            Route::get('finance', Admin\FinanceController::class);
+            Route::get('finance/payments', Admin\PaymentLedgerController::class);
         });
 
         Route::middleware('role:owner')->group(function () {
@@ -81,6 +87,7 @@ Route::prefix('admin')->group(function () {
             Route::delete('packages/{package}', [Admin\PackageController::class, 'destroy'])->withTrashed();
 
             Route::put('settings', [Admin\SettingsController::class, 'update']);
+            Route::put('studio-contact', [Admin\StudioContactController::class, 'update']);
         });
     });
 });

@@ -1,8 +1,8 @@
 # Hawi Pictures & Bridal Zone
 
 Wedding photography, bridal salon and Aadaa cultural wear studio in Addis Ababa, Ethiopia.
-Public website with online booking, plus a studio admin dashboard (bookings, calendar,
-capacity, packages, gallery, activity log, reports). Trilingual: Afaan Oromoo, English, Amharic.
+Public website with online booking, plus a studio admin dashboard (bookings, packages,
+gallery, activity log, reports). Trilingual: Afaan Oromoo, English, Amharic.
 
 ## Architecture
 
@@ -42,7 +42,7 @@ cd backend
 composer install
 cp .env.example .env            # set DB_PASSWORD (and DB_HOST/PORT if different)
 php artisan key:generate
-php artisan migrate --seed      # schema + packages, services, gallery, settings, capacity, reviews, admin accounts
+php artisan migrate --seed      # schema + packages, services, gallery, settings, reviews, admin accounts
 php artisan storage:link
 sudo mysql hawi < database/sql/activity_log_triggers.sql   # once: makes the audit log append-only in MySQL
 composer serve                  # API on http://127.0.0.1:8000 (12 MB upload limit)
@@ -99,15 +99,12 @@ Never enable it on a live studio: the reset deletes all bookings.
 |---|---|---|---|
 | View bookings | all | all | only bookings assigned to them |
 | Create / confirm / reject / cancel / reschedule bookings, record payments, assign staff | ✓ | ✓ | |
-| Book over capacity (with a reason) | ✓ | | |
 | Delete bookings | ✓ | | |
 | Edit package content | ✓ | ✓ | |
 | Create packages, change prices, trash or delete packages | ✓ | | |
 | Manage gallery | ✓ | ✓ | |
-| Block / unblock dates, edit Telegram templates | ✓ | ✓ | |
-| Change capacity limits and date overrides | ✓ | | |
-| Change booking policies (minimum notice, period end times) | ✓ | | |
-| Activity log, reports, CSV export | ✓ | ✓ | |
+| Change studio phone numbers and deposit accounts (Settings) | ✓ | view only | |
+| Activity log, reports, CSV export, Finance | ✓ | ✓ | |
 
 All rules are enforced by the API.
 
@@ -124,11 +121,10 @@ Public:
 | GET | `/api/public/packages` | Active packages |
 | GET | `/api/public/services` | Visible services |
 | GET | `/api/public/gallery?category=` | Visible gallery items |
-| GET | `/api/public/settings/public` | Phones, social links, address, hours, payment accounts, policies |
-| GET | `/api/public/availability?month=YYYY-MM` | Per-day capacity status (no customer data) |
+| GET | `/api/public/settings/public` | Phone numbers, deposit accounts, social links, address, hours, policies |
 | POST | `/api/public/bookings` | Multipart (optional JPG/PNG/WEBP screenshot, max 10 MB) or JSON; 5/min per IP and per phone |
+| GET | `/api/public/availability?month=YYYY-MM` | Per-day booked count and status (available / full / closed); no customer data |
 | GET | `/api/public/bookings/check?code=&phone=` | Booking status (code and phone must both match) |
-| POST | `/api/public/waitlist` | Join the waitlist for a full date |
 | GET, POST | `/api/public/reviews` | Approved reviews; new reviews wait for moderation |
 | GET | `/api/admin/settings` | Booking policies (read by the booking form) |
 
@@ -144,27 +140,35 @@ Admin (send `Authorization: Bearer <token>`):
 | POST | `/api/admin/bookings/expire`, `/api/admin/bookings/reset-demo` |
 | GET, POST, PATCH | `/api/admin/packages`; PATCH, DELETE `/api/admin/packages/{id}` |
 | GET, POST, PATCH | `/api/admin/gallery`; PATCH `/api/admin/gallery/{id}` |
-| GET, POST | `/api/admin/capacity` (`action`: update_rules, update_templates, set_override, delete_override, block_date, unblock_date) |
 | GET | `/api/admin/activity-log`, `/api/admin/reports` (`?export=csv`) |
-| PUT | `/api/admin/settings` |
+| GET | `/api/admin/finance` (revenue today / week / month / year, history, by method, awaiting, to collect) |
+| GET | `/api/admin/finance/payments?tab=pending\|completed` (`search`, `state`, `bookingStatus`, `method`, `from`, `to`, `page`, `perPage` 10/25/50): bookings classified from their payments — received < price → pending, received ≥ price → completed |
+| GET, PUT, POST, DELETE | `/api/admin/schedule`, `/api/admin/schedule/limit` (owner), `/api/admin/schedule/closed-dates[/{date}]`, `/api/admin/schedule/day-limits/{date}` (owner) |
+| PUT | `/api/admin/settings` (booking policies), `/api/admin/studio-contact` (phone numbers and deposit accounts; owner) |
 | GET, POST | `/api/cron/expire-bookings` (needs `Authorization: Bearer $CRON_SECRET`; only for external schedulers) |
 
 ## Business rules
 
-- Capacity per date: a blocked date comes first, then a date override, then the weekday limit, then the default.
-  Pending and confirmed bookings hold a slot. Each period (morning, afternoon, evening) has its own limit,
-  and a full-day booking occupies all three.
-- Bookings are created under a per-date MySQL lock, so two customers cannot take the last slot at once.
-- Pending bookings hold their date for 48 hours (configurable), then expire automatically. They also
-  expire if the event date passes unconfirmed.
+- Booking days: each day takes up to the owner's daily limit of customer bookings (Admin → Settings →
+  Booking Days, default 2); the owner can give any day its own limit instead. Pending and confirmed bookings count; rejected, cancelled and expired ones free
+  their place. Owner and receptionist can close days (holidays). The booking form shows a calendar where
+  only open days can be picked, and the server re-checks under a per-date lock so two customers cannot
+  take the last place. Bookings the studio adds itself are not limited.
+- Unpaid (pending) bookings expire automatically after 48 hours (`HAWI_HOLD_HOURS` in `backend/.env`),
+  or if the event date passes unconfirmed.
 - Booking codes are `HAWI-<year>-<sequence>`. A deposit is snapshotted at booking time (30% unless the
   package defines one). Duplicate payment reference numbers are flagged.
+- Payments: received = verified deposits + balance payments − refunds. Finance → Pending Payments lists
+  pending/confirmed/completed bookings with received < package price (unpaid or partially paid); Completed
+  Payments lists received ≥ price (paid in full or overpaid). Payments can be recorded on confirmed or completed
+  bookings only (a pending booking's submitted deposit counts once it is confirmed), and a transaction
+  reference can be recorded only once.
 - The activity log is append-only.
 
 ## Tests
 
 ```bash
-cd backend && php artisan test     # 72 feature tests against MySQL database `hawi_test`
+cd backend && php artisan test     # 75 feature tests against MySQL database `hawi_test`
 cd frontend && npm run build       # type check + production build
 cd frontend && npm run lint
 ```

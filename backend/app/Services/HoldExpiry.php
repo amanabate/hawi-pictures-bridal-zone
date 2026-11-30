@@ -21,13 +21,14 @@ class HoldExpiry
 
         $token = config('hawi.telegram.bot_token');
         $chatId = config('hawi.telegram.owner_chat_id');
+        $holdHours = (int) config('hawi.booking.hold_hours', 48);
         if ($token && $chatId && ($result['expiredCount'] > 0 || $result['remindersDue'] > 0)) {
             try {
                 Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", [
                     'chat_id' => $chatId,
                     'parse_mode' => 'Markdown',
                     'text' => "🔔 *Hawi Studio Booking Notice*\n\n"
-                        ."• Expired holds (48h): {$result['expiredCount']}\n"
+                        ."• Expired holds ({$holdHours}h): {$result['expiredCount']}\n"
                         ."• Pending reminders due (>24h): {$result['remindersDue']}\n"
                         .'• Timestamp: '.StudioClock::now()->format('Y-m-d H:i'),
                 ])->throw();

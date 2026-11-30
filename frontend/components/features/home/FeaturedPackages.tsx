@@ -13,14 +13,15 @@ import { useManagedPackages } from '@/lib/data-store';
 import {
   FLYER_NOTICE,
   BRAND_INFO,
-  CONTACT_PHONES,
   getPackageName,
   getPackageTagline,
   getPackageFeatures
 } from '@/data/packages';
 import { useLanguage } from '@/lib/language-context';
+import { useContactPhones } from '@/lib/studio-contact';
 
 export default function FeaturedPackages() {
+  const contactPhones = useContactPhones();
   const { t, language, formatCurrency } = useLanguage();
   const managedPackages = useManagedPackages();
   const allActivePackages = managedPackages.filter((p) => p.status === 'active' && !p.deletedAt);
@@ -227,12 +228,12 @@ export default function FeaturedPackages() {
             <div className="flex items-center gap-2 text-[var(--text-muted)]">
               <span className="font-semibold text-[var(--text)]">{BRAND_INFO.name}</span>
               <span>·</span>
-              <a href={`tel:${CONTACT_PHONES[0].raw}`} className="font-mono text-[var(--gold-text)] hover:underline">
-                {CONTACT_PHONES[0].display}
+              <a href={`tel:${contactPhones[0].raw}`} className="font-mono text-[var(--gold-text)] hover:underline">
+                {contactPhones[0].display}
               </a>
               <span>/</span>
-              <a href={`tel:${CONTACT_PHONES[1].raw}`} className="font-mono text-[var(--gold-text)] hover:underline">
-                {CONTACT_PHONES[1].display}
+              <a href={`tel:${contactPhones[1].raw}`} className="font-mono text-[var(--gold-text)] hover:underline">
+                {contactPhones[1].display}
               </a>
             </div>
 

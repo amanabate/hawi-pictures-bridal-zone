@@ -40,7 +40,6 @@ class Booking extends Model
             'hold_expires_at' => 'datetime',
             'notified_at' => 'datetime',
             'assigned_staff_names' => 'array',
-            'is_overridden_by_owner' => 'boolean',
         ];
     }
 

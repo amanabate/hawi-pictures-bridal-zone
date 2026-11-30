@@ -80,6 +80,7 @@ class BookingController extends Controller
                 'venue' => $booking->venue,
                 'status' => $booking->status,
                 'payment_status' => $booking->payment_status,
+                'deposit_amount' => (float) $booking->deposit_amount_snapshot,
                 'hold_expires_at' => $booking->hold_expires_at?->toIso8601ZuluString(),
                 'is_duplicate_ref' => $result['isDuplicateRef'],
             ],

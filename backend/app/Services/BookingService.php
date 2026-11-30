@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\Booking;
-use App\Models\CapacityRule;
 use App\Models\Package;
 use App\Models\Payment;
 use App\Models\User;
@@ -16,8 +15,8 @@ use Illuminate\Support\Facades\DB;
 class BookingService
 {
     public function __construct(
-        private readonly CapacityService $capacity,
         private readonly DateRules $dates,
+        private readonly DayAvailability $availability,
         private readonly ActivityLogger $logger,
     ) {}
 
@@ -27,25 +26,12 @@ class BookingService
      * $input keys: customerName, phone, telegramUsername, phoneOnly, packageId,
      * eventDate, period, timeOfDay, venue, city, notes, language, paymentMethod,
      * paymentMethodLabel, referenceNumber, screenshotPath; admin-only:
-     * status, assignedStaff, isOwnerOverride, overrideReason.
+     * status, assignedStaff.
      *
-     * @return array{booking: Booking, payment: Payment, isDuplicateRef: bool}
+     * @return array{booking: Booking, payment: ?Payment, isDuplicateRef: bool}
      */
     public function create(array $input, ?User $admin = null): array
     {
-        $isOverride = $admin?->isOwner() && ! empty($input['isOwnerOverride']);
-        if (! empty($input['isOwnerOverride']) && ! $admin?->isOwner()) {
-            throw new ApiException('FORBIDDEN', 'Only the Studio Owner can override capacity limits.', 403, 'errors.forbidden');
-        }
-        if ($isOverride && empty($input['overrideReason'])) {
-            throw new ApiException(
-                'REASON_REQUIRED',
-                'A mandatory reason is required to add a booking over the capacity limit.',
-                400,
-                'validation.override_reason_required'
-            );
-        }
-
         $customerName = trim((string) ($input['customerName'] ?? ''));
         if ($customerName === '') {
             throw new ApiException('MISSING_FIELDS', 'Customer name is required.', 400, 'validation.missing_fields');
@@ -60,10 +46,7 @@ class BookingService
 
         $eventDate = $input['eventDate'] ?? null;
         if ($admin) {
-            $this->dates->assertNotPast(
-                $eventDate,
-                $isOverride ? 'Owner override cannot book past dates. Please choose today or a future date.' : 'This date has passed. Please choose a future date.'
-            );
+            $this->dates->assertNotPast($eventDate);
         } else {
             $this->dates->assertBookable($eventDate, (int) $this->dates->policies()['booking_min_days_ahead'], $period);
         }
@@ -75,16 +58,16 @@ class BookingService
             'validation.package_not_found'
         );
 
-        return $this->withDateLock($eventDate, function () use ($input, $admin, $isOverride, $customerName, $phone, $phoneOnly, $telegram, $period, $eventDate, $package) {
-            if (! $isOverride) {
-                $this->capacity->assertFits($eventDate, $period);
+        return $this->withDateLock($eventDate, function () use ($input, $admin, $customerName, $phone, $phoneOnly, $telegram, $period, $eventDate, $package) {
+            // Customers can't book closed or full days; bookings the studio adds itself are not limited.
+            if (! $admin) {
+                $this->availability->assertOpen($eventDate);
             }
 
             $reference = trim((string) ($input['referenceNumber'] ?? ''));
             $isDuplicateRef = $reference !== '' && Payment::whereRaw('LOWER(TRIM(reference_number)) = ?', [mb_strtolower($reference)])->exists();
             $deposit = $package->depositAmount();
             $status = $admin && ($input['status'] ?? null) === 'confirmed' ? 'confirmed' : 'pending';
-            $expiryHours = CapacityRule::current()->expiration_hours;
 
             $booking = Booking::create([
                 'booking_code' => $this->nextBookingCode(),
@@ -92,9 +75,9 @@ class BookingService
                 'phone' => $phone,
                 'telegram_username' => $telegram,
                 'phone_only' => $phoneOnly || $telegram === null,
-                'language' => in_array($input['language'] ?? null, ['en', 'om', 'am'], true) ? $input['language'] : 'om',
+                'language' => in_array($input['language'] ?? null, ['en', 'om', 'am'], true) ? $input['language'] : 'en',
                 'package_id' => $package->id,
-                'package_name_snapshot' => ($package->name['om'] ?? '') ?: $package->display_name,
+                'package_name_snapshot' => ($package->name['en'] ?? '') ?: (($package->name['om'] ?? '') ?: $package->display_name),
                 'package_price_snapshot' => $package->price_birr,
                 'package_price_display' => $package->price_display,
                 'deposit_amount_snapshot' => $deposit,
@@ -106,28 +89,39 @@ class BookingService
                 'city' => trim((string) ($input['city'] ?? '')) ?: 'Addis Ababa',
                 'notes' => trim((string) ($input['notes'] ?? '')) ?: null,
                 'status' => $status,
-                'payment_status' => $status === 'confirmed' ? 'deposit_paid' : 'deposit_submitted',
+                'payment_status' => $admin ? 'unpaid' : 'deposit_submitted', // studio bookings: set from real payments below
                 'payment_method' => $input['paymentMethod'] ?? ($admin ? 'cash' : 'telebirr'),
                 'payment_method_label' => $input['paymentMethodLabel'] ?? null,
-                'hold_expires_at' => $status === 'pending' ? now()->addHours($expiryHours) : null,
+                'hold_expires_at' => $status === 'pending' ? now()->addHours($this->holdHours()) : null,
                 'created_by' => $admin?->id,
                 'assigned_staff_names' => $input['assignedStaff'] ?? null,
-                'is_overridden_by_owner' => $isOverride,
-                'override_reason' => $isOverride ? $input['overrideReason'] : null,
             ]);
 
-            $payment = $booking->payments()->create([
-                'kind' => 'deposit',
-                'amount' => $deposit,
-                'method' => $booking->payment_method,
-                'reference_number' => $reference !== '' ? $reference : 'MANUAL-'.now()->getTimestampMs(),
-                'screenshot_path' => $input['screenshotPath'] ?? null,
-                'status' => $status === 'confirmed' ? 'verified' : 'submitted',
-                'is_duplicate_ref' => $isDuplicateRef,
-                'recorded_by' => $admin?->id,
-                'verified_by' => $status === 'confirmed' ? $admin?->id : null,
-                'verified_at' => $status === 'confirmed' ? now() : null,
-            ]);
+            // Customers submit a deposit to be checked. The studio records what was actually paid:
+            // a confirmed studio booking records `depositPaid` (default: the package deposit, 0 = nothing yet);
+            // a pending one records nothing until the deposit arrives (see confirm()).
+            $paidNow = $admin
+                ? ($status === 'confirmed' ? (float) ($input['depositPaid'] ?? $deposit) : 0.0)
+                : $deposit;
+            $payment = null;
+            if ($paidNow > 0) {
+                $payment = $booking->payments()->create([
+                    'kind' => 'deposit',
+                    'amount' => $paidNow,
+                    'method' => $booking->payment_method,
+                    'reference_number' => $reference !== '' ? $reference : 'MANUAL-'.now()->getTimestampMs(),
+                    'screenshot_path' => $input['screenshotPath'] ?? null,
+                    'status' => $admin ? 'verified' : 'submitted',
+                    'is_duplicate_ref' => $isDuplicateRef,
+                    'recorded_by' => $admin?->id,
+                    'verified_by' => $admin?->id,
+                    'verified_at' => $admin ? now() : null,
+                ]);
+            }
+            if ($admin) {
+                $booking->payment_status = $this->paymentStatusFor($booking);
+                $booking->save();
+            }
 
             $snapshot = [
                 'booking_code' => $booking->booking_code,
@@ -135,15 +129,12 @@ class BookingService
                 'event_date' => $eventDate,
                 'package_id' => $package->id,
                 'is_duplicate_ref' => $isDuplicateRef,
-                'is_owner_override' => $isOverride,
             ];
 
             if ($admin) {
                 $this->logger->log(
-                    $isOverride ? 'BOOKING_OVERRIDE_CREATED' : 'BOOKING_CREATED',
-                    $isOverride ? 'Capacity Override Booking Created' : 'Direct Booking Created',
-                    'bookings', 'bookings', $booking->id,
-                    sprintf('%s added reservation %s for %s (%s).', $admin->roleLabel(), $booking->booking_code, $eventDate, $isOverride ? 'OVER CAPACITY' : 'Normal capacity'),
+                    'BOOKING_CREATED', 'Direct Booking Created', 'bookings', 'bookings', $booking->id,
+                    sprintf('%s added reservation %s for %s.', $admin->roleLabel(), $booking->booking_code, $eventDate),
                     null, $snapshot
                 );
             } else {
@@ -173,7 +164,7 @@ class BookingService
             [$title, $details] = match ($action) {
                 'confirm' => $this->confirm($booking, $admin),
                 'reject' => $this->close($booking, 'rejected', $reasonText()),
-                'cancel' => $this->close($booking, 'cancelled', $reasonText(), $data['refundStatus'] ?? null),
+                'cancel' => $this->close($booking, 'cancelled', $reasonText(), $data['refundStatus'] ?? null, $data, $admin),
                 'reschedule' => $this->reschedule($booking, $data),
                 'record_balance' => $this->recordBalance($booking, $data, $admin),
                 'assign_staff' => $this->assignStaff($booking, $data, $warning),
@@ -220,7 +211,7 @@ class BookingService
         foreach ($stale as $booking) {
             $reason = $booking->event_date->toDateString() < $today
                 ? 'Event date passed without confirmation deposit verification.'
-                : sprintf('Payment window exceeded (%d hours elapsed).', CapacityRule::current()->expiration_hours);
+                : sprintf('Payment window exceeded (%d hours elapsed).', $this->holdHours());
 
             DB::transaction(function () use ($booking, $reason) {
                 $booking->update([
@@ -237,7 +228,7 @@ class BookingService
 
                 $this->logger->log(
                     'BOOKING_EXPIRED', 'Booking Auto-Expired', 'bookings', 'bookings', $booking->id,
-                    "{$booking->booking_code} expired and released its date: {$reason}",
+                    "{$booking->booking_code} expired: {$reason}",
                     ['status' => 'pending'], ['status' => 'expired', 'hold_expires_at' => $booking->hold_expires_at?->toIso8601ZuluString()],
                     'System Cron'
                 );
@@ -256,16 +247,32 @@ class BookingService
     private function confirm(Booking $booking, User $admin): array
     {
         $booking->status = 'confirmed';
-        $booking->payment_status = 'deposit_paid';
         $booking->hold_expires_at = null;
-        $booking->payments()->where('kind', 'deposit')->update([
-            'status' => 'verified', 'verified_by' => $admin->id, 'verified_at' => now(),
-        ]);
+        $deposits = $booking->payments()->where('kind', 'deposit');
+        if ($deposits->exists()) {
+            // The customer's submitted deposit is now checked: it becomes revenue today.
+            $deposits->where('status', '!=', 'verified')->update([
+                'status' => 'verified', 'verified_by' => $admin->id, 'verified_at' => now(),
+            ]);
+        } elseif ((float) $booking->deposit_amount_snapshot > 0) {
+            // Studio booking registered as pending: confirming means the deposit was received.
+            $booking->payments()->create([
+                'kind' => 'deposit',
+                'amount' => $booking->deposit_amount_snapshot,
+                'method' => $booking->payment_method ?: 'cash',
+                'reference_number' => 'CONFIRM-'.now()->getTimestampMs(),
+                'status' => 'verified',
+                'recorded_by' => $admin->id,
+                'verified_by' => $admin->id,
+                'verified_at' => now(),
+            ]);
+        }
+        $booking->payment_status = $this->paymentStatusFor($booking);
 
         return ['Booking Confirmed', "Booking {$booking->booking_code} marked Confirmed by {$admin->roleLabel()}."];
     }
 
-    private function close(Booking $booking, string $status, string $reason, ?string $refundStatus = null): array
+    private function close(Booking $booking, string $status, string $reason, ?string $refundStatus = null, array $data = [], ?User $admin = null): array
     {
         if ($reason === '') {
             throw new ApiException(
@@ -294,9 +301,36 @@ class BookingService
             $booking->payment_status = $refundStatus;
         }
 
+        // Money given back to the client is recorded as a refund, so revenue goes down by that amount.
+        $refund = round((float) ($data['refundAmount'] ?? 0), 2);
+        $refundNote = '';
+        if ($status === 'cancelled' && $refund > 0) {
+            $received = $this->receivedTotal($booking);
+            if ($refund > $received) {
+                throw new ApiException(
+                    'REFUND_TOO_LARGE',
+                    sprintf('The refund cannot be more than the %s Birr received for this booking.', number_format($received)),
+                    400,
+                    'validation.invalid_amount'
+                );
+            }
+            $booking->payments()->create([
+                'kind' => 'refund',
+                'amount' => $refund,
+                'method' => $data['method'] ?? ($booking->payment_method ?: 'cash'),
+                'reference_number' => $data['referenceNumber'] ?? 'REFUND-'.now()->getTimestampMs(),
+                'status' => 'verified',
+                'recorded_by' => $admin?->id,
+                'verified_by' => $admin?->id,
+                'verified_at' => now(),
+            ]);
+            $booking->payment_status = $this->paymentStatusFor($booking);
+            $refundNote = sprintf(' Refunded %s Birr.', number_format($refund));
+        }
+
         $label = ucfirst($status);
 
-        return ["Booking $label", "Booking {$booking->booking_code} changed to $label (Reason: $reason). Date capacity released."];
+        return ["Booking $label", "Booking {$booking->booking_code} changed to $label (Reason: $reason).$refundNote"];
     }
 
     private function reschedule(Booking $booking, array $data): array
@@ -308,37 +342,55 @@ class BookingService
         $this->dates->assertNotPast($newDate);
         $newPeriod = in_array($data['newPeriod'] ?? null, Booking::PERIODS, true) ? $data['newPeriod'] : $booking->period;
 
-        $this->withDateLock($newDate, fn () => $this->capacity->assertFits($newDate, $newPeriod, $booking->id));
-
         $oldDate = $booking->event_date->toDateString();
         $booking->event_date = $newDate;
         $booking->period = $newPeriod;
         $booking->status = 'pending'; // must be re-confirmed for the new date
-        $booking->hold_expires_at = now()->addHours(CapacityRule::current()->expiration_hours);
+        $booking->hold_expires_at = now()->addHours($this->holdHours());
 
         return ['Booking Rescheduled', "Booking {$booking->booking_code} moved from $oldDate to $newDate."];
     }
 
     private function recordBalance(Booking $booking, array $data, User $admin): array
     {
-        $amount = (float) ($data['amount'] ?? 0);
+        $amount = round((float) ($data['amount'] ?? 0), 2);
         if ($amount <= 0) {
             throw new ApiException('INVALID_AMOUNT', 'Payment amount must be greater than zero.', 400, 'validation.invalid_amount');
+        }
+        // A pending booking's deposit is still being checked; confirming it records that money.
+        // Recording more before then would count the deposit twice.
+        if (! in_array($booking->status, ['confirmed', 'completed'], true)) {
+            throw new ApiException(
+                'BOOKING_NOT_CONFIRMED',
+                'Confirm the booking first. Payments can be recorded for confirmed or completed bookings only.',
+                409,
+                'errors.invalid_action'
+            );
+        }
+        // The same transaction must not be recorded twice.
+        $reference = trim((string) ($data['referenceNumber'] ?? ''));
+        if ($reference !== '' && Payment::whereRaw('LOWER(TRIM(reference_number)) = ?', [mb_strtolower($reference)])
+            ->where('status', '!=', 'rejected')->exists()) {
+            throw new ApiException(
+                'DUPLICATE_PAYMENT',
+                "A payment with reference {$reference} is already recorded.",
+                409,
+                'validation.duplicate_reference'
+            );
         }
 
         $booking->payments()->create([
             'kind' => 'balance',
             'amount' => $amount,
-            'method' => $data['method'] ?? 'telebirr',
-            'reference_number' => $data['referenceNumber'] ?? 'BAL-'.now()->getTimestampMs(),
+            'method' => $data['method'] ?? 'cash',
+            'reference_number' => $reference !== '' ? $reference : 'BAL-'.now()->getTimestampMs(),
             'status' => 'verified',
             'recorded_by' => $admin->id,
             'verified_by' => $admin->id,
             'verified_at' => now(),
         ]);
 
-        $paid = $booking->payments()->whereIn('status', ['verified', 'submitted'])->whereIn('kind', ['deposit', 'balance'])->sum('amount');
-        $booking->payment_status = $paid >= $booking->package_price_snapshot ? 'fully_paid' : 'deposit_paid';
+        $booking->payment_status = $this->paymentStatusFor($booking);
 
         return ['Balance Payment Recorded', sprintf('Recorded %s ETB balance payment for %s.', number_format($amount), $booking->booking_code)];
     }
@@ -414,8 +466,8 @@ class BookingService
     }
 
     /**
-     * Serialises bookings for one date: MySQL named lock + transaction, so two
-     * customers cannot both take the last slot.
+     * Serialises customer bookings for one date (MySQL named lock + transaction),
+     * so two customers cannot both take the last place on a day.
      */
     private function withDateLock(string $date, Closure $callback): mixed
     {
@@ -433,5 +485,42 @@ class BookingService
                 DB::selectOne('SELECT RELEASE_LOCK(?) AS released', [$lock]);
             }
         }
+    }
+
+    /** Verified deposits + balance payments minus verified refunds. */
+    private function receivedTotal(Booking $booking): float
+    {
+        $rows = $booking->payments()->where('status', 'verified')->get(['kind', 'amount']);
+
+        return round(
+            $rows->whereIn('kind', ['deposit', 'balance'])->sum('amount') - $rows->where('kind', 'refund')->sum('amount'),
+            2
+        );
+    }
+
+    /** unpaid / deposit_submitted / deposit_paid / fully_paid / refunded, from the booking's real payments. */
+    private function paymentStatusFor(Booking $booking): string
+    {
+        $verified = $booking->payments()->where('status', 'verified');
+        $refunded = (float) (clone $verified)->where('kind', 'refund')->sum('amount');
+        $received = $this->receivedTotal($booking);
+
+        if ($refunded > 0 && $received <= 0) {
+            return 'refunded';
+        }
+        if ($received >= (float) $booking->package_price_snapshot && $received > 0) {
+            return 'fully_paid';
+        }
+        if ($received > 0) {
+            return 'deposit_paid';
+        }
+
+        return $booking->payments()->where('status', 'submitted')->exists() ? 'deposit_submitted' : 'unpaid';
+    }
+
+    /** Hours an unpaid booking is held before it expires (config hawi.booking.hold_hours). */
+    private function holdHours(): int
+    {
+        return max(1, (int) config('hawi.booking.hold_hours', 48));
     }
 }

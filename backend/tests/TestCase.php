@@ -13,7 +13,7 @@ abstract class TestCase extends BaseTestCase
 {
     use RefreshDatabase;
 
-    /** Seed the full migrated dataset (catalog, settings, capacity, demo bookings). */
+    /** Seed the full migrated dataset (catalog, settings, demo bookings). */
     protected bool $seed = true;
 
     /** Fixed "now" for every test: 2026-11-20 09:00 in Addis Ababa. */

@@ -12,19 +12,17 @@ import {
   Copy,
   Check,
   Send,
-  Lock,
   Info,
   UserCheck,
   Phone,
   WifiOff,
   Search,
   Landmark,
-  Smartphone
+  Smartphone,
+  ChevronDown
 } from 'lucide-react';
 import {
   PACKAGES_DATA,
-  PAYMENT_METHODS,
-  CONTACT_PHONES,
   getPackageName,
   getPackageTagline,
   getPackageFeatures
@@ -32,26 +30,83 @@ import {
 import { Booking, periodFromLabel } from '@/lib/storage';
 import { ETHIOPIA_COUNTRY_CODE, isValidLocalMobile, toInternationalMobile, toLocalMobileDigits } from '@/lib/phone';
 import { useManagedPackages, toPublicWeddingPackage } from '@/lib/data-store';
-import {
-  useCapacitySettings,
-  getCapacityForDate,
-  validateTelegramUsername,
-  joinWaitlist,
-  invalidateAvailability,
-  DateCapacityResult
-} from '@/lib/capacity-store';
+import { validateTelegramUsername } from '@/lib/client-messages';
 import { useLanguage } from '@/lib/language-context';
 import { usePWA } from '@/lib/use-pwa';
 import { useServerDate } from '@/hooks/use-server-date';
 import { useAdminSettings } from '@/hooks/use-admin-settings';
+import { useContactPhones, usePaymentMethods } from '@/lib/studio-contact';
+import { getDayInfo, refreshAvailability } from '@/lib/availability';
+import AvailabilityCalendar from './AvailabilityCalendar';
+import { useCalendarSystem } from '@/lib/calendar-system';
+import { formatEthiopian } from '@/lib/ethiopian-calendar';
+
+const MAX_SCREENSHOT_BYTES = 8 * 1024 * 1024;
+
+interface BookingApiResponse {
+  success?: boolean;
+  data?: { booking_code: string; customer_name: string; event_date: string; deposit_amount?: number };
+  error?: { code?: string; message?: string };
+}
+
+/** POST with upload progress (fetch cannot report it). Resolves with status and parsed JSON. */
+function postWithProgress(
+  url: string,
+  body: FormData,
+  onProgress: (percent: number) => void
+): Promise<{ ok: boolean; status: number; json: BookingApiResponse | null }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
+      let json = null;
+      try {
+        json = JSON.parse(xhr.responseText);
+      } catch {
+        // non-JSON error page
+      }
+      resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, json });
+    };
+    xhr.onerror = () => reject(new Error('network'));
+    xhr.send(body);
+  });
+}
+
+/** Horizontal bar that fills from 0 to 100%. */
+function ProgressBar({ percent, done }: { percent: number; done?: boolean }) {
+  return (
+    <div
+      className="h-2 w-full rounded-full bg-[var(--border)] overflow-hidden"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+    >
+      <div
+        className={`h-full rounded-full transition-[width] duration-300 ease-out ${
+          done ? 'bg-emerald-500' : 'bg-gradient-to-r from-[#D4AF37] to-[#AA771C]'
+        }`}
+        style={{ width: `${percent}%` }}
+      />
+    </div>
+  );
+}
+
+/** The form no longer asks for a time of day; bookings cover the full day and the studio arranges exact times with the couple. */
+const timeOfDay = 'Full Day (All Day & Evening)';
 
 export default function BookingForm() {
+  const contactPhones = useContactPhones();
+  const paymentMethods = usePaymentMethods();
   const { t, language, formatCurrency } = useLanguage();
   const [searchParams] = useSearchParams();
   const preSelectedPackageId = searchParams.get('package');
 
   const managedPackages = useManagedPackages();
-  const capacitySettings = useCapacitySettings();
   const { today: serverDate, loading: dateLoading } = useServerDate();
   const { settings: adminSettings, loading: settingsLoading } = useAdminSettings();
 
@@ -66,41 +121,61 @@ export default function BookingForm() {
   const [telegramUsername, setTelegramUsername] = useState('');
   const [isPhoneOnly, setIsPhoneOnly] = useState(false);
   // Notifications to the client use the language they are browsing the site in.
-  const clientLanguage = (language as 'en' | 'om' | 'am') || 'om';
+  const clientLanguage = (language as 'en' | 'om' | 'am') || 'en';
 
   const [selectedPackageId, setSelectedPackageId] = useState(
     preSelectedPackageId || (activePackages[0]?.id || 'special-package')
   );
 
-  // Initial event date (set to server date after loading)
+  // Chosen on the availability calendar; empty until the customer picks an open day.
   const [eventDate, setEventDate] = useState('');
-  
-  // Update event date when server date loads
-  React.useEffect(() => {
-    if (serverDate && !eventDate) {
-      setEventDate(serverDate);
+  // Earliest bookable day in studio time: today plus the minimum-notice policy.
+  const minBookableDate = useMemo(() => {
+    if (!serverDate) return '';
+    const days = adminSettings?.minimumDaysAhead ?? 0;
+    const d = new Date(`${serverDate}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }, [serverDate, adminSettings]);
+  const calendarLocale = language === 'am' ? 'am-ET' : language === 'om' ? 'om-ET' : 'en-US';
+  // The calendar stays folded behind the date box until the customer opens it.
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarSystem = useCalendarSystem();
+  const calendarLang = (language === 'am' || language === 'om' ? language : 'en') as 'en' | 'om' | 'am';
+  // The chosen date in both calendars; the selected system is shown first.
+  const eventDateLabels = useMemo(() => {
+    if (!eventDate) return null;
+    const d = new Date(`${eventDate}T12:00:00Z`);
+    const opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' };
+    let gc: string;
+    try {
+      gc = d.toLocaleDateString(calendarLocale, opts);
+    } catch {
+      gc = d.toLocaleDateString('en-US', opts);
     }
-  }, [serverDate, eventDate]);
-  const [timeOfDay, setTimeOfDay] = useState('Full Day (All Day & Evening)');
+    const ec = formatEthiopian(eventDate, calendarLang);
+    return calendarSystem === 'ec' ? { main: ec, other: gc } : { main: gc, other: ec };
+  }, [eventDate, calendarLocale, calendarLang, calendarSystem]);
   const [notes, setNotes] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('Commercial Bank of Ethiopia (CBE)');
+  // Provider code of the chosen deposit account (e.g. 'cbe'); falls back to the first listed account.
+  const [paymentMethod, setPaymentMethod] = useState('');
   const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
+  // Bar under the receipt: reading the chosen image, then the real upload on submit.
+  const [prepareProgress, setPrepareProgress] = useState<number | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [referenceNumber, setReferenceNumber] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const { isOnline } = usePWA();
 
-  // Waitlist form state for full dates
-  const [showWaitlistModal, setShowWaitlistModal] = useState(false);
-  const [waitlistNotes, setWaitlistNotes] = useState('');
-  const [waitlistSubmitted, setWaitlistSubmitted] = useState(false);
 
   // Confirmation modal state
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedAccountIndex, setCopiedAccountIndex] = useState<number | null>(null);
+  const selectedPayment = paymentMethods.find((m) => m.provider === paymentMethod) ?? paymentMethods[0];
   const [hasLoadedDraft, setHasLoadedDraft] = useState(false);
 
   // Restore saved offline draft on client mount only after initial hydration completes
@@ -115,7 +190,6 @@ export default function BookingForm() {
           if (draft.telegramUsername) setTelegramUsername(draft.telegramUsername);
           if (typeof draft.isPhoneOnly === 'boolean') setIsPhoneOnly(draft.isPhoneOnly);
           if (draft.eventDate) setEventDate(draft.eventDate);
-          if (draft.timeOfDay) setTimeOfDay(draft.timeOfDay);
           if (draft.notes) setNotes(draft.notes);
           if (draft.paymentMethod) setPaymentMethod(draft.paymentMethod);
         }
@@ -139,14 +213,13 @@ export default function BookingForm() {
         isPhoneOnly,
         notes,
         eventDate,
-        timeOfDay,
         paymentMethod
       };
       localStorage.setItem('hawi_booking_draft_v1', JSON.stringify(draft));
     } catch {
       // ignore
     }
-  }, [hasLoadedDraft, fullName, phone, telegramUsername, isPhoneOnly, notes, eventDate, timeOfDay, paymentMethod]);
+  }, [hasLoadedDraft, fullName, phone, telegramUsername, isPhoneOnly, notes, eventDate, paymentMethod]);
 
   // Synchronize package selection if URL parameter updates
   const [prevParam, setPrevParam] = useState(preSelectedPackageId);
@@ -162,63 +235,34 @@ export default function BookingForm() {
     activePackages[0] ||
     PACKAGES_DATA[0];
 
-  // Evaluate capacity for currently selected event date
-  const capacityInfo: DateCapacityResult = useMemo(() => {
-    if (!eventDate) {
-      return getCapacityForDate('2026-11-14', undefined, capacitySettings);
-    }
-    return getCapacityForDate(eventDate, undefined, capacitySettings);
-  }, [eventDate, capacitySettings]);
-
   // Handle image upload
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // allow choosing the same file again after removing it
     if (file) {
-      if (file.size > 1 * 1024 * 1024) {
+      if (file.size > MAX_SCREENSHOT_BYTES) {
         setErrorMsg(t('booking.errors.fileTooLarge'));
         return;
       }
-      setScreenshotFile(file);
+      setUploadProgress(null);
+      setPrepareProgress(0);
       const reader = new FileReader();
-      reader.onloadend = () => {
+      reader.onprogress = (ev) => {
+        if (ev.lengthComputable) setPrepareProgress(Math.round((ev.loaded / ev.total) * 100));
+      };
+      reader.onload = () => {
+        setPrepareProgress(100);
+        setScreenshotFile(file);
         setScreenshotPreview(reader.result as string);
         setErrorMsg('');
+        // let the bar visibly reach 100% before showing the attached receipt
+        setTimeout(() => setPrepareProgress(null), 350);
+      };
+      reader.onerror = () => {
+        setPrepareProgress(null);
+        setErrorMsg(t('booking.errors.saveFailed'));
       };
       reader.readAsDataURL(file);
-    }
-  };
-
-  // Waitlist submission
-  const handleJoinWaitlist = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!fullName.trim() || !phone.trim() || !eventDate) {
-      setErrorMsg(t('booking.errors.enterName'));
-      return;
-    }
-    if (!isValidLocalMobile(phone)) {
-      setErrorMsg(t('booking.errors.validPhone'));
-      return;
-    }
-
-    try {
-      await joinWaitlist({
-        fullName: fullName.trim(),
-        phone: toInternationalMobile(phone),
-        telegramUsername: isPhoneOnly ? undefined : telegramUsername.trim().replace(/^@+/, ''),
-        eventDate,
-        timeOfDay,
-        packageId: currentPackage.id,
-        packageName: getPackageName(currentPackage, language),
-        notes: waitlistNotes.trim()
-      });
-      setWaitlistSubmitted(true);
-      setTimeout(() => {
-        setShowWaitlistModal(false);
-        setWaitlistSubmitted(false);
-      }, 3000);
-    } catch (err) {
-      console.warn('[Waitlist API Error]', err);
-      setErrorMsg(err instanceof Error ? err.message : t('booking.errors.saveFailed'));
     }
   };
 
@@ -251,8 +295,14 @@ export default function BookingForm() {
       cleanTelegram = tgValidation.clean;
     }
 
-    if (!eventDate) {
+    if (!eventDate || (minBookableDate && eventDate < minBookableDate)) {
       setErrorMsg(t('booking.errors.selectDate'));
+      setCalendarOpen(true);
+      return;
+    }
+    const dayInfo = getDayInfo(eventDate);
+    if (dayInfo && dayInfo.status !== 'available') {
+      setErrorMsg(t(dayInfo.status === 'closed' ? 'booking.errors.dateClosed' : 'booking.errors.dateFull'));
       return;
     }
 
@@ -261,14 +311,6 @@ export default function BookingForm() {
     try {
       // Determine period
       const period = periodFromLabel(timeOfDay);
-
-      let normPaymentMethod = 'cbe';
-      const pmLower = paymentMethod.toLowerCase();
-      if (pmLower.includes('telebirr')) normPaymentMethod = 'telebirr';
-      else if (pmLower.includes('abyssinia')) normPaymentMethod = 'abyssinia';
-      else if (pmLower.includes('dashen')) normPaymentMethod = 'dashen';
-      else if (pmLower.includes('awash')) normPaymentMethod = 'awash';
-      else if (pmLower.includes('cash')) normPaymentMethod = 'cash';
 
       const formData = new FormData();
       formData.append('customerName', fullName.trim());
@@ -283,34 +325,37 @@ export default function BookingForm() {
       formData.append('city', 'Addis Ababa');
       formData.append('notes', notes.trim());
       formData.append('language', clientLanguage);
-      formData.append('paymentMethod', normPaymentMethod);
-      formData.append('paymentMethodLabel', paymentMethod);
+      formData.append('paymentMethod', selectedPayment.provider);
+      formData.append('paymentMethodLabel', selectedPayment.name);
       formData.append('referenceNumber', referenceNumber.trim() || `TXN-${Date.now().toString().slice(-6)}`);
 
       if (screenshotFile) {
         formData.append('screenshot', screenshotFile);
       }
 
-      const res = await fetch('/api/public/bookings', {
-        method: 'POST',
-        headers: { Accept: 'application/json' },
-        body: formData
+      if (screenshotFile) setUploadProgress(0);
+      const res = await postWithProgress('/api/public/bookings', formData, (percent) => {
+        if (screenshotFile) setUploadProgress(percent);
       });
-
-      const resJson = await res.json().catch(() => null);
+      const resJson = res.json;
 
       if (!res.ok || !resJson?.success) {
+        setUploadProgress(null);
         const errObj = resJson?.error;
         let displayError = errObj?.message || t('booking.errors.saveFailed');
-        if (errObj?.code === 'DATE_UNAVAILABLE') {
-          displayError = t('booking.errors.dateUnavailable') || 'This date just became unavailable, please choose another.';
+        if (errObj?.code === 'DATE_FULL' || errObj?.code === 'DATE_CLOSED') {
+          // Someone else took the last place (or the studio closed the day) meanwhile.
+          displayError = t(errObj.code === 'DATE_FULL' ? 'booking.errors.dateFull' : 'booking.errors.dateClosed');
+          setEventDate('');
+          setCalendarOpen(true);
+          refreshAvailability();
         }
         setErrorMsg(displayError);
         setIsSubmitting(false);
         return;
       }
 
-      const serverBooking = resJson.data;
+      const serverBooking = resJson.data!;
       const localizedPkgName = getPackageName(currentPackage, language);
 
       const newBooking: Booking = {
@@ -325,13 +370,13 @@ export default function BookingForm() {
         packageName: localizedPkgName,
         packagePrice: formatCurrency(currentPackage.price),
         priceNumeric: currentPackage.price,
-        depositRequired: currentPackage.depositAmount,
+        depositRequired: currentPackage.depositAmount || formatCurrency(Number(serverBooking.deposit_amount) || 0),
         eventDate: serverBooking.event_date,
         timeOfDay,
         venue: '',
         notes: notes.trim(),
         paymentScreenshot: screenshotPreview || undefined,
-        paymentMethod,
+        paymentMethod: selectedPayment.name,
         status: 'Pending',
         notificationStatus: {
           notified: false
@@ -339,17 +384,17 @@ export default function BookingForm() {
         createdAt: new Date().toISOString()
       };
 
-      // The booking now lives on the server; refresh the calendar's availability.
-      invalidateAvailability();
       try {
         localStorage.removeItem('hawi_booking_draft_v1');
       } catch {
         // ignore
       }
 
+      refreshAvailability();
       setConfirmedBooking(newBooking);
       setIsSubmitting(false);
     } catch (err) {
+      setUploadProgress(null);
       console.error('[Booking Submit Exception]', err);
       setErrorMsg(t('booking.errors.saveFailed'));
       setIsSubmitting(false);
@@ -409,12 +454,14 @@ export default function BookingForm() {
                 </div>
 
                 {/* Payment account tabs: pick a logo, its account details show below */}
-                <div role="tablist" aria-label={t('booking.acceptedAccountsTitle')} className="grid grid-cols-4 gap-1.5 sm:gap-2">
-                  {PAYMENT_METHODS.map((method, idx) => {
-                    const selected = paymentMethod === method.name;
+                <div role="tablist" aria-label={t('booking.acceptedAccountsTitle')} className="grid gap-1.5 sm:gap-2"
+                  style={{ gridTemplateColumns: `repeat(${paymentMethods.length <= 4 ? paymentMethods.length : 3}, minmax(0, 1fr))` }}
+                >
+                  {paymentMethods.map((method, idx) => {
+                    const selected = selectedPayment.provider === method.provider;
                     return (
                       <button
-                        key={method.name}
+                        key={method.provider}
                         type="button"
                         role="tab"
                         id={`payment-tab-${idx}`}
@@ -422,7 +469,7 @@ export default function BookingForm() {
                         aria-controls="payment-account-panel"
                         title={method.name}
                         onClick={() => {
-                          setPaymentMethod(method.name);
+                          setPaymentMethod(method.provider);
                           setCopiedAccountIndex(null);
                         }}
                         className={`min-w-0 flex flex-col items-center gap-1 sm:gap-1.5 px-0.5 py-2 sm:p-3 rounded-xl border transition-all ${
@@ -460,8 +507,8 @@ export default function BookingForm() {
                 </div>
 
                 {(() => {
-                  const idx = Math.max(0, PAYMENT_METHODS.findIndex((m) => m.name === paymentMethod));
-                  const method = PAYMENT_METHODS[idx];
+                  const idx = Math.max(0, paymentMethods.findIndex((m) => m.provider === selectedPayment.provider));
+                  const method = selectedPayment;
                   const copied = copiedAccountIndex === idx;
                   return (
                     <div
@@ -652,175 +699,84 @@ export default function BookingForm() {
                 </div>
               </div>
 
-              {/* Step 3: Event Date, Capacity Badges & Period Selection */}
+              {/* Step 3: Event Date */}
               <div className="space-y-4 pt-2">
                 <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--gold)]">
                     <Calendar className="w-4 h-4 text-[var(--gold)]" />
                     <span>{t('booking.dateSectionTitle')}</span>
                   </div>
-                  <span className="text-[11px] text-[var(--text-muted)] font-mono">
-                    Live capacity
-                  </span>
                 </div>
 
                 {/* Primary Date Input */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <div className="pt-1">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[var(--text)] flex items-center justify-between">
-                      <span>{t('booking.selectDateLabel')} <span className="text-red-500">*</span></span>
-                      {capacityInfo.isBlocked ? (
-                        <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-red-500/10 text-red-600 border border-red-500/20">
-                          {t('booking.capacityBlocked')}
-                        </span>
-                      ) : capacityInfo.isFull ? (
-                        <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-red-500/10 text-red-600 border border-red-500/20">
-                          {t('booking.capacityFull')} ({capacityInfo.bookedCount}/{capacityInfo.maxCapacity})
-                        </span>
-                      ) : capacityInfo.isLimited ? (
-                        <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                          {t('booking.capacityLimited')}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                          {t('booking.capacityAvailable')}
-                        </span>
-                      )}
+                    <label className="text-xs font-semibold text-[var(--text)]">
+                      {t('booking.selectDateLabel')} <span className="text-red-500">*</span>
                     </label>
 
-                    <input
-                      type="date"
-                      required
-                      value={eventDate}
-                      min={serverDate || undefined}
-                      onChange={(e) => setEventDate(e.target.value)}
-                      className={`w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border text-xs sm:text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)] transition-all font-mono [color-scheme:light] dark:[color-scheme:dark] ${
-                        capacityInfo.isFull || capacityInfo.isBlocked
-                          ? 'border-red-500/50 bg-red-500/5'
-                          : 'border-[var(--border)]'
+                    {/* Date box: tap to unfold the availability calendar */}
+                    <button
+                      type="button"
+                      onClick={() => setCalendarOpen((open) => !open)}
+                      aria-expanded={calendarOpen}
+                      aria-controls="event-date-calendar"
+                      className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border text-left text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-[var(--gold)] ${
+                        calendarOpen ? 'border-[var(--gold)] ring-2 ring-[var(--gold)]/30' : 'border-[var(--border)] hover:border-[var(--gold)]/60'
                       }`}
-                    />
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Calendar className="w-4 h-4 text-[var(--gold)] shrink-0" />
+                        {eventDateLabels ? (
+                          <span className="min-w-0">
+                            <span className="block font-semibold text-[var(--text)] truncate">{eventDateLabels.main}</span>
+                            <span className="block text-[10px] text-[var(--text-muted)] truncate">{eventDateLabels.other}</span>
+                          </span>
+                        ) : (
+                          <span className="text-[var(--text-muted)] truncate">{t('booking.calendar.chooseDate')}</span>
+                        )}
+                      </span>
+                      <ChevronDown className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform ${calendarOpen ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {calendarOpen && (
+                    <div id="event-date-calendar" className="space-y-1.5 pt-1">
+                    <p className="text-[11px] text-[var(--text-muted)]">{t('booking.calendar.pickDate')}</p>
+                    {minBookableDate ? (
+                      <AvailabilityCalendar
+                        value={eventDate}
+                        minDate={minBookableDate}
+                        locale={calendarLocale}
+                        lang={calendarLang}
+                        onSelect={(date) => {
+                          setEventDate(date);
+                          setErrorMsg('');
+                          setCalendarOpen(false);
+                        }}
+                        labels={{
+                          available: t('booking.calendar.available'),
+                          full: t('booking.calendar.full'),
+                          closed: t('booking.calendar.closed'),
+                          unavailable: t('booking.calendar.unavailable'),
+                          previousMonth: t('booking.calendar.previousMonth'),
+                          nextMonth: t('booking.calendar.nextMonth'),
+                          loading: t('booking.calendar.loading'),
+                          gregorian: t('booking.calendar.gregorian'),
+                          ethiopian: t('booking.calendar.ethiopian')
+                        }}
+                      />
+                    ) : (
+                      <div className="h-24 rounded-2xl border border-[var(--border)] bg-[var(--input-bg)] animate-pulse" />
+                    )}
+                    </div>
+                    )}
                     {adminSettings && adminSettings.minimumDaysAhead > 0 && (
                       <p className="text-[10px] text-[var(--text-muted)]">
                         Bookings require at least {adminSettings.minimumDaysAhead} day{adminSettings.minimumDaysAhead > 1 ? 's' : ''} advance notice
                       </p>
                     )}
                   </div>
-
-                  {/* Period Selector */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[var(--text)]">
-                      {t('booking.timeSectionTitle')} <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      value={timeOfDay}
-                      onChange={(e) => setTimeOfDay(e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)] transition-all cursor-pointer"
-                    >
-                      <option
-                        value="Full Day (All Day & Evening)"
-                        disabled={capacityInfo.isFull || capacityInfo.periodStats.morning.isFull || capacityInfo.periodStats.afternoon.isFull}
-                        className="bg-[var(--surface)] text-[var(--text)]"
-                      >
-                        {t('booking.fullDayLabel')} ({t('booking.fullDayDesc')})
-                      </option>
-                      <option
-                        value="Morning (8:00 AM - 12:00 PM)"
-                        disabled={capacityInfo.periodStats.morning.isFull}
-                        className="bg-[var(--surface)] text-[var(--text)]"
-                      >
-                        {t('booking.morningLabel')} {capacityInfo.periodStats.morning.isFull ? `(${t('booking.capacityFull')})` : ''}
-                      </option>
-                      <option
-                        value="Afternoon (1:00 PM - 5:00 PM)"
-                        disabled={capacityInfo.periodStats.afternoon.isFull}
-                        className="bg-[var(--surface)] text-[var(--text)]"
-                      >
-                        {t('booking.afternoonLabel')} {capacityInfo.periodStats.afternoon.isFull ? `(${t('booking.capacityFull')})` : ''}
-                      </option>
-                      <option
-                        value="Evening Reception (5:00 PM - 11:00 PM)"
-                        disabled={capacityInfo.periodStats.evening.isFull}
-                        className="bg-[var(--surface)] text-[var(--text)]"
-                      >
-                        {t('booking.eveningLabel')} {capacityInfo.periodStats.evening.isFull ? `(${t('booking.capacityFull')})` : ''}
-                      </option>
-                    </select>
-                  </div>
                 </div>
-
-                {/* CAPACITY WARNING OR FULL BANNER */}
-                {capacityInfo.isBlocked ? (
-                  <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 space-y-3">
-                    <div className="flex items-start gap-2.5">
-                      <Lock className="w-5 h-5 shrink-0 mt-0.5" />
-                      <div>
-                        <div className="font-semibold text-xs sm:text-sm">{t('booking.capacityBlocked')}</div>
-                        <div className="text-xs mt-0.5 text-red-600/90 dark:text-red-300">
-                          {capacityInfo.blockedReason || 'Studio maintenance or official holiday.'}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <a
-                        href={`tel:${CONTACT_PHONES[0].raw}`}
-                        className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-red-700"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                        <span>Call {CONTACT_PHONES[0].display}</span>
-                      </a>
-                      <a
-                        href="https://t.me/HawiPictures"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3 py-1.5 rounded-lg bg-sky-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-sky-600"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>Telegram Us</span>
-                      </a>
-                    </div>
-                  </div>
-                ) : capacityInfo.isFull ? (
-                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 space-y-3">
-                    <div className="flex items-start gap-2.5">
-                      <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                      <div>
-                        <div className="font-semibold text-xs sm:text-sm">
-                          {t('booking.capacityFull')} ({capacityInfo.bookedCount}/{capacityInfo.maxCapacity})
-                        </div>
-                        <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
-                          Our main photography and cinema units are committed for this date. You can call us directly for emergency arrangements, reach us on Telegram, or join our priority waitlist.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <a
-                        href={`tel:${CONTACT_PHONES[0].raw}`}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--gold)] text-black font-semibold text-xs inline-flex items-center gap-1.5 hover:opacity-90 shadow-sm"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                        <span>Call {CONTACT_PHONES[0].display}</span>
-                      </a>
-                      <a
-                        href="https://t.me/HawiPictures"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3 py-1.5 rounded-lg bg-sky-500 text-white font-semibold text-xs inline-flex items-center gap-1.5 hover:bg-sky-600 shadow-sm"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>Telegram @HawiPictures</span>
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => setShowWaitlistModal(true)}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] text-xs font-semibold hover:border-[var(--gold)] transition-colors"
-                      >
-                        {t('booking.waitlist.openWaitlistPrompt')}
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
 
                 {/* Notes */}
                 <div className="space-y-1.5 pt-1">
@@ -846,7 +802,8 @@ export default function BookingForm() {
                   </label>
 
                   {screenshotPreview ? (
-                    <div className="relative rounded-2xl overflow-hidden border border-[var(--gold)] bg-[var(--card-subtle)] p-3 flex items-center justify-between gap-4">
+                    <div className="relative rounded-2xl overflow-hidden border border-[var(--gold)] bg-[var(--card-subtle)] p-3 space-y-3">
+                      <div className="flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3">
                         <div className="w-12 h-12 rounded-lg bg-[var(--surface)] overflow-hidden border border-[var(--border)] shrink-0">
                           <img
@@ -866,11 +823,41 @@ export default function BookingForm() {
 
                       <button
                         type="button"
-                        onClick={() => setScreenshotPreview(null)}
-                        className="text-xs text-red-500 hover:underline px-2 py-1"
+                        disabled={uploadProgress !== null}
+                        onClick={() => {
+                          setScreenshotPreview(null);
+                          setScreenshotFile(null);
+                          setUploadProgress(null);
+                        }}
+                        className="text-xs text-red-500 hover:underline px-2 py-1 disabled:opacity-40 disabled:no-underline"
                       >
                         Remove
                       </button>
+                      </div>
+                      <div className="space-y-1">
+                        <ProgressBar percent={uploadProgress ?? 100} done={uploadProgress === null || uploadProgress === 100} />
+                        <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                          <span>
+                            {uploadProgress === null
+                              ? t('booking.uploadProgress.ready')
+                              : uploadProgress < 100
+                                ? t('booking.uploadProgress.uploading')
+                                : t('booking.uploadProgress.uploaded')}
+                          </span>
+                          <span className="font-mono">{uploadProgress === null ? '' : `${uploadProgress}%`}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : prepareProgress !== null ? (
+                    <div className="rounded-2xl border border-[var(--gold)]/50 bg-[var(--card-subtle)] p-4 space-y-2" aria-live="polite">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-[var(--text)] flex items-center gap-1.5">
+                          <Upload className="w-3.5 h-3.5 text-[var(--gold)]" />
+                          {t('booking.uploadProgress.preparing')}
+                        </span>
+                        <span className="font-mono text-[var(--text-muted)]">{prepareProgress}%</span>
+                      </div>
+                      <ProgressBar percent={prepareProgress} done={prepareProgress === 100} />
                     </div>
                   ) : (
                     <label className="border-2 border-dashed border-[var(--border)] hover:border-[var(--gold)]/60 rounded-2xl p-6 text-center cursor-pointer block bg-[var(--input-bg)] transition-colors">
@@ -885,7 +872,7 @@ export default function BookingForm() {
                         {t('booking.uploadButton')}
                       </div>
                       <div className="text-[11px] text-[var(--text-muted)] mt-1">
-                        Camera or Gallery (PNG, JPG, or WEBP up to 1MB)
+                        Camera or Gallery (PNG, JPG, or WEBP up to 8MB)
                       </div>
                     </label>
                   )}
@@ -902,9 +889,9 @@ export default function BookingForm() {
                 )}
                 <button
                   type="submit"
-                  disabled={!isOnline || isSubmitting || capacityInfo.isFull || capacityInfo.isBlocked}
+                  disabled={!isOnline || isSubmitting}
                   className={`w-full py-4 rounded-2xl font-bold text-sm tracking-wide transition-all duration-200 flex items-center justify-center gap-2 ${
-                    !isOnline || capacityInfo.isFull || capacityInfo.isBlocked
+                    !isOnline
                       ? 'bg-zinc-400 dark:bg-zinc-700 text-zinc-200 cursor-not-allowed'
                       : 'bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#AA771C] text-black shadow-lg hover:shadow-xl hover:scale-[1.005] active:scale-[0.995]'
                   }`}
@@ -916,14 +903,8 @@ export default function BookingForm() {
                     </span>
                   ) : isSubmitting ? (
                     <span>{t('booking.submittingButton')}</span>
-                  ) : capacityInfo.isFull ? (
-                    <span>Date is Full — Join Waitlist Above</span>
-                  ) : capacityInfo.isBlocked ? (
-                    <span>Date Unavailable — Please Select Another Date</span>
                   ) : (
-                    <>
-                      <span>{t('booking.submitButton')}</span>
-                    </>
+                    <span>{t('booking.submitButton')}</span>
                   )}
                 </button>
                 <p className="text-center text-[11px] text-[var(--text-muted)] mt-2">
@@ -995,24 +976,24 @@ export default function BookingForm() {
                 <div className="text-xs font-semibold text-[var(--text)]">Questions before booking?</div>
                 <div className="flex flex-col gap-1.5 text-xs">
                   <a
-                    href={`tel:${CONTACT_PHONES[0].raw}`}
+                    href={`tel:${contactPhones[0].raw}`}
                     className="p-2.5 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--input-bg)] border border-[var(--border)] flex items-center justify-between transition-colors"
                   >
                     <span className="flex items-center gap-2">
                       <Phone className="w-3.5 h-3.5 text-[var(--gold)]" />
                       <span>{t('contact.mainPhotoLabel')}</span>
                     </span>
-                    <span className="font-mono font-bold text-[var(--gold-text)]">{CONTACT_PHONES[0].display}</span>
+                    <span className="font-mono font-bold text-[var(--gold-text)]">{contactPhones[0].display}</span>
                   </a>
                   <a
-                    href={`tel:${CONTACT_PHONES[1].raw}`}
+                    href={`tel:${contactPhones[1].raw}`}
                     className="p-2.5 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--input-bg)] border border-[var(--border)] flex items-center justify-between transition-colors"
                   >
                     <span className="flex items-center gap-2">
                       <Phone className="w-3.5 h-3.5 text-[var(--gold)]" />
                       <span>{t('contact.bridalSalonLabel')}</span>
                     </span>
-                    <span className="font-mono font-bold text-[var(--gold-text)]">{CONTACT_PHONES[1].display}</span>
+                    <span className="font-mono font-bold text-[var(--gold-text)]">{contactPhones[1].display}</span>
                   </a>
                 </div>
               </div>
@@ -1026,19 +1007,21 @@ export default function BookingForm() {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-[var(--overlay-bg)] backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in"
+          className="fixed inset-0 z-50 bg-[var(--overlay-bg)] backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in"
         >
-          <div className="bg-[var(--surface)] border border-[var(--gold)]/40 rounded-3xl p-6 sm:p-10 max-w-lg w-full text-center space-y-6 shadow-2xl relative">
-            <div className="w-16 h-16 rounded-full bg-[var(--gold)]/10 text-[var(--gold)] mx-auto flex items-center justify-center border border-[var(--gold)]/30">
-              <CheckCircle2 className="w-10 h-10" />
+          {/* min-h-full + flex centres the card when it fits and lets it scroll from the top when it doesn't */}
+          <div className="flex min-h-full items-center justify-center p-3 sm:p-4">
+          <div className="bg-[var(--surface)] border border-[var(--gold)]/40 rounded-3xl p-5 sm:p-10 max-w-lg w-full text-center space-y-4 sm:space-y-6 shadow-2xl relative">
+            <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-[var(--gold)]/10 text-[var(--gold)] mx-auto flex items-center justify-center border border-[var(--gold)]/30">
+              <CheckCircle2 className="w-7 h-7 sm:w-10 sm:h-10" />
             </div>
 
             <div className="space-y-2">
               <div className="text-xs font-bold uppercase tracking-widest text-[var(--gold)]">
                 {t('booking.confirmation.badge')}
               </div>
-              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
-                {t('booking.confirmation.title')}, {confirmedBooking.fullName}!
+              <h2 className="font-serif text-xl sm:text-3xl font-bold text-[var(--text)] break-words">
+                {t('booking.confirmation.title', { name: confirmedBooking.fullName })}
               </h2>
               <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
                 {t('booking.confirmation.subtitle')}
@@ -1046,18 +1029,18 @@ export default function BookingForm() {
             </div>
 
             {/* Booking Code Card */}
-            <div className="p-4 rounded-2xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-2">
+            <div className="p-3 sm:p-4 rounded-2xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-2">
               <div className="text-xs text-[var(--text-muted)] uppercase tracking-wider font-semibold">
                 {t('booking.confirmation.codeLabel')}
               </div>
-              <div className="flex items-center justify-center gap-2">
-                <span className="font-mono text-xl sm:text-2xl font-bold text-[var(--gold)] tracking-wide">
+              <div className="flex items-center justify-center gap-2 min-w-0">
+                <span className="font-mono text-lg sm:text-2xl font-bold text-[var(--gold)] tracking-wide break-all">
                   {confirmedBooking.bookingCode}
                 </span>
                 <button
                   type="button"
                   onClick={copyBookingCode}
-                  className="p-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--gold)] transition-colors text-[var(--text)]"
+                  className="shrink-0 p-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--gold)] transition-colors text-[var(--text)]"
                   title="Copy Code"
                 >
                   {copiedCode ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
@@ -1067,33 +1050,29 @@ export default function BookingForm() {
             </div>
 
             {/* Summary Details */}
-            <div className="text-left text-xs space-y-2 p-4 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.packageLabel')}:</span>
-                <span className="font-semibold text-[var(--text)]">{confirmedBooking.packageName}</span>
+            <div className="text-left text-xs space-y-2.5 p-3 sm:p-4 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 text-[var(--text-muted)]">{t('booking.confirmation.packageLabel')}:</span>
+                <span className="min-w-0 text-right font-semibold text-[var(--text)] break-words">{confirmedBooking.packageName}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.dateLabel')}:</span>
-                <span className="font-mono font-semibold text-[var(--text)]">{confirmedBooking.eventDate}</span>
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 text-[var(--text-muted)]">{t('booking.confirmation.dateLabel')}:</span>
+                <span className="min-w-0 text-right font-mono font-semibold text-[var(--text)]">{confirmedBooking.eventDate}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.periodLabel')}:</span>
-                <span className="font-semibold text-[var(--text)]">{confirmedBooking.timeOfDay}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.telegramLabel')}:</span>
-                <span className="font-mono text-[var(--gold-text)]">
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 text-[var(--text-muted)]">{t('booking.confirmation.telegramLabel')}:</span>
+                <span className="min-w-0 text-right font-mono text-[var(--gold-text)] break-all">
                   {confirmedBooking.telegramUsername ? `@${confirmedBooking.telegramUsername}` : t('booking.confirmation.phoneOnlyLabel')}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.depositLabel')}:</span>
-                <span className="font-bold text-[var(--gold)]">{confirmedBooking.depositRequired}</span>
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 text-[var(--text-muted)]">{t('booking.confirmation.depositLabel')}:</span>
+                <span className="min-w-0 text-right font-bold text-[var(--gold)]">{confirmedBooking.depositRequired}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">{t('booking.confirmation.statusLabel')}:</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/30">
-                  {confirmedBooking.status} ({t('booking.confirmation.reviewingReceipt')})
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 text-[var(--text-muted)]">{t('booking.confirmation.statusLabel')}:</span>
+                <span className="min-w-0 text-right px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/30">
+                  {t('booking.confirmation.reviewingReceipt')}
                 </span>
               </div>
             </div>
@@ -1101,10 +1080,10 @@ export default function BookingForm() {
             {/* Actions */}
             <div className="space-y-2 pt-2">
               <Link
-                to="/admin"
+                to={`/booking/check?code=${encodeURIComponent(confirmedBooking.bookingCode)}`}
                 className="block w-full py-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#AA771C] text-black font-bold text-xs uppercase tracking-wider hover:opacity-90 shadow-md"
               >
-                {t('booking.confirmation.viewAdminButton')}
+                {t('booking.confirmation.checkStatusButton')}
               </Link>
               <button
                 type="button"
@@ -1115,102 +1094,6 @@ export default function BookingForm() {
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* WAITLIST MODAL FOR FULL DATES */}
-      {showWaitlistModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 bg-[var(--overlay-bg)] backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in"
-        >
-          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-5 shadow-2xl relative">
-            <div className="space-y-1">
-              <div className="text-[10px] uppercase font-bold tracking-wider text-[var(--gold)]">
-                {t('booking.waitlist.title')}
-              </div>
-              <h3 className="font-serif text-xl font-bold text-[var(--text)]">
-                {t('booking.waitlist.title')} ({eventDate})
-              </h3>
-              <p className="text-xs text-[var(--text-muted)]">
-                {t('booking.waitlist.subtitle')}
-              </p>
-            </div>
-
-            {waitlistSubmitted ? (
-              <div className="p-6 text-center space-y-2 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-600 dark:text-emerald-400">
-                <UserCheck className="w-8 h-8 mx-auto" />
-                <div className="font-bold text-sm">{t('booking.waitlist.submittedSuccess')}</div>
-                <div className="text-xs">We have saved your details for {eventDate}.</div>
-              </div>
-            ) : (
-              <form onSubmit={handleJoinWaitlist} className="space-y-4 text-xs">
-                <div className="space-y-1">
-                  <label className="font-semibold text-[var(--text)]">{t('booking.waitlist.nameLabel')}</label>
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Bride & Groom Names"
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-[var(--text)] focus:ring-1 focus:ring-[var(--gold)]"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-semibold text-[var(--text)]">{t('booking.waitlist.phoneLabel')}</label>
-                  <div className="flex items-stretch rounded-xl bg-[var(--input-bg)] border border-[var(--border)] font-mono focus-within:ring-1 focus-within:ring-[var(--gold)]">
-                    <span className="flex items-center pl-3 pr-2 text-[var(--text-muted)] border-r border-[var(--border)] select-none">
-                      {ETHIOPIA_COUNTRY_CODE}
-                    </span>
-                    <input
-                      type="tel"
-                      inputMode="numeric"
-                      autoComplete="tel-national"
-                      required
-                      pattern="0?9[0-9]{8}"
-                      title={t('booking.errors.validPhone')}
-                      value={phone}
-                      onChange={(e) => setPhone(toLocalMobileDigits(e.target.value))}
-                      onPaste={(e) => {
-                        e.preventDefault();
-                        setPhone(toLocalMobileDigits(e.clipboardData.getData('text')));
-                      }}
-                      placeholder={t('booking.phonePlaceholder')}
-                      className="w-full min-w-0 px-3 py-2 bg-transparent rounded-r-xl text-[var(--text)] focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-semibold text-[var(--text)]">{t('booking.waitlist.notesLabel')}</label>
-                  <textarea
-                    rows={2}
-                    value={waitlistNotes}
-                    onChange={(e) => setWaitlistNotes(e.target.value)}
-                    placeholder={t('booking.waitlist.notesPlaceholder')}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-[var(--text)]"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowWaitlistModal(false)}
-                    className="px-4 py-2 rounded-xl border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                  >
-                    {t('booking.waitlist.closeButton')}
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded-xl bg-[var(--gold)] text-black font-bold hover:opacity-90"
-                  >
-                    {t('booking.waitlist.submitButton')}
-                  </button>
-                </div>
-              </form>
-            )}
           </div>
         </div>
       )}

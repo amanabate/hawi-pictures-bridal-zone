@@ -1,9 +1,11 @@
 import React from 'react';
 import { Link } from 'react-router';
 import { Phone, MapPin, Clock, Calendar, CreditCard, ShieldCheck } from 'lucide-react';
-import { CONTACT_PHONES, PAYMENT_METHODS } from '@/data/packages';
+import { useContactPhones, usePaymentMethods } from '@/lib/studio-contact';
 
 export default function StudioLocationContact() {
+  const contactPhones = useContactPhones();
+  const paymentMethods = usePaymentMethods();
   return (
     <section className="py-16 sm:py-24 bg-[var(--card-subtle)] border-b border-[var(--border)] transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -30,12 +32,12 @@ export default function StudioLocationContact() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <a
-                  href={`tel:${CONTACT_PHONES[0].raw}`}
+                  href={`tel:${contactPhones[0].raw}`}
                   className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm hover:border-[var(--gold)] hover:shadow-md transition-all group flex flex-col justify-between space-y-3"
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-[var(--gold)] uppercase tracking-wider">
-                      {CONTACT_PHONES[0].label}
+                      {contactPhones[0].label}
                     </span>
                     <div className="p-2 rounded-full bg-[var(--card-subtle)] text-[var(--gold)] group-hover:scale-110 transition-transform">
                       <Phone className="w-4 h-4" />
@@ -43,7 +45,7 @@ export default function StudioLocationContact() {
                   </div>
                   <div>
                     <div className="font-mono text-xl font-bold text-[var(--text)] tracking-tight tabular-nums">
-                      {CONTACT_PHONES[0].display}
+                      {contactPhones[0].display}
                     </div>
                     <div className="text-xs text-[var(--text-muted)] mt-0.5">
                       Photography, videography & bookings
@@ -56,12 +58,12 @@ export default function StudioLocationContact() {
                 </a>
 
                 <a
-                  href={`tel:${CONTACT_PHONES[1].raw}`}
+                  href={`tel:${contactPhones[1].raw}`}
                   className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm hover:border-[var(--gold)] hover:shadow-md transition-all group flex flex-col justify-between space-y-3"
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-[var(--gold)] uppercase tracking-wider">
-                      {CONTACT_PHONES[1].label}
+                      {contactPhones[1].label}
                     </span>
                     <div className="p-2 rounded-full bg-[var(--card-subtle)] text-[var(--gold)] group-hover:scale-110 transition-transform">
                       <Phone className="w-4 h-4" />
@@ -69,7 +71,7 @@ export default function StudioLocationContact() {
                   </div>
                   <div>
                     <div className="font-mono text-xl font-bold text-[var(--text)] tracking-tight tabular-nums">
-                      {CONTACT_PHONES[1].display}
+                      {contactPhones[1].display}
                     </div>
                     <div className="text-xs text-[var(--text-muted)] mt-0.5">
                       Gown rentals, fittings & makeup salon
@@ -126,7 +128,7 @@ export default function StudioLocationContact() {
               </div>
 
               <div className="space-y-3 pt-2">
-                {PAYMENT_METHODS.slice(0, 2).map((method, idx) => (
+                {paymentMethods.slice(0, 2).map((method, idx) => (
                   <div
                     key={idx}
                     className="p-3.5 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-1.5"

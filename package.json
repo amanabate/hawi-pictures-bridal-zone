@@ -3,6 +3,7 @@
   "private": true,
   "description": "Convenience commands for the React frontend (frontend/) and Laravel API (backend/).",
   "scripts": {
+    "start": "concurrently -k -n api,web,jobs -c blue,green,magenta \"npm:api\" \"npm:dev\" \"npm:schedule\"",
     "postinstall": "npm --prefix frontend install",
     "dev": "npm --prefix frontend run dev",
     "build": "npm --prefix frontend run build",
@@ -11,5 +12,8 @@
     "api": "cd backend && composer serve",
     "schedule": "cd backend && php artisan schedule:work",
     "test": "cd backend && php artisan test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
   }
 }

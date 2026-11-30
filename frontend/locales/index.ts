@@ -11,7 +11,7 @@ export const translations: Record<LanguageCode, TranslationSchema> = {
   am,
 };
 
-export const DEFAULT_LANGUAGE: LanguageCode = 'om'; // Afaan Oromoo is default on first visit as requested
+export const DEFAULT_LANGUAGE: LanguageCode = 'en'; // English on first visit; visitors can switch to Afaan Oromoo or Amharic
 
 export const SUPPORTED_LANGUAGES: Array<{
   code: LanguageCode;

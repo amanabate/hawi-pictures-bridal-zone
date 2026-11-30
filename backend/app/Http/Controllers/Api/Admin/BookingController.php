@@ -62,7 +62,7 @@ class BookingController extends Controller
         ]);
     }
 
-    /** Manual booking by studio staff; the owner may override capacity with a reason. */
+    /** Manual booking by studio staff. */
     public function store(Request $request): JsonResponse
     {
         $request->validate([
@@ -84,8 +84,7 @@ class BookingController extends Controller
             'status' => ['nullable', 'in:pending,confirmed'],
             'assignedStaff' => ['nullable', 'array'],
             'assignedStaff.*' => ['string', 'max:255'],
-            'isOwnerOverride' => ['nullable', 'boolean'],
-            'overrideReason' => ['nullable', 'string', 'max:1000'],
+            'depositPaid' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
         ]);
 
         $result = $this->bookings->create($request->all(), $request->user());
@@ -107,6 +106,7 @@ class BookingController extends Controller
             'newDate' => ['nullable', 'string'],
             'newPeriod' => ['nullable', 'in:morning,afternoon,evening,full_day'],
             'amount' => ['nullable', 'numeric'],
+            'refundAmount' => ['nullable', 'numeric', 'min:0'],
             'method' => ['nullable', 'string', 'max:32'],
             'referenceNumber' => ['nullable', 'string', 'max:128'],
             'notifiedBy' => ['nullable', 'string', 'max:255'],

@@ -32,9 +32,14 @@ export interface Booking {
   cancellationReason?: string;
   assignedStaff?: string[]; // Staff names e.g. ["Abebe Kebede", "Meron Tadesse"]
   notificationStatus?: NotificationStatus;
-  isOverriddenByOwner?: boolean;
   createdAt: string;
   adminNotes?: string;
+  /** unpaid · deposit_submitted · deposit_paid · fully_paid · refunded (from the server). */
+  paymentStatus?: string;
+  /** Money received so far: verified deposits + balance payments − refunds (Birr). */
+  amountReceived?: number;
+  /** Submitted deposits not yet verified (Birr). */
+  amountAwaiting?: number;
 }
 
 /** Server snapshot / signed-out state: the admin booking list is never public. */
@@ -72,6 +77,7 @@ interface ApiBooking {
   package_price_snapshot: number;
   package_price_display: string | null;
   deposit_display: string | null;
+  deposit_amount_snapshot: number | string | null;
   event_date: string;
   period: string;
   time_of_day: string | null;
@@ -86,10 +92,11 @@ interface ApiBooking {
   notified_at: string | null;
   notified_by: string | null;
   notification_method: NotificationStatus['method'] | null;
-  is_overridden_by_owner: boolean;
   admin_private_notes: string | null;
   screenshot_url: string | null;
   created_at: string;
+  payment_status?: string;
+  payments?: Array<{ kind: 'deposit' | 'balance' | 'refund'; amount: number | string; status: 'submitted' | 'verified' | 'rejected' }>;
 }
 
 const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -107,7 +114,7 @@ export function bookingFromApi(b: ApiBooking): Booking {
     packageName: b.package_name_snapshot,
     packagePrice: b.package_price_display ?? `${Number(b.package_price_snapshot).toLocaleString('en-US')} Birr`,
     priceNumeric: Number(b.package_price_snapshot),
-    depositRequired: b.deposit_display ?? '',
+    depositRequired: b.deposit_display || `${Number(b.deposit_amount_snapshot ?? 0).toLocaleString('en-US')} Birr`,
     eventDate: b.event_date,
     timeOfDay: b.time_of_day ?? PERIOD_LABELS[b.period] ?? b.period,
     venue: b.venue,
@@ -121,9 +128,15 @@ export function bookingFromApi(b: ApiBooking): Booking {
     notificationStatus: b.notified_at
       ? { notified: true, notifiedAt: b.notified_at, notifiedBy: b.notified_by ?? undefined, method: b.notification_method ?? undefined }
       : { notified: false },
-    isOverriddenByOwner: b.is_overridden_by_owner,
     createdAt: b.created_at,
     adminNotes: b.admin_private_notes ?? undefined,
+    paymentStatus: b.payment_status,
+    amountReceived: (b.payments ?? [])
+      .filter((p) => p.status === 'verified')
+      .reduce((sum, p) => sum + (p.kind === 'refund' ? -Number(p.amount) : Number(p.amount)), 0),
+    amountAwaiting: (b.payments ?? [])
+      .filter((p) => p.status === 'submitted' && p.kind !== 'refund')
+      .reduce((sum, p) => sum + Number(p.amount), 0),
   };
 }
 
@@ -156,26 +169,35 @@ function patchBooking(id: string, body: Record<string, unknown>, optimistic: Par
 // ------------------------------------------------------------- public API
 
 export const subscribeBookings = store.subscribe;
+/** Reloads bookings from the server (e.g. when a new-booking push arrives). */
+export const refreshBookings = () => store.reload();
 export const getBookings = store.getSnapshot;
 
-export interface NewAdminBooking {
+export interface NewStudioBooking {
   fullName: string;
+  /** International (+2519…) or local (09…) mobile number. */
   phone: string;
   telegramUsername?: string;
   packageId: string;
-  eventDate: string;
-  timeOfDay: string;
-  venue: string;
-  notes: string;
+  eventDate: string; // Gregorian YYYY-MM-DD
+  /** Payment provider code (cbe, telebirr, awash, abyssinia, dashen) or 'cash'. */
   paymentMethod: string;
-  status: 'Pending' | 'Confirmed';
-  assignedStaff: string[];
-  isOverriddenByOwner: boolean;
-  overrideReason?: string;
+  paymentMethodLabel: string;
+  referenceNumber?: string;
+  status: 'pending' | 'confirmed';
+  /** Confirmed only: deposit actually received now (Birr; 0 = nothing yet). */
+  depositPaid?: number;
+  notes?: string;
+  assignedStaff?: string[];
+  language: 'en' | 'om' | 'am';
 }
 
-/** Studio-created booking (calendar "Add booking"). Resolves with the saved booking. */
-export async function createAdminBooking(input: NewAdminBooking): Promise<Booking> {
+/**
+ * Booking registered by the studio itself (walk-in or phone client) via
+ * POST /api/admin/bookings. Studio bookings are not limited by the booking-day
+ * limits. Resolves with the saved booking, already added to the list.
+ */
+export async function createStudioBooking(input: NewStudioBooking): Promise<Booking> {
   const saved = await apiRequest<ApiBooking>('/api/admin/bookings', {
     method: 'POST',
     body: {
@@ -185,21 +207,38 @@ export async function createAdminBooking(input: NewAdminBooking): Promise<Bookin
       phoneOnly: !input.telegramUsername,
       packageId: input.packageId,
       eventDate: input.eventDate,
-      period: periodFromLabel(input.timeOfDay),
-      timeOfDay: input.timeOfDay,
-      venue: input.venue,
-      notes: input.notes,
-      language: 'en',
-      paymentMethod: 'cash',
-      paymentMethodLabel: input.paymentMethod,
-      status: input.status.toLowerCase(),
-      assignedStaff: input.assignedStaff,
-      isOwnerOverride: input.isOverriddenByOwner,
-      overrideReason: input.overrideReason,
+      period: 'full_day',
+      timeOfDay: 'Full Day (All Day & Evening)',
+      notes: input.notes || null,
+      language: input.language,
+      paymentMethod: input.paymentMethod,
+      paymentMethodLabel: input.paymentMethodLabel,
+      referenceNumber: input.referenceNumber || null,
+      status: input.status,
+      ...(input.status === 'confirmed' && input.depositPaid !== undefined ? { depositPaid: input.depositPaid } : {}),
+      assignedStaff: input.assignedStaff?.length ? input.assignedStaff : null,
     },
   });
   const booking = bookingFromApi(saved);
   store.set([booking, ...store.getSnapshot()]);
+  notifyDataChanged();
+  return booking;
+}
+
+/**
+ * Records money received for a booking (balance or any later payment) as a
+ * verified payment. Resolves with the updated booking; Finance updates too.
+ */
+export async function recordBookingPayment(
+  id: string,
+  payment: { amount: number; method: string; referenceNumber?: string }
+): Promise<Booking> {
+  const saved = await apiRequest<ApiBooking>(`/api/admin/bookings/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: { action: 'record_balance', amount: payment.amount, method: payment.method, referenceNumber: payment.referenceNumber || undefined },
+  });
+  const booking = bookingFromApi(saved);
+  store.set(replaceBooking(store.getSnapshot(), booking));
   notifyDataChanged();
   return booking;
 }
@@ -211,7 +250,8 @@ export interface UpdateBookingOptions {
   adminNotes?: string;
   assignedStaff?: string[];
   notificationStatus?: NotificationStatus;
-  isOverriddenByOwner?: boolean;
+  /** When cancelling: money given back to the client (recorded as a refund). */
+  refundAmount?: number;
 }
 
 const STATUS_ACTIONS: Partial<Record<Booking['status'], string>> = {
@@ -229,7 +269,11 @@ export function updateBooking(id: string, updates: UpdateBookingOptions): Bookin
     const action = STATUS_ACTIONS[updates.status];
     if (!action) throw new Error(`Status ${updates.status} cannot be set manually.`);
     const reason = updates.status === 'Rejected' ? updates.rejectionReason : updates.cancellationReason;
-    return patchBooking(id, { action, reason, adminNotes: updates.adminNotes }, optimistic);
+    return patchBooking(
+      id,
+      { action, reason, adminNotes: updates.adminNotes, ...(updates.refundAmount ? { refundAmount: updates.refundAmount } : {}) },
+      optimistic
+    );
   }
   if (updates.assignedStaff) {
     return patchBooking(id, { action: 'assign_staff', staffNames: updates.assignedStaff }, optimistic);

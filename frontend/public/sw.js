@@ -281,15 +281,26 @@ self.addEventListener('push', (event) => {
     body: payload.body || 'A new booking has been submitted.',
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
-    vibrate: [100, 50, 100],
+    vibrate: [200, 100, 200, 100, 300],
+    // Never silent: the device plays its notification sound (custom sounds are not supported for web push).
+    silent: false,
     data: { url: payload.url || '/admin', receivedAt: Date.now() }
   };
   if (payload.tag) {
     options.tag = payload.tag;
+    // Sound and vibrate again even if an earlier alert with the same tag is still shown.
     options.renotify = true;
   }
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(title, options),
+      // Open dashboard tabs play their own chime and refresh the bookings list.
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) =>
+        windowClients.forEach((client) => client.postMessage({ type: 'HAWI_PUSH', title, body: options.body, tag: payload.tag || null }))
+      )
+    ])
+  );
 });
 
 // Notification click: focus an open admin window, or open one

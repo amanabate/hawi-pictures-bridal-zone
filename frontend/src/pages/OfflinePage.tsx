@@ -1,10 +1,11 @@
 import { Link } from 'react-router';
 import { WifiOff, Phone, RotateCcw, Home, MapPin } from 'lucide-react';
 import { useLanguage } from '@/lib/language-context';
-import { CONTACT_PHONES } from '@/data/packages';
 import { usePageMeta } from '@/hooks/use-page-meta';
+import { useContactPhones } from '@/lib/studio-contact';
 
 export default function OfflinePage() {
+  const contactPhones = useContactPhones();
   usePageMeta('Offline | Hawi Pictures & Bridal Zone');
 
   const { t, language } = useLanguage();
@@ -83,7 +84,7 @@ export default function OfflinePage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <a
-              href={`tel:${CONTACT_PHONES[0]?.raw || '0988018016'}`}
+              href={`tel:${contactPhones[0].raw}`}
               className="p-3 rounded-2xl bg-[var(--card-subtle)] border border-[var(--border)] hover:border-[var(--gold)] transition-colors flex items-center gap-3 group"
             >
               <div className="w-8 h-8 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-[var(--gold)] group-hover:scale-105 transition-transform">
@@ -91,12 +92,12 @@ export default function OfflinePage() {
               </div>
               <div>
                 <div className="text-[10px] text-[var(--text-muted)] uppercase font-semibold">Photography & Studio</div>
-                <div className="font-mono text-xs font-bold text-[var(--text)]">{CONTACT_PHONES[0]?.display || '0988 01 80 16'}</div>
+                <div className="font-mono text-xs font-bold text-[var(--text)]">{contactPhones[0].display}</div>
               </div>
             </a>
 
             <a
-              href={`tel:${CONTACT_PHONES[1]?.raw || '0914878007'}`}
+              href={`tel:${contactPhones[1].raw}`}
               className="p-3 rounded-2xl bg-[var(--card-subtle)] border border-[var(--border)] hover:border-[var(--gold)] transition-colors flex items-center gap-3 group"
             >
               <div className="w-8 h-8 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-[var(--gold)] group-hover:scale-105 transition-transform">
@@ -104,7 +105,7 @@ export default function OfflinePage() {
               </div>
               <div>
                 <div className="text-[10px] text-[var(--text-muted)] uppercase font-semibold">Bridal Salon & Gowns</div>
-                <div className="font-mono text-xs font-bold text-[var(--text)]">{CONTACT_PHONES[1]?.display || '0914 87 80 07'}</div>
+                <div className="font-mono text-xs font-bold text-[var(--text)]">{contactPhones[1].display}</div>
               </div>
             </a>
           </div>
