@@ -269,7 +269,7 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
                       {p.description && <div className="text-[var(--text-muted)] max-w-72 truncate">{p.description}</div>}
                     </td>
                     {!category && <td className="py-2.5 px-4">{p.category?.name}</td>}
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{qty(p.quantity)} <span className="font-sans font-normal text-[var(--text-muted)]">{p.unit?.abbreviation ?? p.unit?.name}</span></td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{qty(p.quantity)} <span className="font-sans font-normal text-[var(--text-muted)]">{p.amountUnit}</span></td>
                     <td className="py-2.5 px-4">
                       <StockPill status={p.stockStatus} />
                       {p.alertLevel > 0 && <div className="text-[10px] text-[var(--text-muted)] mt-0.5">low at {qty(p.alertLevel)}{p.lowStockThreshold !== null ? ' (own level)' : ''}</div>}
@@ -303,34 +303,38 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
 }
 
 /**
- * New Product: name, unit, purchase price, initial quantity, description. Opened from a category, it goes into
- * that category; opened from Products, the category is chosen in the form.
+ * New Product: name, amount (custom unit like "2kg", "5L"), purchase price, initial quantity, description.
+ * Opened from a category, it goes into that category; opened from Products, the category is chosen in the form.
  */
 function NewProductForm({ category, categories, meta, onClose, onSaved }: { category: Category | null; categories: Category[]; meta: StockMeta; onClose: () => void; onSaved: (p: Product) => void }) {
-  const units = meta.units.filter((u) => u.isActive);
   const activeCategories = categories.filter((c) => c.isActive);
   const [categoryId, setCategoryId] = useState(String(category?.id ?? activeCategories[0]?.id ?? ''));
   const [name, setName] = useState('');
-  const [unitId, setUnitId] = useState(String(units[0]?.id ?? ''));
+  const [amountUnit, setAmountUnit] = useState('');
   const [price, setPrice] = useState('');
   const [initial, setInitial] = useState('0');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const unit = units.find((u) => String(u.id) === unitId);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     if (!name.trim()) return setError('Enter the product name.');
-    if (!unit) return setError('Choose a unit.');
+    if (!amountUnit.trim()) return setError('Enter the amount of product (e.g., 2kg, 5L, 10 pieces).');
     if (price === '' || Number(price) < 0) return setError('Enter the purchase price (0 or more).');
     const q = Number(initial || 0);
     if (!(q >= 0)) return setError('The initial quantity cannot be negative.');
-    if (!unit.allowsDecimals && !Number.isInteger(q)) return setError(`${unit.name} are counted in whole numbers.`);
     setSaving(true);
     try {
-      onSaved(await stockApi.createProduct({ name: name.trim(), categoryId: Number(categoryId), unitId: unit.id, purchasePrice: Number(price), initialQuantity: q, description: description.trim() || null }));
+      onSaved(await stockApi.createProduct({ 
+        name: name.trim(), 
+        categoryId: Number(categoryId), 
+        amountUnit: amountUnit.trim(),
+        purchasePrice: Number(price), 
+        initialQuantity: q, 
+        description: description.trim() || null 
+      }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not add the product.');
       setSaving(false);
@@ -354,10 +358,17 @@ function NewProductForm({ category, categories, meta, onClose, onSaved }: { cate
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className={labelClass} htmlFor="np-unit">Unit</label>
-            <select id="np-unit" className={inputClass} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
-              {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
+            <label className={labelClass} htmlFor="np-amount">Amount of Product <span className="text-red-600" aria-hidden="true">*</span></label>
+            <input 
+              id="np-amount" 
+              className={inputClass} 
+              maxLength={50} 
+              required 
+              value={amountUnit} 
+              onChange={(e) => setAmountUnit(e.target.value)} 
+              placeholder="e.g. 2kg, 5L, 10pcs" 
+            />
+            <p className="text-[10px] text-[var(--text-muted)] mt-1">Enter unit with amount like: 2kg, 5 liters, 100ml, 10 pieces</p>
           </div>
           <div>
             <label className={labelClass} htmlFor="np-price">Purchase price (Birr)</label>
@@ -365,7 +376,8 @@ function NewProductForm({ category, categories, meta, onClose, onSaved }: { cate
           </div>
           <div>
             <label className={labelClass} htmlFor="np-qty">Initial quantity</label>
-            <input id="np-qty" type="number" min={0} step={unit?.allowsDecimals ? '0.001' : '1'} inputMode="decimal" className={`${inputClass} font-mono`} value={initial} onChange={(e) => setInitial(e.target.value)} />
+            <input id="np-qty" type="number" min={0} step="0.001" inputMode="decimal" className={`${inputClass} font-mono`} value={initial} onChange={(e) => setInitial(e.target.value)} />
+            <p className="text-[10px] text-[var(--text-muted)] mt-1">How many units you have initially</p>
           </div>
         </div>
         <div>
@@ -489,7 +501,7 @@ function ProductDetailDialog({ id, meta, onClose, onChanged }: { id: number; met
 
           <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             {[
-              ['In stock', `${qty(p.quantity)} ${p.unit?.name ?? ''}`],
+              ['In stock', `${qty(p.quantity)} ${p.amountUnit ?? ''}`],
               ['Purchase price', birr(p.purchasePrice)],
               ['Stock value', birr(p.value)],
               ['Last change', dateLabel(p.updatedAt, true)]

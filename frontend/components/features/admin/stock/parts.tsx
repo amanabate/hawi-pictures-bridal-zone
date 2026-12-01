@@ -134,7 +134,7 @@ export function ProductPicker({ value, onChange, placeholder = 'Search product n
                   }}
                 >
                   <span className="min-w-0 truncate"><span className="font-semibold">{p.name}</span> <span className="text-[var(--text-muted)]">· {p.category?.name}</span></span>
-                  <span className="text-[var(--text-muted)] shrink-0">{p.quantity.toLocaleString('en-US')} {p.unit?.abbreviation ?? p.unit?.name}</span>
+                  <span className="text-[var(--text-muted)] shrink-0">{p.quantity.toLocaleString('en-US')} {p.unit?.abbreviation ?? p.amountUnit}</span>
                 </button>
               </li>
             ))

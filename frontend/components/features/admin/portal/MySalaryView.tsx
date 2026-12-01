@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Wallet, Lock } from 'lucide-react';
-import { meApi, MySalary } from '@/lib/portal';
+import { meApi, MySalary, NEW_NOTIFICATION_EVENT, StudioNotification } from '@/lib/portal';
 import { birr, dateLabel, monthLabel, shiftMonth, TX_LABEL } from '@/lib/employees';
 import { cardClass, ErrorBox, plainButton, SalaryStatusPill, Spinner } from '../employees/ui';
 import { EmptyState, PageHeader, StatCard } from './parts';
@@ -10,6 +10,16 @@ export default function MySalaryView() {
   const [month, setMonth] = useState<string | undefined>(undefined);
   const [data, setData] = useState<MySalary | null | undefined>(undefined);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // Salary paid while this page is open: show the new figures at once.
+  useEffect(() => {
+    const onNew = (e: Event) => {
+      if ((e as CustomEvent<StudioNotification>).detail?.kind?.startsWith('salary')) setReloadKey((k) => k + 1);
+    };
+    window.addEventListener(NEW_NOTIFICATION_EVENT, onNew);
+    return () => window.removeEventListener(NEW_NOTIFICATION_EVENT, onNew);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -24,7 +34,7 @@ export default function MySalaryView() {
     return () => {
       alive = false;
     };
-  }, [month]);
+  }, [month, reloadKey]);
 
   if (error && data === undefined) return <ErrorBox message={error} />;
   if (data === undefined) return <Spinner />;

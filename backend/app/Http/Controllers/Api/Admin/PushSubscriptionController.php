@@ -10,7 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
-/** Admin devices that opted into "Notify me about new bookings". */
+/** Devices that turned on alerts: every login receives push for its own notifications (new bookings, salary, stock…). */
 class PushSubscriptionController extends Controller
 {
     /** VAPID public key the browser needs to subscribe; null while push is not configured. */

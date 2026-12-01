@@ -22,7 +22,10 @@ class StudioNotifier
     /**
      * @param  iterable<User>|User  $users
      */
-    public function send(iterable|User $users, string $kind, string $title, string $body, array $extra = []): int
+    /**
+     * @param  bool  $push  false when the event already has its own push alert (new customer bookings)
+     */
+    public function send(iterable|User $users, string $kind, string $title, string $body, array $extra = [], bool $push = true): int
     {
         $recipients = collect($users instanceof User ? [$users] : $users)
             ->filter(fn ($u) => $u instanceof User && $u->is_active)
@@ -34,6 +37,9 @@ class StudioNotifier
 
         Notification::sendNow($recipients, new StudioNotification($kind, $title, $body, $extra));
 
+        if (! $push) {
+            return $recipients->count();
+        }
         $ids = $recipients->pluck('id')->all();
         DB::afterCommit(fn () => $this->push->notifyUsers($ids, $title, $body, $kind.'-'.($extra['bookingId'] ?? $extra['assignmentId'] ?? uniqid())));
 

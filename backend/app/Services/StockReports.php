@@ -129,7 +129,7 @@ class StockReports
 
     private function productQuery(array $f)
     {
-        return Product::with(['category', 'unit'])
+        return Product::with(['category'])
             ->when($f['productId'] ?? null, fn ($q, $id) => $q->whereKey($id))
             ->when($f['categoryId'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
             ->orderBy('name');
@@ -141,7 +141,7 @@ class StockReports
             ->when($type !== 'inventory', fn ($q) => $q->where('status', 'active')->stockStatus($type))
             ->get()
             ->map(fn (Product $p) => [
-                'name' => $p->name, 'category' => $p->category?->name, 'unit' => $p->unit?->name,
+                'name' => $p->name, 'category' => $p->category?->name, 'unit' => $p->amount_unit,
                 'quantity' => $p->quantity, 'alertLevel' => $p->alertThreshold(), 'stockStatus' => $p->stockStatus(),
                 'unitCost' => $p->purchase_price, 'value' => round($p->quantity * $p->purchase_price, 2),
                 'expiryDate' => $p->expiry_date?->toDateString(), 'status' => $p->status,
@@ -185,7 +185,7 @@ class StockReports
                 $daysLeft = (int) $today->diffInDays(CarbonImmutable::parse($p->expiry_date->toDateString()), false);
 
                 return [
-                    'name' => $p->name, 'category' => $p->category?->name, 'quantity' => $p->quantity, 'unit' => $p->unit?->name,
+                    'name' => $p->name, 'category' => $p->category?->name, 'quantity' => $p->quantity, 'unit' => $p->amount_unit,
                     'expiryDate' => $p->expiry_date->toDateString(), 'daysLeft' => $daysLeft, 'state' => $daysLeft < 0 ? 'Expired' : 'Expiring',
                     'batches' => $batches ?: null, 'value' => round($p->quantity * $p->purchase_price, 2),
                 ];
@@ -211,7 +211,7 @@ class StockReports
             ->sortByDesc(fn ($i) => [$i->purchase->purchase_date->toDateString(), $i->id])
             ->map(fn (StockPurchaseItem $i) => [
                 'date' => $i->purchase->purchase_date->toDateString(), 'reference' => $i->purchase->reference,
-                'product' => $i->product->name, 'category' => $i->product->category?->name, 'quantity' => $i->quantity, 'unit' => $i->product->unit?->name,
+                'product' => $i->product->name, 'category' => $i->product->category?->name, 'quantity' => $i->quantity, 'unit' => $i->product->amount_unit,
                 'unitCost' => $i->unit_cost, 'total' => $i->line_total, 'batch' => $i->batch_number, 'expiryDate' => $i->expiry_date?->toDateString(),
                 'recordedBy' => $i->purchase->creator?->name,
             ])->values();
@@ -241,7 +241,7 @@ class StockReports
     {
         $rows = $this->usageQuery($f)->get()->map(fn (StockUsage $u) => [
             'date' => $u->usage_date->toDateString(), 'product' => $u->product->name, 'category' => $u->product->category?->name, 'quantity' => $u->quantity,
-            'unit' => $u->product->unit?->name, 'reason' => $u->reason?->name, 'employee' => $u->employee_name ?? $u->employee?->full_name,
+            'unit' => $u->product->amount_unit, 'reason' => $u->reason?->name, 'employee' => $u->employee_name ?? $u->employee?->full_name,
             'customer' => $u->customer_name ?? $u->customer?->full_name,
             'booking' => $u->booking?->booking_code, 'value' => round($u->quantity * (float) $u->unit_cost, 2), 'recordedBy' => $u->reporter?->name, 'approvedBy' => $u->approver?->name,
         ])->values();
@@ -315,7 +315,7 @@ class StockReports
         $rows = collect();
         foreach ($products->groupBy(fn ($p) => $p->category?->name ?? '—') as $category => $group) {
             foreach ($group as $p) {
-                $rows->push(['category' => $category, 'name' => $p->name, 'quantity' => $p->quantity, 'unit' => $p->unit?->name,
+                $rows->push(['category' => $category, 'name' => $p->name, 'quantity' => $p->quantity, 'unit' => $p->amount_unit,
                     'stockStatus' => $p->stockStatus(), 'unitCost' => $p->purchase_price, 'value' => round($p->quantity * $p->purchase_price, 2)]);
             }
             $rows->push(['category' => "{$category} — total", 'name' => $group->count().' product'.($group->count() === 1 ? '' : 's'), 'quantity' => null, 'unit' => null,

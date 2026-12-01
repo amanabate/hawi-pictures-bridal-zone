@@ -140,7 +140,7 @@ class StockController extends Controller
                 'lines' => $rows->count(),
                 'value' => round($rows->sum(fn ($u) => $u->quantity * (float) $u->unit_cost), 2),
                 'byProduct' => $rows->groupBy('product_id')->map(fn ($g) => [
-                    'product' => $g->first()->product?->name, 'category' => $g->first()->product?->category?->name, 'unit' => $g->first()->product?->unit?->name,
+                    'product' => $g->first()->product?->name, 'category' => $g->first()->product?->category?->name, 'unit' => $g->first()->product?->amount_unit,
                     'quantity' => round($g->sum('quantity'), 3), 'value' => round($g->sum(fn ($u) => $u->quantity * (float) $u->unit_cost), 2),
                 ])->sortByDesc('value')->values(),
             ],
@@ -265,7 +265,7 @@ class StockController extends Controller
         ]);
         $search = trim((string) ($f['search'] ?? ''));
         $perPage = (int) ($f['perPage'] ?? 25);
-        $query = Product::with(['category', 'unit'])
+        $query = Product::with(['category'])
             ->when(($f['status'] ?? 'active') !== 'all', fn ($q) => $q->where('status', $f['status'] ?? 'active'))
             ->when($search !== '', fn ($q) => $q->where('name', 'like', "%{$search}%"))
             ->when($f['categoryId'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
@@ -292,7 +292,7 @@ class StockController extends Controller
     /** Details with recent movements, purchase lines and usage. */
     public function showProduct(Product $product): JsonResponse
     {
-        $product->load(['category', 'unit']);
+        $product->load(['category']);
 
         return response()->json(['success' => true, 'data' => self::product($product) + [
             'movements' => $product->movements()->with(['user', 'employee', 'booking'])->latest('id')->limit(50)->get()->map(fn ($m) => StockReports::movement($m->setRelation('product', $product)))->values(),
@@ -438,7 +438,7 @@ class StockController extends Controller
         return [
             'name' => [$req, 'string', 'max:255'],
             'categoryId' => [$req, 'integer'],
-            'unitId' => [$req, 'integer'],
+            'amountUnit' => [$req, 'string', 'max:50'],
             'purchasePrice' => [$req, 'numeric', 'min:0', 'max:100000000'],
             'initialQuantity' => [$creating ? 'sometimes' : 'prohibited', 'numeric', 'min:0', 'max:1000000'],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
@@ -459,7 +459,7 @@ class StockController extends Controller
             'id' => $p->id,
             'name' => $p->name,
             'category' => $p->category ? ['id' => $p->category->id, 'name' => $p->category->name] : null,
-            'unit' => $p->unit ? ['id' => $p->unit->id, 'name' => $p->unit->name, 'abbreviation' => $p->unit->abbreviation, 'allowsDecimals' => $p->unit->allows_decimals] : null,
+            'amountUnit' => $p->amount_unit,
             'description' => $p->description,
             'purchasePrice' => $p->purchase_price,
             'quantity' => $p->quantity,

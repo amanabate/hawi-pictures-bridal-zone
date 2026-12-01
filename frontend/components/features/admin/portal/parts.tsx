@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, CircleDashed, Clock, Bell, CalendarClock, Megaphone, ClipboardList, UserX, CalendarX2, UserPlus, Users } from 'lucide-react';
+import { CheckCircle2, CircleDashed, Clock, Bell, CalendarClock, Megaphone, ClipboardList, UserX, CalendarX2, UserPlus, Users, Wallet, Boxes } from 'lucide-react';
 import { ASSIGNMENT_LABEL, AssignmentStatus, BookingStatus, NOTIFICATION_KIND_LABEL, StudioNotification, timeAgo } from '@/lib/portal';
 
 /** Building blocks shared by the employee portals and the front desk pages. */
@@ -87,7 +87,15 @@ const KIND_ICON: Record<string, React.ElementType> = {
   appointment_reminder: Clock,
   announcement: Megaphone,
   instruction: ClipboardList,
-  schedule_reminder: CalendarClock
+  schedule_reminder: CalendarClock,
+  salary_paid: Wallet,
+  salary_adjusted: Wallet,
+  stock_low_stock: Boxes,
+  stock_out_of_stock: Boxes,
+  stock_expiring: Boxes,
+  stock_expired: Boxes,
+  stock_usage_reported: Boxes,
+  stock_usage_reviewed: Boxes
 };
 
 export function NotificationItem({ n, onOpen, compact = false }: { n: StudioNotification; onOpen?: (n: StudioNotification) => void; compact?: boolean }) {

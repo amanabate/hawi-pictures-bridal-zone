@@ -91,7 +91,7 @@ import StaffPermissionsSettings from './portal/StaffPermissionsSettings';
 import StockManagementView from './stock/StockManagementView';
 import MobileTabBar, { MobileTab } from './portal/MobileTabBar';
 import { BookingDetailsEditor, BookingTeamPanel } from './portal/BookingTeamPanel';
-import { announceUnreadChanged, notificationsApi, StudioNotification, useCanRecordPayments, useUnreadNotifications } from '@/lib/portal';
+import { announceUnreadChanged, NEW_NOTIFICATION_EVENT, notificationsApi, StudioNotification, useCanRecordPayments, useUnreadNotifications } from '@/lib/portal';
 import { employeesApi } from '@/lib/employees';
 import { usePaymentMethods } from '@/lib/studio-contact';
 import { isNotificationSoundEnabled, playNotificationSound, setNotificationSoundEnabled, unlockNotificationSound } from '@/lib/notification-sound';
@@ -296,12 +296,26 @@ function StudioDashboard() {
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; title?: string; body?: string; tag?: string | null } | null;
       if (data?.type !== 'HAWI_PUSH') return;
+      // Customer booking alerts toast here; other alerts arrive through the notifications inbox (below).
+      if (!data.tag?.startsWith('booking-')) return;
       if (isNotificationSoundEnabled()) void playNotificationSound();
       showToast(`🔔 ${data.title ?? 'New booking'}${data.body ? ` — ${data.body}` : ''}`);
-      if (data.tag?.startsWith('booking-')) void refreshBookings();
+      void refreshBookings();
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [showToast]);
+
+  // New in-app notifications (stock alerts, completed work, announcements…) pop up with a chime.
+  useEffect(() => {
+    const onNew = (e: Event) => {
+      const n = (e as CustomEvent<StudioNotification>).detail;
+      if (!n || n.kind === 'new_booking') return; // customer bookings already alerted above
+      if (isNotificationSoundEnabled()) void playNotificationSound();
+      showToast(`🔔 ${n.title} — ${n.body}`);
+    };
+    window.addEventListener(NEW_NOTIFICATION_EVENT, onNew);
+    return () => window.removeEventListener(NEW_NOTIFICATION_EVENT, onNew);
   }, [showToast]);
 
   const toggleSound = () => {

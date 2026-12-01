@@ -4,7 +4,8 @@ import { BarChart3, Bell, Boxes, Camera, ClipboardList, FolderOpen, History, Lay
 import { useAdminAuth } from '@/lib/admin-auth-context';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
-import { announceUnreadChanged, notificationsApi, StudioNotification, useUnreadNotifications } from '@/lib/portal';
+import { announceUnreadChanged, NEW_NOTIFICATION_EVENT, notificationsApi, StudioNotification, useUnreadNotifications } from '@/lib/portal';
+import { isNotificationSoundEnabled, playNotificationSound, unlockNotificationSound } from '@/lib/notification-sound';
 import { plainButton } from '../employees/ui';
 import EmployeeDashboard from './EmployeeDashboard';
 import MyAssignmentsView from './MyAssignmentsView';
@@ -67,9 +68,28 @@ export default function EmployeePortal() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(''), 4000);
+    const t = window.setTimeout(() => setToast(''), 6000);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  // Something new arrived (salary paid, new assignment…): pop it up with a chime.
+  useEffect(() => {
+    const unlock = () => unlockNotificationSound();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    const onNew = (e: Event) => {
+      const n = (e as CustomEvent<StudioNotification>).detail;
+      if (!n) return;
+      if (isNotificationSoundEnabled()) void playNotificationSound();
+      setToast(`🔔 ${n.title} — ${n.body}`);
+    };
+    window.addEventListener(NEW_NOTIFICATION_EVENT, onNew);
+    return () => {
+      window.removeEventListener(NEW_NOTIFICATION_EVENT, onNew);
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   const go = (next: Tab, assignmentId?: number) => {
     setTab(next);
@@ -83,7 +103,9 @@ export default function EmployeePortal() {
       await notificationsApi.read(n.id).catch(() => undefined);
       announceUnreadChanged();
     }
-    if (n.bookingId && workLabel) go('work');
+    if (n.kind.startsWith('salary')) go('salary');
+    else if (n.kind.startsWith('stock_') && isStockManager) go(n.kind === 'stock_usage_reported' ? 'stock:usage' : 'stock:products');
+    else if (n.bookingId && workLabel) go('work');
     else go('notifications');
   };
 
@@ -191,7 +213,15 @@ export default function EmployeePortal() {
           )}
           {stockSection && isStockManager && <StockManagementView key={`${stockSection}-${focusProduct ?? ''}`} tab={stockSection} focusProduct={focusProduct} onTabChange={goStock} />}
           {tab === 'work' && workLabel && <MyAssignmentsView key={focusAssignment ?? 'list'} title={workLabel} focusId={focusAssignment} onChanged={() => setToast('Progress saved. The studio has been updated.')} />}
-          {tab === 'notifications' && <NotificationsView onOpenBooking={workLabel ? () => go('work') : undefined} />}
+          {tab === 'notifications' && (
+            <NotificationsView
+              onOpenBooking={workLabel ? () => go('work') : undefined}
+              onOpenNotification={(n) => {
+                if (n.kind.startsWith('salary')) { go('salary'); return true; }
+                return false;
+              }}
+            />
+          )}
           {tab === 'salary' && <MySalaryView />}
           {tab === 'profile' && user && (
             <ProfilePanel

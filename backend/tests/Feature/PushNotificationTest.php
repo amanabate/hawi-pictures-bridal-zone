@@ -111,13 +111,17 @@ class PushNotificationTest extends TestCase
         $this->postJson('/api/admin/push/subscriptions', $noKeys)->assertStatus(400);
     }
 
-    public function test_staff_and_guests_cannot_subscribe(): void
+    public function test_guests_cannot_subscribe_but_every_login_can_for_its_own_alerts(): void
     {
         $this->postJson('/api/admin/push/subscriptions', $this->subscriptionPayload())->assertStatus(401);
 
         $staff = User::create(['name' => 'Staff', 'username' => 'staff-push', 'email' => 'staff-push@example.com', 'role' => User::ROLE_STAFF, 'is_active' => true, 'password' => 'secret-pass']);
         Sanctum::actingAs($staff, ['staff']);
-        $this->postJson('/api/admin/push/subscriptions', $this->subscriptionPayload())->assertStatus(403);
+        $this->postJson('/api/admin/push/subscriptions', $this->subscriptionPayload())->assertOk();
+        $this->assertSame($staff->id, PushSubscription::firstOrFail()->user_id);
+
+        // a staff device never receives the desk's new-booking alerts
+        $this->assertSame(0, PushSubscription::whereHas('user', fn ($q) => $q->whereIn('role', PushNotifier::BOOKING_ALERT_ROLES))->count());
     }
 
     public function test_public_booking_pushes_to_owner_and_receptionist_and_prunes_expired(): void

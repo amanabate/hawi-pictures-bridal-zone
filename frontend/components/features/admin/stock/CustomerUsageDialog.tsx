@@ -37,7 +37,7 @@ export default function CustomerUsageDialog({ customerId, onClose }: { customerI
                   <tr key={u.id}>
                     <td className="py-2 px-3 whitespace-nowrap">{dateLabel(u.usageDate)}</td>
                     <td className="py-2 px-3 font-semibold">{u.product.name}</td>
-                    <td className="py-2 px-3 text-right font-mono">{qty(u.quantity)} {u.product.unit}</td>
+                    <td className="py-2 px-3 text-right font-mono">{qty(u.quantity)} {u.product.amountUnit}</td>
                     <td className="py-2 px-3">{u.reasonLabel}</td>
                     <td className="py-2 px-3">{u.employee?.name ?? '—'}</td>
                     <td className="py-2 px-3 font-mono">{u.booking?.code ?? '—'}</td>

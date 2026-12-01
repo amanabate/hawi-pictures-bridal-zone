@@ -217,8 +217,12 @@ Admin (send `Authorization: Bearer <token>`):
   refused. Only the assigned employee can move their own work forward (pending → in progress → completed);
   completion records who and when, notifies the owner and receptionists, and cannot be unassigned afterwards.
 - Notifications are in-app (and a push alert on devices with alerts on): new assignment, assignment change or
-  removal, date change, cancellation, new booking, customer contact update, completed work, announcements, and a
-  daily "tomorrow's appointments" reminder at 18:00 (Addis Ababa) from the scheduler.
+  removal, date change, cancellation, new booking, customer contact update, completed work, announcements, salary
+  paid (payment, advance, withdrawal) or adjusted (bonus, deduction) — sent to that employee only, with what was
+  received and what is still to come — stock alerts, and a daily "tomorrow's appointments" reminder at 18:00
+  (Addis Ababa) from the scheduler. Every login can turn on phone/desktop alerts for its own notifications
+  (Notifications → Phone & desktop alerts). Open pages check for new notifications every 20 seconds (at once when a
+  push arrives) and pop them up with a chime.
 - Customers: one record per phone number; each booking links to it (created with the first booking, or
   registered first). Updating contact details updates the customer's bookings too.
 - Stock: a product's quantity changes only together with an insert-only stock movement (before, change, after,
@@ -245,7 +249,7 @@ Admin (send `Authorization: Bearer <token>`):
 ## Tests
 
 ```bash
-cd backend && php artisan test     # 121 feature tests against MySQL database `hawi_test`
+cd backend && php artisan test     # 124 feature tests against MySQL database `hawi_test`
 cd frontend && npm run build       # type check + production build
 cd frontend && npm run lint
 ```

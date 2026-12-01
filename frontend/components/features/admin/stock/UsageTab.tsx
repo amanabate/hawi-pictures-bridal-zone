@@ -97,7 +97,7 @@ export default function UsageTab({ meta, onToast }: { meta: StockMeta | null; on
                   <tr key={u.id} className={u.status === 'pending' ? 'bg-amber-500/5' : ''}>
                     <td className="py-2.5 px-4 whitespace-nowrap">{dateLabel(u.usageDate)}</td>
                     <td className="py-2.5 px-4 font-semibold">{u.product.name}{u.notes && <div className="font-normal text-[var(--text-muted)] max-w-56 truncate" title={u.notes}>{u.notes}</div>}</td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums">{qty(u.quantity)} {u.product.unit}</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums">{qty(u.quantity)} {u.product.amountUnit}</td>
                     <td className="py-2.5 px-4">{u.reasonLabel}</td>
                     <td className="py-2.5 px-4">{u.employee ? <>{u.employee.name}<div className="text-[var(--text-muted)]">{u.employee.roleLabel}</div></> : '—'}<div className="text-[10px] text-[var(--text-muted)]">recorded by {u.reportedBy}</div></td>
                     <td className="py-2.5 px-4">{u.customer ? <button type="button" className="font-semibold text-[var(--gold-text)] hover:underline text-left" onClick={() => setHistoryFor(u.customer!.id)} title="Products used for this customer">{u.customer.name}</button> : '—'}</td>

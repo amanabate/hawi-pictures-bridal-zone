@@ -142,7 +142,9 @@ class BookingService
             $this->notifier->send(
                 $this->notifier->bookingDesk($admin), 'new_booking', 'New booking',
                 sprintf('%s · %s%s', StudioNotifier::bookingLine($booking), $booking->package_name_snapshot, $admin ? ' (added by '.$admin->name.')' : ''),
-                StudioNotifier::bookingExtra($booking)
+                StudioNotifier::bookingExtra($booking),
+                // customer bookings already push through PushNotifier::notifyNewBooking (once per device)
+                push: (bool) $admin,
             );
 
             if ($admin) {

@@ -84,7 +84,7 @@ export default function OverviewTab({ onNavigate, onOpenProduct }: { onNavigate:
                       </td>
                       <td className="py-2.5 px-4"><MovementPill type={m.type} /></td>
                       <td className="py-2.5 px-4 text-right"><QtyChange value={m.quantityChange} /></td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">{qty(m.quantityAfter)} {m.product.unit}</td>
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">{qty(m.quantityAfter)} {m.product.amountUnit}</td>
                       <td className="py-2.5 px-4 text-[var(--text-muted)]">{m.employee ?? m.user}</td>
                     </tr>
                   ))}
@@ -222,7 +222,7 @@ function ProductLevelsDialog({ studioLevel, onClose }: { studioLevel: number; on
                 return (
                   <tr key={p.id}>
                     <td className="py-2 px-3 font-semibold">{p.name}<div className="font-normal text-[var(--text-muted)]">{p.category?.name}</div></td>
-                    <td className="py-2 px-3 text-right font-mono">{qty(p.quantity)} {p.unit?.abbreviation ?? p.unit?.name}</td>
+                    <td className="py-2 px-3 text-right font-mono">{qty(p.quantity)} {p.unit?.abbreviation ?? p.amountUnit}</td>
                     <td className="py-2 px-3">{p.alertLevel > 0 ? `low at ${qty(p.alertLevel)}` : 'no low alert'}{p.lowStockThreshold === null ? ' (studio)' : ''}</td>
                     <td className="py-2 px-3">
                       <input type="number" min={0} step="any" className={`${inputClass} w-28 font-mono py-1`} value={draft} placeholder="studio" onChange={(e) => setDrafts((d) => ({ ...d, [p.id]: e.target.value }))} aria-label={`Low-stock level for ${p.name}`} />

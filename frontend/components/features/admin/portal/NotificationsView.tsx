@@ -1,12 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCheck, Megaphone, Send } from 'lucide-react';
-import { announceUnreadChanged, notificationsApi, StudioNotification } from '@/lib/portal';
+import { announceUnreadChanged, NEW_NOTIFICATION_EVENT, notificationsApi, StudioNotification } from '@/lib/portal';
+import PushAlertsCard from './PushAlertsCard';
 import { ROLE_OPTIONS, EmployeeRole } from '@/lib/employees';
 import { cardClass, Dialog, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
 import { EmptyState, NotificationItem, PageHeader } from './parts';
 
 /** Own notifications (every role). The owner can also send announcements to employees. */
-export default function NotificationsView({ canAnnounce = false, onOpenBooking }: { canAnnounce?: boolean; onOpenBooking?: (bookingId: string) => void }) {
+export default function NotificationsView({ canAnnounce = false, onOpenBooking, onOpenNotification }: {
+  canAnnounce?: boolean;
+  onOpenBooking?: (bookingId: string) => void;
+  /** Takes the person to what the notification is about (e.g. My Salary); return true when handled. */
+  onOpenNotification?: (n: StudioNotification) => boolean;
+}) {
   const [items, setItems] = useState<StudioNotification[]>([]);
   const [meta, setMeta] = useState<{ page: number; hasMore: boolean; unread: number } | null>(null);
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -32,6 +38,10 @@ export default function NotificationsView({ canAnnounce = false, onOpenBooking }
 
   useEffect(() => {
     void load(1);
+    // a new notification arrived while this page is open: show it at once
+    const onNew = () => void load(1);
+    window.addEventListener(NEW_NOTIFICATION_EVENT, onNew);
+    return () => window.removeEventListener(NEW_NOTIFICATION_EVENT, onNew);
   }, [load]);
 
   const loadMore = (page: number) => {
@@ -50,6 +60,7 @@ export default function NotificationsView({ canAnnounce = false, onOpenBooking }
         /* still open it */
       }
     }
+    if (onOpenNotification?.(n)) return;
     if (n.bookingId && onOpenBooking) onOpenBooking(n.bookingId);
   };
 
@@ -82,6 +93,8 @@ export default function NotificationsView({ canAnnounce = false, onOpenBooking }
           </>
         }
       />
+
+      <PushAlertsCard />
 
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-400">{notice}</div>}
 

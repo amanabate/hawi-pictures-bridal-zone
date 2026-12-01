@@ -2,7 +2,7 @@
  * Employee portals and the front desk: notifications, own assignments, own salary,
  * customers and assignment tracking. Every figure comes from the server.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest, apiRequestRaw, DATA_CHANGED_EVENT, hasAdminSession } from '@/lib/api-client';
 import type { EmployeeRole, SalaryFigures, SalaryStatus, SalaryTransaction } from '@/lib/employees';
 
@@ -39,7 +39,15 @@ export const NOTIFICATION_KIND_LABEL: Record<string, string> = {
   appointment_reminder: 'Reminder',
   announcement: 'Announcement',
   instruction: 'Work instruction',
-  schedule_reminder: 'Schedule reminder'
+  schedule_reminder: 'Schedule reminder',
+  salary_paid: 'Salary',
+  salary_adjusted: 'Salary',
+  stock_low_stock: 'Low stock',
+  stock_out_of_stock: 'Out of stock',
+  stock_expiring: 'Expiring',
+  stock_expired: 'Expired',
+  stock_usage_reported: 'Stock usage',
+  stock_usage_reviewed: 'Stock usage'
 };
 
 export const notificationsApi = {
@@ -55,25 +63,46 @@ export const notificationsApi = {
 };
 
 export const UNREAD_CHANGED_EVENT = 'hawi:unread-changed';
+/** Fired with the newest notification when one arrives while the page is open (detail: StudioNotification). */
+export const NEW_NOTIFICATION_EVENT = 'hawi:new-notification';
 
-/** Unread badge: polls every 60 s, and refreshes when a page marks notifications read. */
+/**
+ * Unread badge. Checks every 20 s, when the window regains focus, when a page marks notifications read,
+ * and at once when a push alert reaches this device. When the count goes up, the newest notification is
+ * announced with NEW_NOTIFICATION_EVENT (pages show it and refresh what it is about).
+ */
 export function useUnreadNotifications(enabled = true) {
   const [unread, setUnread] = useState(0);
+  const last = useRef<number | null>(null);
   const refresh = useCallback(() => {
     if (!enabled || !hasAdminSession()) return;
-    notificationsApi.unreadCount().then((d) => setUnread(d.unread)).catch(() => undefined);
+    notificationsApi.unreadCount().then((d) => {
+      const before = last.current;
+      last.current = d.unread;
+      setUnread(d.unread);
+      if (before !== null && d.unread > before) {
+        notificationsApi.list(1, true).then((r) => {
+          if (r.data[0]) window.dispatchEvent(new CustomEvent(NEW_NOTIFICATION_EVENT, { detail: r.data[0] }));
+        }).catch(() => undefined);
+      }
+    }).catch(() => undefined);
   }, [enabled]);
   useEffect(() => {
     refresh();
-    const timer = window.setInterval(refresh, 60_000);
+    const timer = window.setInterval(refresh, 20_000);
+    const onPush = (event: MessageEvent) => {
+      if ((event.data as { type?: string } | null)?.type === 'HAWI_PUSH') refresh();
+    };
     window.addEventListener(UNREAD_CHANGED_EVENT, refresh);
     window.addEventListener(DATA_CHANGED_EVENT, refresh);
     window.addEventListener('focus', refresh);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', onPush);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener(UNREAD_CHANGED_EVENT, refresh);
       window.removeEventListener(DATA_CHANGED_EVENT, refresh);
       window.removeEventListener('focus', refresh);
+      if ('serviceWorker' in navigator) navigator.serviceWorker.removeEventListener('message', onPush);
     };
   }, [refresh]);
   return unread;

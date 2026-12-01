@@ -70,7 +70,7 @@ class StockTransactionController extends Controller
 
     public function showPurchase(StockPurchase $purchase): JsonResponse
     {
-        return response()->json(['success' => true, 'data' => self::purchase($purchase->load(['items.product.unit', 'creator']))]);
+        return response()->json(['success' => true, 'data' => self::purchase($purchase->load(['items.product', 'creator']))]);
     }
 
     // ------------------------------------------------------------------ usage (owner)
@@ -133,8 +133,8 @@ class StockTransactionController extends Controller
     /** Active products to choose from: name, unit and category. No prices, no quantities. */
     public function myProducts(): JsonResponse
     {
-        return response()->json(['success' => true, 'data' => Product::with(['unit', 'category'])->where('status', 'active')->orderBy('name')->get()
-            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'category' => $p->category?->name, 'unit' => $p->unit?->name, 'allowsDecimals' => (bool) $p->unit?->allows_decimals])->values()]);
+        return response()->json(['success' => true, 'data' => Product::with(['category'])->where('status', 'active')->orderBy('name')->get()
+            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'category' => $p->category?->name, 'unit' => $p->amount_unit, 'allowsDecimals' => true])->values()]);
     }
 
     /** Active usage reasons, for the employee's report form. */
@@ -191,7 +191,7 @@ class StockTransactionController extends Controller
             'recordedBy' => $p->creator?->name,
             'recordedAt' => $p->created_at?->toIso8601ZuluString(),
             'items' => $p->items->map(fn ($i) => [
-                'id' => $i->id, 'productId' => $i->product_id, 'productName' => $i->product?->name, 'unit' => $i->product?->unit?->name,
+                'id' => $i->id, 'productId' => $i->product_id, 'productName' => $i->product?->name, 'unit' => $i->product?->amount_unit,
                 'quantity' => $i->quantity, 'unitCost' => $i->unit_cost, 'lineTotal' => $i->line_total, 'batchNumber' => $i->batch_number, 'expiryDate' => $i->expiry_date?->toDateString(),
             ])->values(),
         ];
@@ -201,7 +201,7 @@ class StockTransactionController extends Controller
     {
         return array_filter([
             'id' => $u->id,
-            'product' => ['id' => $u->product_id, 'name' => $u->product?->name, 'unit' => $u->product?->unit?->name],
+            'product' => ['id' => $u->product_id, 'name' => $u->product?->name, 'unit' => $u->product?->amount_unit],
             'quantity' => $u->quantity,
             // names as recorded (they stay the same if the person is renamed later)
             'employee' => $u->employee_id ? ['id' => $u->employee_id, 'name' => $u->employee_name ?? $u->employee?->full_name, 'roleLabel' => $u->employee?->roleLabel()] : null,

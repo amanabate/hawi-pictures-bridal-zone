@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Product extends Model
 {
-    protected $fillable = ['name', 'category_id', 'unit_id', 'description', 'purchase_price', 'low_stock_threshold', 'expiry_date', 'status', 'created_by'];
+    protected $fillable = ['name', 'category_id', 'amount_unit', 'description', 'purchase_price', 'low_stock_threshold', 'expiry_date', 'status', 'created_by'];
 
     protected function casts(): array
     {
@@ -29,11 +29,6 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(ProductCategory::class, 'category_id');
-    }
-
-    public function unit(): BelongsTo
-    {
-        return $this->belongsTo(StockUnit::class, 'unit_id');
     }
 
     public function movements(): HasMany

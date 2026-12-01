@@ -27,7 +27,10 @@ use Illuminate\Support\Facades\DB;
  */
 class SalaryService
 {
-    public function __construct(private readonly ActivityLogger $logger) {}
+    public function __construct(
+        private readonly ActivityLogger $logger,
+        private readonly StudioNotifier $notifier,
+    ) {}
 
     /** "2026-11" → first day of that month; validates the format. */
     public function monthStart(string $month): CarbonImmutable
@@ -307,8 +310,42 @@ class SalaryService
                 null, ['amount' => $amount, 'type' => $type, 'month' => $locked->month->format('Y-m'), 'employee' => $employee->employee_code]
             );
 
+            $this->notifyEmployee($locked->fresh('transactions'), $tx);
+
             return $tx->load('recorder');
         });
+    }
+
+    /**
+     * Tells the employee about money paid to them (or a change to what they are owed): an in-app notification
+     * and a push alert on their devices (sent after the transaction is saved). Sent once per transaction.
+     */
+    private function notifyEmployee(EmployeeSalaryMonth $month, SalaryTransaction $tx): void
+    {
+        $user = $month->employee?->user;
+        if (! $user || ! $user->is_active) {
+            return;
+        }
+        $f = $this->figures($month);
+        $monthName = $month->month->format('F Y');
+        $amount = number_format(abs($tx->amount), 2);
+        $method = $tx->method ? ' ('.ucfirst(str_replace('_', ' ', $tx->method)).')' : '';
+
+        [$kind, $title, $what] = match ($tx->type) {
+            'payment' => ['salary_paid', 'Salary paid', "You were paid {$amount} Birr{$method} for {$monthName}."],
+            'advance' => ['salary_paid', 'Salary advance paid', "You received a salary advance of {$amount} Birr{$method} for {$monthName}."],
+            'withdrawal' => ['salary_paid', 'Salary withdrawal paid', "You withdrew {$amount} Birr{$method} from your {$monthName} salary."],
+            'adjustment' => ['salary_adjusted', $tx->amount > 0 ? 'Salary bonus added' : 'Salary deduction',
+                ($tx->amount > 0 ? "A bonus of {$amount} Birr was added to" : "{$amount} Birr was deducted from")." your {$monthName} salary".($tx->description ? ": {$tx->description}" : '').'.'],
+        };
+        $summary = $f['remaining'] > 0
+            ? sprintf(' Received so far: %s of %s Birr; %s Birr still to come.', number_format($f['paid']), number_format($f['payable']), number_format($f['remaining']))
+            : sprintf(' Your %s salary of %s Birr is fully paid.', $monthName, number_format($f['payable']));
+
+        $this->notifier->send($user, $kind, $title, $what.$summary, [
+            'month' => $month->month->format('Y-m'),
+            'transactionId' => $tx->id,
+        ]);
     }
 
     /** For the admin dashboard: this month's salary figures and everything still owed. */

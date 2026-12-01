@@ -86,7 +86,7 @@ export interface Product {
   id: number;
   name: string;
   category: { id: number; name: string } | null;
-  unit: { id: number; name: string; abbreviation: string | null; allowsDecimals: boolean } | null;
+  amountUnit: string;
   description: string | null;
   purchasePrice: number;
   quantity: number;
@@ -105,7 +105,7 @@ export interface Product {
 export interface Movement {
   id: number;
   type: MovementType;
-  product: { id: number; name: string | null; unit: string | null };
+  product: { id: number; name: string | null; amountUnit: string | null };
   category: string | null;
   /** The day it happened (can be earlier than when it was recorded). */
   movementDate: string | null;
@@ -144,7 +144,7 @@ export interface Purchase {
 
 export interface Usage {
   id: number;
-  product: { id: number; name: string | null; unit: string | null };
+  product: { id: number; name: string | null; amountUnit: string | null };
   quantity: number;
   employee: { id: number; name: string; roleLabel: string | null } | null;
   booking: { id: string; code: string; customerName: string } | null;

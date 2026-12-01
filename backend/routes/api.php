@@ -59,6 +59,12 @@ Route::prefix('admin')->group(function () {
             Route::post('notifications/read-all', [Admin\NotificationController::class, 'readAll']);
             Route::post('notifications/{id}/read', [Admin\NotificationController::class, 'read'])->whereUuid('id');
 
+            // Phone / desktop alerts (this device's push subscription): every login, for its own notifications.
+            Route::get('push/key', [Admin\PushSubscriptionController::class, 'key']);
+            Route::post('push/subscriptions', [Admin\PushSubscriptionController::class, 'store']);
+            Route::delete('push/subscriptions', [Admin\PushSubscriptionController::class, 'destroy']);
+            Route::post('push/test', [Admin\PushSubscriptionController::class, 'test'])->middleware('throttle:public-forms');
+
             // Employees report stock they used (waits for the owner's approval) and see their own reports.
             Route::get('me/stock/products', [Admin\StockTransactionController::class, 'myProducts']);
             Route::get('me/stock/reasons', [Admin\StockTransactionController::class, 'myReasons']);
@@ -93,11 +99,6 @@ Route::prefix('admin')->group(function () {
             Route::put('schedule/day-limits/{date}', [Admin\ScheduleController::class, 'setDayLimit'])->where('date', '\d{4}-\d{2}-\d{2}');
             Route::delete('schedule/day-limits/{date}', [Admin\ScheduleController::class, 'clearDayLimit'])->where('date', '\d{4}-\d{2}-\d{2}');
 
-            // Browser push alerts for new bookings (this device's subscription).
-            Route::get('push/key', [Admin\PushSubscriptionController::class, 'key']);
-            Route::post('push/subscriptions', [Admin\PushSubscriptionController::class, 'store']);
-            Route::delete('push/subscriptions', [Admin\PushSubscriptionController::class, 'destroy']);
-            Route::post('push/test', [Admin\PushSubscriptionController::class, 'test'])->middleware('throttle:public-forms');
 
             Route::get('employees/directory', [Admin\EmployeeController::class, 'directory']);
             // Customer payments (status, price, deposit, balance, history). Business reports are owner only.

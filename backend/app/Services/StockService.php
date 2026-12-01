@@ -48,23 +48,25 @@ class StockService
     // ------------------------------------------------------------------ products
 
     /**
-     * New product: name, category, unit, purchase price, opening quantity and an optional description.
+     * New product: name, category, amount/unit (custom string), purchase price, opening quantity and an optional description.
      *
-     * @param  array{name: string, categoryId: int, unitId: int, purchasePrice: float|int|string, initialQuantity?: float|int|string, description?: ?string}  $d
+     * @param  array{name: string, categoryId: int, amountUnit: string, purchasePrice: float|int|string, initialQuantity?: float|int|string, description?: ?string}  $d
      */
     public function createProduct(array $d, User $user): Product
     {
         $category = $this->activeCategory($d['categoryId']);
-        $unit = $this->activeUnit($d['unitId']);
-        $initial = $this->quantity($d['initialQuantity'] ?? 0, $unit, allowZero: true);
+        $initial = (float) ($d['initialQuantity'] ?? 0);
+        if ($initial < 0) {
+            throw new ApiException('INVALID_QUANTITY', 'The initial quantity cannot be negative.', 400, 'validation.invalid_amount');
+        }
         $name = trim($d['name']);
         $this->assertNameFree($name, $category->id);
 
-        $product = DB::transaction(function () use ($d, $user, $category, $unit, $initial, $name) {
+        $product = DB::transaction(function () use ($d, $user, $category, $initial, $name) {
             $product = Product::create([
                 'name' => $name,
                 'category_id' => $category->id,
-                'unit_id' => $unit->id,
+                'amount_unit' => trim($d['amountUnit']),
                 'description' => $this->text($d['description'] ?? null),
                 'purchase_price' => round((float) ($d['purchasePrice'] ?? 0), 2),
                 'status' => 'active',
@@ -79,27 +81,23 @@ class StockService
         });
 
         $this->logger->log('PRODUCT_CREATED', 'Product Added', 'system', 'products', (string) $product->id,
-            sprintf('%s added in %s with %s %s at %s Birr each.', $product->name, $category->name, $this->fmt($initial), $unit->name, number_format($product->purchase_price, 2)));
+            sprintf('%s added in %s with %s %s at %s Birr each.', $product->name, $category->name, $this->fmt($initial), $product->amount_unit, number_format($product->purchase_price, 2)));
 
-        return $product->fresh(['category', 'unit']);
+        return $product->fresh(['category']);
     }
 
     /**
-     * Edits name, category, unit, purchase price, description or status.
+     * Edits name, category, amount/unit, purchase price, description or status.
      * The quantity is never edited here: use a purchase, usage or stock correction.
      */
     public function updateProduct(Product $product, array $d, User $user): Product
     {
-        $before = $product->only(['name', 'category_id', 'unit_id', 'purchase_price', 'description', 'status']);
+        $before = $product->only(['name', 'category_id', 'amount_unit', 'purchase_price', 'description', 'status']);
         if (array_key_exists('categoryId', $d)) {
             $product->category_id = $this->activeCategory($d['categoryId'])->id;
         }
-        if (array_key_exists('unitId', $d)) {
-            $unit = $this->activeUnit($d['unitId']);
-            if (! $unit->allows_decimals && floor($product->quantity) != $product->quantity) {
-                throw new ApiException('INVALID_QUANTITY', "{$unit->name} are counted in whole numbers, but {$this->fmt($product->quantity)} is in stock.", 400, 'validation.invalid_amount');
-            }
-            $product->unit_id = $unit->id;
+        if (array_key_exists('amountUnit', $d)) {
+            $product->amount_unit = trim($d['amountUnit']);
         }
         if (array_key_exists('name', $d)) {
             $product->name = trim($d['name']);
@@ -119,7 +117,7 @@ class StockService
 
         DB::transaction(function () use ($product) {
             $product->save();
-            $this->evaluateStockAlerts($product->fresh('unit'));
+            $this->evaluateStockAlerts($product);
         });
 
         $after = $product->only(array_keys($before));
@@ -130,7 +128,7 @@ class StockService
                 array_intersect_key($before, array_flip($changed)), array_intersect_key($after, array_flip($changed)));
         }
 
-        return $product->fresh(['category', 'unit']);
+        return $product->fresh(['category']);
     }
 
     /** One product name per category (case-insensitive), so the same item is not registered twice. */
