@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { apiRequest, getAdminToken, setAdminToken, AUTH_CHANGED_EVENT } from '@/lib/api-client';
 
-export type EmployeeJob = 'camera_man' | 'makeup_artist' | 'receptionist' | 'cleaner';
+export type EmployeeJob = 'camera_man' | 'makeup_artist' | 'receptionist' | 'cleaner' | 'stock_manager';
 
 export interface AdminUser {
   id: string;
@@ -10,7 +10,7 @@ export interface AdminUser {
   name: string;
   email: string;
   phone: string;
-  role: 'Studio Owner' | 'Receptionist' | 'Staff';
+  role: 'Studio Owner' | 'Receptionist' | 'Staff' | 'Stock Manager';
   /** Job inside the studio when the login belongs to an employee (decides the employee portal). */
   employeeRole: EmployeeJob | null;
   employeeRoleLabel: string | null;

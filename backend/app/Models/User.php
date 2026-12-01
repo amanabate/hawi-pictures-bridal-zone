@@ -18,12 +18,14 @@ class User extends Authenticatable
     public const ROLE_OWNER = 'owner';
     public const ROLE_RECEPTIONIST = 'receptionist';
     public const ROLE_STAFF = 'staff';
+    public const ROLE_STOCK_MANAGER = 'stock_manager';
 
     /** Labels the admin UI uses for each role. */
     public const ROLE_LABELS = [
         self::ROLE_OWNER => 'Studio Owner',
         self::ROLE_RECEPTIONIST => 'Receptionist',
         self::ROLE_STAFF => 'Staff',
+        self::ROLE_STOCK_MANAGER => 'Stock Manager',
     ];
 
     protected $fillable = ['name', 'username', 'email', 'phone', 'role', 'is_active', 'password'];
@@ -76,7 +78,7 @@ class User extends Authenticatable
             'phone' => $this->phone,
             'role' => $this->role,
             'roleLabel' => $this->roleLabel(),
-            // Job inside the studio (camera_man, makeup_artist, receptionist, cleaner) when the login belongs to an employee.
+            // Job inside the studio (camera_man, makeup_artist, receptionist, cleaner, stock_manager) when the login belongs to an employee.
             'employeeRole' => $this->employee?->role,
             'employeeRoleLabel' => $this->employee?->roleLabel(),
             'employeeCode' => $this->employee?->employee_code,

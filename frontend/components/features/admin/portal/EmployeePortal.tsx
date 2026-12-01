@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Bell, Camera, LayoutDashboard, LogOut, Menu, Sparkles, UserCheck, Wallet, X } from 'lucide-react';
+import { BarChart3, Bell, Boxes, Camera, ClipboardList, FolderOpen, History, LayoutDashboard, LogOut, Menu, ShoppingCart, Sparkles, UserCheck, Wallet, X } from 'lucide-react';
 import { useAdminAuth } from '@/lib/admin-auth-context';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
@@ -12,14 +12,28 @@ import NotificationsView from './NotificationsView';
 import MySalaryView from './MySalaryView';
 import MobileTabBar from './MobileTabBar';
 import ProfilePanel from './ProfilePanel';
+import StockManagementView, { StockTab } from '../stock/StockManagementView';
+import OverviewTab from '../stock/OverviewTab';
 
-type Tab = 'dashboard' | 'work' | 'notifications' | 'salary' | 'profile';
+type StockSection = Exclude<StockTab, 'overview'>;
+type Tab = 'dashboard' | 'work' | 'notifications' | 'salary' | 'profile' | `stock:${StockSection}`;
+
+const STOCK_ITEMS: Array<{ section: StockSection; label: string; icon: React.ElementType }> = [
+  { section: 'categories', label: 'Categories', icon: FolderOpen },
+  { section: 'products', label: 'Products', icon: Boxes },
+  { section: 'purchases', label: 'Stock Purchases', icon: ShoppingCart },
+  { section: 'usage', label: 'Stock Usage', icon: ClipboardList },
+  { section: 'history', label: 'Stock History', icon: History },
+  { section: 'reports', label: 'Reports', icon: BarChart3 }
+];
 
 /**
- * Portal for employee logins (camera man, makeup artist, cleaner). The sidebar follows the job:
+ * Portal for employee logins (camera man, makeup artist, cleaner, stock manager). The sidebar follows the job:
  *   Camera Man:    Dashboard · My Assigned · Notifications · My Salary
  *   Makeup Artist: Dashboard · My Bookings · Notifications · My Salary
  *   Cleaner:       Dashboard · Notifications · My Salary
+ *   Stock Manager: Dashboard · Categories · Products · Stock Purchases · Stock Usage · Stock History · Reports ·
+ *                  Notifications · My Salary
  * The API enforces the same limits; hiding links is only the visible half.
  */
 export default function EmployeePortal() {
@@ -27,6 +41,7 @@ export default function EmployeePortal() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('dashboard');
   const [focusAssignment, setFocusAssignment] = useState<number | null>(null);
+  const [focusProduct, setFocusProduct] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [toast, setToast] = useState('');
@@ -34,12 +49,21 @@ export default function EmployeePortal() {
 
   const job = user?.employeeRole ?? null;
   const workLabel = job === 'makeup_artist' ? 'My Bookings' : job === 'camera_man' ? 'My Assigned' : null;
+  const isStockManager = user?.role === 'Stock Manager';
   const items: Array<{ id: Tab; label: string; icon: React.ElementType; badge?: number }> = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     ...(workLabel ? [{ id: 'work' as Tab, label: workLabel, icon: job === 'makeup_artist' ? Sparkles : Camera }] : []),
+    ...(isStockManager ? STOCK_ITEMS.map((s) => ({ id: `stock:${s.section}` as Tab, label: s.label, icon: s.icon })) : []),
     { id: 'notifications', label: 'Notifications', icon: Bell, badge: unread || undefined },
     { id: 'salary', label: 'My Salary', icon: Wallet }
   ];
+  // Phones: the pages used most; the rest are under "More".
+  const mobileIds: Tab[] = isStockManager ? ['dashboard', 'stock:products', 'stock:usage', 'notifications'] : items.map((i) => i.id);
+  const stockSection = tab.startsWith('stock:') ? (tab.slice(6) as StockSection) : null;
+  const goStock = (t: StockTab, productId?: number) => {
+    setFocusProduct(productId ?? null);
+    go(t === 'overview' ? 'dashboard' : (`stock:${t}` as Tab));
+  };
 
   useEffect(() => {
     if (!toast) return;
@@ -68,7 +92,7 @@ export default function EmployeePortal() {
     navigate('/admin');
   };
 
-  const title = tab === 'dashboard' ? 'Dashboard' : tab === 'work' ? workLabel : tab === 'notifications' ? 'Notifications' : tab === 'salary' ? 'My Salary' : 'Profile & Password';
+  const title = items.find((i) => i.id === tab)?.label ?? 'Profile & Password';
 
   const nav = (
     <nav className="flex-1 p-4 space-y-1 overflow-y-auto" aria-label="Employee menu">
@@ -160,7 +184,12 @@ export default function EmployeePortal() {
           </div>
         </div>
         <div className="p-4 sm:p-6 lg:p-8">
-          {tab === 'dashboard' && <EmployeeDashboard onNavigate={go} onOpenNotification={openNotification} onToast={setToast} />}
+          {tab === 'dashboard' && (
+            <EmployeeDashboard onNavigate={go} onOpenNotification={openNotification} onToast={setToast}>
+              {isStockManager && <OverviewTab onNavigate={(t) => goStock(t)} onOpenProduct={(id) => goStock('products', id)} />}
+            </EmployeeDashboard>
+          )}
+          {stockSection && isStockManager && <StockManagementView key={`${stockSection}-${focusProduct ?? ''}`} tab={stockSection} focusProduct={focusProduct} onTabChange={goStock} />}
           {tab === 'work' && workLabel && <MyAssignmentsView key={focusAssignment ?? 'list'} title={workLabel} focusId={focusAssignment} onChanged={() => setToast('Progress saved. The studio has been updated.')} />}
           {tab === 'notifications' && <NotificationsView onOpenBooking={workLabel ? () => go('work') : undefined} />}
           {tab === 'salary' && <MySalaryView />}
@@ -178,7 +207,7 @@ export default function EmployeePortal() {
 
       {/* Phones: every page of the employee menu in the bottom bar; "More" opens profile and logout. */}
       <MobileTabBar
-        tabs={items.map(({ id, label, icon, badge }) => ({ id, label: id === 'notifications' ? 'Alerts' : label, icon, badge }))}
+        tabs={items.filter((i) => mobileIds.includes(i.id)).map(({ id, label, icon, badge }) => ({ id, label: id === 'notifications' ? 'Alerts' : label.replace('Stock ', ''), icon, badge }))}
         active={tab}
         menuOpen={menuOpen}
         onToggleMenu={() => setMenuOpen((o) => !o)}

@@ -1,24 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Send, Trash2 } from 'lucide-react';
 import { addisToday, myStockApi, newRequestId, qty, Usage } from '@/lib/stock';
+import { meApi } from '@/lib/portal';
 import { dateLabel } from '@/lib/employees';
 import { Dialog, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
 import { UsageStatusPill } from '../stock/parts';
 
 type MyProduct = Awaited<ReturnType<typeof myStockApi.products>>[number];
 
-const REASONS: Array<{ value: string; label: string }> = [
-  { value: 'makeup_service', label: 'Makeup service' },
-  { value: 'hair_service', label: 'Hair service' },
-  { value: 'cleaning', label: 'Cleaning' },
-  { value: 'photography', label: 'Photography' },
-  { value: 'general', label: 'General salon usage' },
-  { value: 'damaged', label: 'Damaged or wasted' },
-  { value: 'expired', label: 'Expired' },
-  { value: 'other', label: 'Other' }
-];
-
-const DEFAULT_REASON: Record<string, string> = { makeup_artist: 'makeup_service', camera_man: 'photography', cleaner: 'cleaning', receptionist: 'general' };
+/** The reason most likely for each job, when the studio has a reason with that name. */
+const DEFAULT_REASON: Record<string, string> = { makeup_artist: 'makeup service', camera_man: 'photography', cleaner: 'cleaning', receptionist: 'general salon usage' };
 
 /**
  * An employee reports products they used (or found damaged). The report waits for the owner's approval;
@@ -34,9 +25,13 @@ export default function ReportStockUsageDialog({ job, bookingCode, onClose, onSe
   const [products, setProducts] = useState<MyProduct[] | null>(null);
   const [mine, setMine] = useState<Usage[] | null>(null);
   const [lines, setLines] = useState<Array<{ key: string; productId: string; quantity: string }>>([{ key: 'l0', productId: '', quantity: '1' }]);
-  const [reason, setReason] = useState(DEFAULT_REASON[job ?? ''] ?? 'general');
+  const [reasons, setReasons] = useState<Array<{ id: number; name: string; requiresCustomer: boolean }>>([]);
+  // Camera men and makeup artists name the bride through one of their own assigned bookings.
+  const [myBookings, setMyBookings] = useState<Array<{ id: string; label: string }>>([]);
+  const [reason, setReason] = useState('');
   const [date, setDate] = useState(addisToday());
   const [booking, setBooking] = useState(bookingCode ?? '');
+  const reasonRow = reasons.find((r) => String(r.id) === reason);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -44,7 +39,17 @@ export default function ReportStockUsageDialog({ job, bookingCode, onClose, onSe
   useEffect(() => {
     myStockApi.products().then(setProducts).catch((err) => setError(err instanceof Error ? err.message : 'Could not load products.'));
     myStockApi.usages().then(setMine).catch(() => setMine([]));
-  }, []);
+    if (job === 'camera_man' || job === 'makeup_artist') {
+      meApi.assignments('all').then((list) => setMyBookings(list
+        .filter((a) => !['cancelled', 'rejected', 'expired'].includes(a.booking.status))
+        .map((a) => ({ id: a.booking.id, label: `${a.booking.customerName} · ${a.booking.bookingCode} · ${a.booking.eventDate}` })))).catch(() => setMyBookings([]));
+    }
+    myStockApi.reasons().then((list) => {
+      setReasons(list);
+      const preferred = list.find((r) => r.name.toLowerCase() === DEFAULT_REASON[job ?? '']) ?? list[0];
+      if (preferred) setReason(String(preferred.id));
+    }).catch(() => setReasons([]));
+  }, [job]);
 
   const byId = useMemo(() => new Map((products ?? []).map((p) => [String(p.id), p])), [products]);
   const update = (key: string, patch: Partial<(typeof lines)[number]>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -54,6 +59,8 @@ export default function ReportStockUsageDialog({ job, bookingCode, onClose, onSe
     setError('');
     const filled = lines.filter((l) => l.productId);
     if (filled.length === 0) return setError('Choose at least one product.');
+    if (!reason) return setError('Choose a reason.');
+    if (reasonRow?.requiresCustomer && !booking.trim()) return setError(`Choose the bride's booking for ${reasonRow.name}.`);
     if (new Set(filled.map((l) => l.productId)).size !== filled.length) return setError('Each product can appear once; add the quantities together.');
     for (const l of filled) {
       const p = byId.get(l.productId)!;
@@ -64,7 +71,7 @@ export default function ReportStockUsageDialog({ job, bookingCode, onClose, onSe
     setSaving(true);
     try {
       await myStockApi.report({
-        requestId, reason, usageDate: date, bookingId: booking.trim() || null, notes: notes.trim() || null,
+        requestId, reasonId: Number(reason), usageDate: date, bookingId: booking.trim() || null, notes: notes.trim() || null,
         items: filled.map((l) => ({ productId: Number(l.productId), quantity: Number(l.quantity) }))
       });
       onSent(`Reported ${filled.length} product${filled.length === 1 ? '' : 's'}. The studio owner will review it.`);
@@ -103,7 +110,7 @@ export default function ReportStockUsageDialog({ job, bookingCode, onClose, onSe
             <div>
               <label className={labelClass} htmlFor="mr-reason">Reason</label>
               <select id="mr-reason" className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)}>
-                {REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                {reasons.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
               </select>
             </div>
             <div>
@@ -111,8 +118,16 @@ export default function ReportStockUsageDialog({ job, bookingCode, onClose, onSe
               <input id="mr-date" type="date" max={addisToday()} className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
             <div>
-              <label className={labelClass} htmlFor="mr-booking">Booking code (optional)</label>
-              <input id="mr-booking" className={`${inputClass} font-mono`} maxLength={64} value={booking} onChange={(e) => setBooking(e.target.value)} placeholder="HAWI-2026-0001" />
+              <label className={labelClass} htmlFor="mr-booking">Bride / booking {reasonRow?.requiresCustomer ? <span className="text-red-600">*</span> : '(optional)'}</label>
+              {myBookings.length > 0 || bookingCode ? (
+                <select id="mr-booking" className={inputClass} value={booking} onChange={(e) => setBooking(e.target.value)}>
+                  <option value="">—</option>
+                  {bookingCode && !myBookings.some((m) => m.id === booking) && <option value={bookingCode}>{bookingCode}</option>}
+                  {myBookings.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                </select>
+              ) : (
+                <p className="text-[11px] text-[var(--text-muted)] pt-2">No assigned bookings. Service usage for a bride is recorded by the stock manager.</p>
+              )}
             </div>
           </div>
           <div>

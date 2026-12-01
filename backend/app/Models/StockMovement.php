@@ -9,15 +9,15 @@ use LogicException;
 /** Insert-only stock history. Mistakes are corrected with an adjustment or reversal, never by editing. */
 class StockMovement extends Model
 {
-    public const TYPES = ['initial', 'purchase', 'usage', 'return', 'damaged', 'expired', 'adjustment', 'reversal'];
+    public const TYPES = ['initial', 'purchase', 'usage', 'return', 'damaged', 'wasted', 'lost', 'expired', 'adjustment', 'reversal'];
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['product_id', 'type', 'quantity_before', 'quantity_change', 'quantity_after', 'unit_cost', 'source_type', 'source_id', 'description', 'user_id', 'employee_id'];
+    protected $fillable = ['product_id', 'type', 'quantity_before', 'quantity_change', 'quantity_after', 'unit_cost', 'source_type', 'source_id', 'description', 'movement_date', 'user_id', 'employee_id', 'booking_id', 'customer_id', 'employee_name', 'customer_name'];
 
     protected function casts(): array
     {
-        return ['quantity_before' => 'float', 'quantity_change' => 'float', 'quantity_after' => 'float', 'unit_cost' => 'float'];
+        return ['quantity_before' => 'float', 'quantity_change' => 'float', 'quantity_after' => 'float', 'unit_cost' => 'float', 'movement_date' => 'date:Y-m-d'];
     }
 
     protected static function booted(): void
@@ -39,5 +39,15 @@ class StockMovement extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    public function booking(): BelongsTo
+    {
+        return $this->belongsTo(Booking::class);
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
     }
 }

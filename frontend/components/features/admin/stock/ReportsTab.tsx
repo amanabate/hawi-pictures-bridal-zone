@@ -5,6 +5,7 @@ import { birr } from '@/lib/employees';
 import { cardClass, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
 import { EmptyState } from '../portal/parts';
 import { ProductPicker } from './parts';
+import { CustomerPicker } from './pickers';
 
 const STOCK_STATUS_TEXT: Record<string, string> = { in_stock: 'In stock', low_stock: 'Low stock', out_of_stock: 'Out of stock', active: 'Active', inactive: 'Deactivated' };
 
@@ -14,7 +15,7 @@ export default function ReportsTab({ meta }: { meta: StockMeta | null }) {
   const [product, setProduct] = useState<Product | null>(null);
   const [categoryId, setCategoryId] = useState('');
   const [employeeId, setEmployeeId] = useState('');
-  const [supplierId, setSupplierId] = useState('');
+  const [customer, setCustomer] = useState<{ id: number; name: string } | null>(null);
   const [from, setFrom] = useState(() => addisToday().slice(0, 8) + '01');
   const [to, setTo] = useState(addisToday());
   const [report, setReport] = useState<Report | null>(null);
@@ -27,7 +28,7 @@ export default function ReportsTab({ meta }: { meta: StockMeta | null }) {
     productId: has('product') ? product?.id : undefined,
     categoryId: has('category') ? categoryId : undefined,
     employeeId: has('employee') ? employeeId : undefined,
-    supplierId: has('supplier') ? supplierId : undefined,
+    customerId: has('customer') ? customer?.id : undefined,
     from: has('dates') ? from : undefined,
     to: has('dates') ? to : undefined
   };
@@ -77,6 +78,12 @@ export default function ReportsTab({ meta }: { meta: StockMeta | null }) {
             <ProductPicker value={product} onChange={setProduct} placeholder="All products" />
           </div>
         )}
+        {has('customer') && (
+          <div className="min-w-56">
+            <span className={labelClass}>Bride / customer</span>
+            <CustomerPicker value={customer} onChange={(c) => setCustomer(c ? { id: c.id, name: c.name } : null)} />
+          </div>
+        )}
         {has('category') && (
           <div>
             <label className={labelClass} htmlFor="rp-cat">Category</label>
@@ -92,15 +99,6 @@ export default function ReportsTab({ meta }: { meta: StockMeta | null }) {
             <select id="rp-emp" className={inputClass} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
               <option value="">All employees</option>
               {meta?.employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
-          </div>
-        )}
-        {has('supplier') && (
-          <div>
-            <label className={labelClass} htmlFor="rp-sup">Supplier</label>
-            <select id="rp-sup" className={inputClass} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-              <option value="">All suppliers</option>
-              {meta?.suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
         )}
@@ -127,7 +125,7 @@ export default function ReportsTab({ meta }: { meta: StockMeta | null }) {
           <h2 className="font-serif font-bold text-lg">{report?.title ?? def.label}</h2>
           {report && (
             <p className="text-xs text-[var(--text-muted)]">
-              {Object.entries(report.totals).map(([k, v]) => `${k === 'withinDays' ? 'within days' : k.replace(/([A-Z])/g, ' $1').toLowerCase()}: ${['value', 'total', 'sellingValue'].includes(k) ? birr(v) : v.toLocaleString('en-US')}`).join(' · ')}
+              {Object.entries(report.totals).map(([k, v]) => `${k === 'withinDays' ? 'within days' : k.replace(/([A-Z])/g, ' $1').toLowerCase()}: ${['value', 'total'].includes(k) ? birr(v) : v.toLocaleString('en-US')}`).join(' · ')}
               {has('dates') ? ` · ${from} to ${to}` : ''}
             </p>
           )}
@@ -144,7 +142,7 @@ export default function ReportsTab({ meta }: { meta: StockMeta | null }) {
                 {report.rows.map((row, i) => (
                   <tr key={i}>
                     {report.columns.map((c) => (
-                      <td key={c.key} className={`py-2 px-3 ${c.kind === 'text' ? '' : 'text-right font-mono tabular-nums'} ${c.key === 'name' || c.key === 'product' || c.key === 'employee' || c.key === 'supplier' || c.key === 'category' ? 'font-semibold' : ''}`}>
+                      <td key={c.key} className={`py-2 px-3 ${c.kind === 'text' ? '' : 'text-right font-mono tabular-nums'} ${c.key === 'name' || c.key === 'product' || c.key === 'employee' || c.key === 'customer' || c.key === 'category' ? 'font-semibold' : ''}`}>
                         {cell(row[c.key], c.kind, c.key)}
                       </td>
                     ))}

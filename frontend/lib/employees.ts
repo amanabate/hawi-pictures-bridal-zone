@@ -5,7 +5,7 @@
  */
 import { apiRequest, apiRequestRaw } from '@/lib/api-client';
 
-export type EmployeeRole = 'camera_man' | 'makeup_artist' | 'receptionist' | 'cleaner';
+export type EmployeeRole = 'camera_man' | 'makeup_artist' | 'receptionist' | 'cleaner' | 'stock_manager';
 export type EmploymentStatus = 'active' | 'inactive' | 'suspended';
 export type SalaryStatus = 'unpaid' | 'partially_paid' | 'fully_paid';
 export type SalaryTxType = 'advance' | 'payment' | 'withdrawal' | 'adjustment';
@@ -14,7 +14,8 @@ export const ROLE_OPTIONS: Array<{ value: EmployeeRole; label: string }> = [
   { value: 'camera_man', label: 'Camera Man' },
   { value: 'makeup_artist', label: 'Makeup Artist' },
   { value: 'receptionist', label: 'Receptionist' },
-  { value: 'cleaner', label: 'Cleaner' }
+  { value: 'cleaner', label: 'Cleaner' },
+  { value: 'stock_manager', label: 'Stock Manager' }
 ];
 
 export const STATUS_LABEL: Record<EmploymentStatus, string> = { active: 'Active', inactive: 'Inactive', suspended: 'Suspended' };

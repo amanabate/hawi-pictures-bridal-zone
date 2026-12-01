@@ -53,7 +53,7 @@ export function QtyChange({ value }: { value: number }) {
 }
 
 /** Search-as-you-type product picker (active products), so it scales to any number of products. */
-export function ProductPicker({ value, onChange, placeholder = 'Search product name or code', id, autoFocus }: {
+export function ProductPicker({ value, onChange, placeholder = 'Search product name', id, autoFocus }: {
   value: Product | null;
   onChange: (p: Product | null) => void;
   placeholder?: string;
@@ -89,7 +89,7 @@ export function ProductPicker({ value, onChange, placeholder = 'Search product n
     return (
       <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-xs sm:text-sm">
         <span className="min-w-0 truncate">
-          <span className="font-semibold">{value.name}</span> <span className="font-mono text-[var(--text-muted)]">{value.sku}</span>
+          <span className="font-semibold">{value.name}</span> <span className="text-[var(--text-muted)]">· {value.category?.name}</span>
           <span className="text-[var(--text-muted)]"> · {value.quantity.toLocaleString('en-US')} {value.unit?.abbreviation ?? value.unit?.name} in stock</span>
         </span>
         <button type="button" className="text-[11px] font-semibold text-[var(--gold-text)] shrink-0" onClick={() => onChange(null)}>Change</button>
@@ -133,7 +133,7 @@ export function ProductPicker({ value, onChange, placeholder = 'Search product n
                     setText('');
                   }}
                 >
-                  <span className="min-w-0 truncate"><span className="font-semibold">{p.name}</span> <span className="font-mono text-[var(--text-muted)]">{p.sku}</span></span>
+                  <span className="min-w-0 truncate"><span className="font-semibold">{p.name}</span> <span className="text-[var(--text-muted)]">· {p.category?.name}</span></span>
                   <span className="text-[var(--text-muted)] shrink-0">{p.quantity.toLocaleString('en-US')} {p.unit?.abbreviation ?? p.unit?.name}</span>
                 </button>
               </li>

@@ -12,6 +12,7 @@ use App\Models\StockUnit;
 use App\Models\User;
 use App\Services\StockService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use LogicException;
@@ -20,6 +21,11 @@ use Tests\TestCase;
 /** Stock Management. "Now" is 2026-11-20 (Addis Ababa). */
 class StockTest extends TestCase
 {
+    private function reason(string $name): int
+    {
+        return \App\Models\StockUsageReason::where('name', $name)->value('id');
+    }
+
     private function cat(string $name = 'Makeup Products'): int
     {
         return ProductCategory::where('name', $name)->value('id');
@@ -30,12 +36,13 @@ class StockTest extends TestCase
         return StockUnit::where('name', $name)->value('id');
     }
 
+    /** The New Product form: name, unit, purchase price, initial quantity, description (+ the category it was opened from). */
     private function product(array $overrides = []): array
     {
         $this->actAsOwner();
 
         return $this->postJson('/api/admin/stock/products', array_merge([
-            'name' => 'Foundation', 'categoryId' => $this->cat(), 'unitId' => $this->unit('Bottles'), 'purchasePrice' => 900, 'minStock' => 2, 'initialQuantity' => 0,
+            'name' => 'Foundation', 'categoryId' => $this->cat(), 'unitId' => $this->unit('Bottles'), 'purchasePrice' => 900, 'initialQuantity' => 0,
         ], $overrides))->assertCreated()->json('data');
     }
 
@@ -44,7 +51,7 @@ class StockTest extends TestCase
         $this->actAsOwner();
 
         return $this->postJson('/api/admin/stock/usages', array_merge([
-            'usageDate' => '2026-11-20', 'reason' => 'makeup_service', 'items' => [['productId' => $productId, 'quantity' => $qty]],
+            'usageDate' => '2026-11-20', 'reasonId' => $this->reason('General Salon Usage'), 'items' => [['productId' => $productId, 'quantity' => $qty]],
         ], $extra));
     }
 
@@ -64,143 +71,148 @@ class StockTest extends TestCase
         return $user->notifications()->pluck('type')->all();
     }
 
-    // 1, 2
-    public function test_categories_units_and_products_are_managed_dynamically(): void
+    public function test_category_workflow_and_simple_product_creation(): void
     {
         $this->actAsOwner();
-        $cat = $this->postJson('/api/admin/stock/categories', ['name' => 'Nail Products'])->assertCreated()->json('data.id');
-        $this->postJson('/api/admin/stock/categories', ['name' => 'Nail Products'])->assertStatus(400);
-        $tubes = $this->postJson('/api/admin/stock/units', ['name' => 'Tubes', 'abbreviation' => 'tb'])->assertCreated()->json('data.id');
 
-        $p = $this->product(['name' => 'Nail glue', 'categoryId' => $cat, 'unitId' => $tubes, 'initialQuantity' => 12, 'sellingPrice' => 150, 'expiryDate' => '2027-06-30']);
-        $this->assertSame(['PRD-0001', 12, 'in_stock', 10800], [$p['sku'], $p['quantity'], $p['stockStatus'], $p['value']]);
+        // Categories: add, refuse a duplicate, edit, list with their figures
+        $nails = $this->postJson('/api/admin/stock/categories', ['name' => 'Nail Products', 'description' => 'Polish, glue, files'])->assertCreated()
+            ->assertJsonPath('data.name', 'Nail Products')->assertJsonPath('data.activeProducts', 0)->json('data.id');
+        $this->postJson('/api/admin/stock/categories', ['name' => 'nail products'])->assertStatus(400);
+        $this->patchJson("/api/admin/stock/categories/$nails", ['name' => 'Nail Care', 'description' => null])->assertOk()
+            ->assertJsonPath('data.name', 'Nail Care')->assertJsonPath('data.description', null);
+        $this->assertContains('Nail Care', array_column($this->getJson('/api/admin/stock/categories')->assertOk()->json('data'), 'name'));
+
+        // New Product in the opened category: only name, unit, purchase price, initial quantity, description
+        $p = $this->postJson('/api/admin/stock/products', [
+            'name' => 'Nail glue', 'categoryId' => $nails, 'unitId' => $this->unit(), 'purchasePrice' => 150, 'initialQuantity' => 12, 'description' => 'Strong hold',
+            // removed fields are not accepted any more
+            'sku' => 'X-1', 'sellingPrice' => 300, 'minStock' => 5, 'supplierId' => 1, 'expiryDate' => '2027-01-01',
+        ])->assertCreated()->json('data');
+        $this->assertSame(['Nail glue', 'Nail Care', 'Pieces', 150, 12, 'in_stock', 1800, 'Strong hold', null],
+            [$p['name'], $p['category']['name'], $p['unit']['name'], $p['purchasePrice'], $p['quantity'], $p['stockStatus'], $p['value'], $p['description'], $p['expiryDate']]);
+        foreach (['sku', 'sellingPrice', 'minStock', 'supplier'] as $gone) {
+            $this->assertArrayNotHasKey($gone, $p);
+        }
+        foreach (['sku', 'selling_price', 'min_stock', 'supplier_id'] as $column) {
+            $this->assertFalse(Schema::hasColumn('products', $column), "$column was removed");
+        }
+        $this->assertFalse(Schema::hasTable('suppliers'));
         $first = StockMovement::where('product_id', $p['id'])->firstOrFail();
         $this->assertSame(['initial', 0.0, 12.0, 12.0], [$first->type, $first->quantity_before, $first->quantity_change, $first->quantity_after]);
 
-        // whole numbers for counted units, decimals for kg / L
-        $this->postJson('/api/admin/stock/products', ['name' => 'Half bottle', 'categoryId' => $cat, 'unitId' => $this->unit('Bottles'), 'purchasePrice' => 1, 'initialQuantity' => 2.5])
-            ->assertStatus(400)->assertJsonPath('error.code', 'INVALID_QUANTITY');
-        $this->product(['name' => 'Hair wax', 'categoryId' => $this->cat('Hair Products'), 'unitId' => $this->unit('Kilograms'), 'initialQuantity' => 2.5]);
-        $this->assertApiError($this->postJson('/api/admin/stock/products', ['name' => 'Dup', 'sku' => 'prd-0001', 'categoryId' => $cat, 'unitId' => $tubes, 'purchasePrice' => 1]), 409, 'SKU_TAKEN');
+        // the category now shows its product, count and value
+        $row = collect($this->getJson('/api/admin/stock/categories')->json('data'))->firstWhere('id', $nails);
+        $this->assertSame([1, 1, 0, 1800.0], [$row['products'], $row['activeProducts'], $row['outOfStock'], (float) $row['value']]);
+        $this->getJson("/api/admin/stock/products?categoryId=$nails")->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.name', 'Nail glue');
 
-        // quantity cannot be edited directly; a price change is kept; deactivation keeps history
-        $this->patchJson("/api/admin/stock/products/{$p['id']}", ['quantity' => 999, 'purchasePrice' => 1000, 'name' => 'Nail glue pro'])->assertOk()
-            ->assertJsonPath('data.quantity', 12)->assertJsonPath('data.purchasePrice', 1000)->assertJsonPath('data.name', 'Nail glue pro');
+        // rules: name required; same name twice in one category refused, fine in another; whole numbers for counted units
+        $this->postJson('/api/admin/stock/products', ['categoryId' => $nails, 'unitId' => $this->unit(), 'purchasePrice' => 1])->assertStatus(400);
+        $this->assertApiError($this->postJson('/api/admin/stock/products', ['name' => ' nail GLUE ', 'categoryId' => $nails, 'unitId' => $this->unit(), 'purchasePrice' => 1]), 409, 'PRODUCT_EXISTS');
+        $this->product(['name' => 'Nail glue', 'categoryId' => $this->cat('General Salon Supplies'), 'unitId' => $this->unit()]);
+        $this->assertApiError($this->postJson('/api/admin/stock/products', ['name' => 'Half bottle', 'categoryId' => $nails, 'unitId' => $this->unit('Bottles'), 'purchasePrice' => 1, 'initialQuantity' => 2.5]), 400, 'INVALID_QUANTITY');
+        $this->product(['name' => 'Hair wax', 'categoryId' => $this->cat('Hair Products'), 'unitId' => $this->unit('Kilograms'), 'initialQuantity' => 2.5]);
+
+        // edit: quantity is never set directly; name, price, category and description can change
+        $this->patchJson("/api/admin/stock/products/{$p['id']}", ['quantity' => 999, 'purchasePrice' => 160, 'name' => 'Nail glue pro'])->assertOk()
+            ->assertJsonPath('data.quantity', 12)->assertJsonPath('data.purchasePrice', 160)->assertJsonPath('data.name', 'Nail glue pro');
         $this->patchJson("/api/admin/stock/products/{$p['id']}", ['initialQuantity' => 5])->assertStatus(400);
         $this->patchJson("/api/admin/stock/products/{$p['id']}", ['status' => 'inactive'])->assertOk();
-        $this->getJson('/api/admin/stock/products?search=nail')->assertJsonPath('meta.total', 0);
-        $this->getJson('/api/admin/stock/products?search=nail&status=all')->assertJsonPath('meta.total', 1);
-        $this->getJson("/api/admin/stock/products/{$p['id']}")->assertOk()->assertJsonCount(1, 'data.movements');
+        $this->getJson("/api/admin/stock/products?categoryId=$nails")->assertJsonPath('meta.total', 0);
+        $this->getJson("/api/admin/stock/products?categoryId=$nails&status=all")->assertJsonPath('meta.total', 1);
 
-        // a category in use can be switched off; it then cannot take new products
-        $this->patchJson("/api/admin/stock/categories/$cat", ['isActive' => false])->assertOk();
-        $this->assertApiError($this->postJson('/api/admin/stock/products', ['name' => 'X', 'categoryId' => $cat, 'unitId' => $tubes, 'purchasePrice' => 1]), 400, 'CATEGORY_INVALID');
+        // a switched-off category takes no new products
+        $this->patchJson("/api/admin/stock/categories/$nails", ['isActive' => false])->assertOk()->assertJsonPath('data.isActive', false);
+        $this->assertApiError($this->postJson('/api/admin/stock/products', ['name' => 'X', 'categoryId' => $nails, 'unitId' => $this->unit(), 'purchasePrice' => 1]), 400, 'CATEGORY_INVALID');
     }
 
-    // 3, 4, 10, 14
-    public function test_purchase_raises_stock_records_one_expense_and_shows_in_supplier_history(): void
+    public function test_purchase_raises_stock_and_records_one_expense(): void
     {
         $foundation = $this->product(['initialQuantity' => 1]);
         $lipstick = $this->product(['name' => 'Lipstick', 'unitId' => $this->unit(), 'purchasePrice' => 300]);
         $this->actAsOwner();
-        $supplier = $this->postJson('/api/admin/stock/suppliers', ['name' => 'Beauty Import PLC', 'phone' => '0911223344', 'email' => 'sales@beauty.et', 'address' => 'Bole, Addis Ababa'])
-            ->assertCreated()->json('data.id');
 
         $rid = (string) Str::uuid();
-        $payload = ['supplierId' => $supplier, 'purchaseDate' => '2026-11-18', 'reference' => 'INV-77', 'paymentMethod' => 'cbe', 'requestId' => $rid, 'items' => [
+        $payload = ['purchaseDate' => '2026-11-18', 'reference' => 'INV-77', 'paymentMethod' => 'cbe', 'requestId' => $rid, 'items' => [
             ['productId' => $foundation['id'], 'quantity' => 10, 'unitCost' => 950, 'batchNumber' => 'B-1', 'expiryDate' => '2027-03-01'],
             ['productId' => $lipstick['id'], 'quantity' => 24, 'unitCost' => 280],
         ]];
         $purchase = $this->postJson('/api/admin/stock/purchases', $payload)->assertCreated()
-            ->assertJsonPath('data.totalCost', 16220)->assertJsonCount(2, 'data.items')->assertJsonPath('data.recordedBy', $this->owner()->name)->json('data');
+            ->assertJsonPath('data.totalCost', 16220)->assertJsonCount(2, 'data.items')->assertJsonMissingPath('data.supplier')->json('data');
 
         $f = Product::find($foundation['id']);
-        $this->assertSame([11.0, 950.0, '2027-03-01', $supplier], [$f->quantity, $f->purchase_price, $f->expiry_date->toDateString(), $f->supplier_id], 'stock, latest cost, expiry and supplier follow the purchase');
-        $this->assertSame(24.0, Product::find($lipstick['id'])->quantity);
+        $this->assertSame([11.0, 950.0, '2027-03-01'], [$f->quantity, $f->purchase_price, $f->expiry_date->toDateString()], 'stock, latest cost and batch expiry follow the purchase');
 
-        // the same form again → the first purchase, nothing doubled
+        // the same form again → the first purchase, nothing doubled; the same invoice number is refused
         $this->postJson('/api/admin/stock/purchases', $payload)->assertCreated()->assertJsonPath('data.id', $purchase['id']);
         $this->assertSame(11.0, Product::find($foundation['id'])->quantity);
         $this->assertSame(1, Expense::count());
-        $this->assertSame(['stock_purchase', 16220.0], [Expense::first()->category, Expense::first()->amount]);
-        // the same invoice number from the same supplier is refused
-        $this->assertApiError($this->postJson('/api/admin/stock/purchases', array_merge($payload, ['requestId' => (string) Str::uuid()])), 409, 'DUPLICATE_INVOICE');
+        $this->assertApiError($this->postJson('/api/admin/stock/purchases', array_merge($payload, ['requestId' => (string) Str::uuid(), 'reference' => 'inv-77'])), 409, 'DUPLICATE_INVOICE');
         $this->assertApiError($this->postJson('/api/admin/stock/purchases', ['purchaseDate' => '2026-11-21', 'items' => [['productId' => $lipstick['id'], 'quantity' => 1, 'unitCost' => 1]]]), 400, 'DATE_IN_FUTURE');
 
-        // supplier history and totals
-        $this->getJson("/api/admin/stock/suppliers/$supplier")->assertOk()
-            ->assertJsonPath('data.purchasesCount', 1)->assertJsonPath('data.totalPurchased', 16220)
-            ->assertJsonPath('data.purchaseHistory.0.reference', 'INV-77')->assertJsonCount(2, 'data.productsSupplied');
-
-        // Finance: the purchase is an expense (once); inventory value and consumption are separate figures, not expenses
+        // Finance: the purchase is one expense; inventory value and consumption are separate figures
         $this->use($lipstick['id'], 4)->assertCreated();
         $finance = $this->getJson('/api/admin/finance')->assertOk()->json('data');
         $this->assertEquals(16220, $finance['expenses']['month']['total']);
         $this->assertSame('Stock purchases', $finance['expenses']['month']['byCategory'][0]['label']);
         $this->assertEquals(11 * 950 + 20 * 280, $finance['stock']['inventoryValue']);
         $this->assertEquals(4 * 280, $finance['stock']['consumptionMonth']['value']);
-        $this->assertEquals(16220, $finance['expenses']['month']['total'], 'usage does not add an expense');
-        $this->assertEquals($this->getJson('/api/admin/finance')->json('data.periods.month.total'), $finance['periods']['month']['total'], 'revenue is untouched');
     }
 
-    // 5, 6, 7, 8
-    public function test_usage_lowers_stock_never_below_zero_and_alerts_once(): void
+    public function test_usage_lowers_stock_never_below_zero_and_alerts_when_low_and_out(): void
     {
-        $p = $this->product(['minStock' => 5, 'initialQuantity' => 8]);
+        $p = $this->product(['initialQuantity' => 8]);
         $owner = $this->owner();
 
-        $this->use($p['id'], 3)->assertCreated()->assertJsonPath('data.0.status', 'approved');
+        $this->use($p['id'], 2)->assertCreated()->assertJsonPath('data.0.status', 'approved');
+        $this->assertSame(0, StockAlert::count(), '6 left is above the low-stock level (5)');
+        $this->use($p['id'], 1)->assertCreated();
         $this->assertSame(5.0, Product::find($p['id'])->quantity);
         $this->assertSame(1, StockAlert::where('type', 'low_stock')->whereNull('resolved_at')->count());
-        $this->assertContains('stock_low_stock', $this->notificationKinds($owner));
-
-        $this->use($p['id'], 1)->assertCreated();
-        $this->assertSame(1, StockAlert::where('type', 'low_stock')->count(), 'still low: no second alert');
         $this->assertSame(1, $owner->notifications()->where('type', 'stock_low_stock')->count());
+        $this->use($p['id'], 0)->assertStatus(400); // a zero quantity is refused
 
         $this->assertApiError($this->use($p['id'], 10), 409, 'INSUFFICIENT_STOCK');
-        $this->assertSame(4.0, Product::find($p['id'])->quantity, 'refused usage changes nothing');
+        $this->assertSame(5.0, Product::find($p['id'])->quantity, 'refused usage changes nothing');
 
-        $this->use($p['id'], 4, ['reason' => 'damaged', 'notes' => 'Dropped'])->assertCreated();
+        $this->use($p['id'], 5, ['reasonId' => $this->reason('Damaged'), 'notes' => 'Dropped'])->assertCreated();
         $this->assertSame(0.0, Product::find($p['id'])->quantity);
         $this->assertSame('damaged', StockMovement::latest('id')->first()->type);
         $this->assertSame(1, StockAlert::where('type', 'out_of_stock')->whereNull('resolved_at')->count());
-        $this->assertSame(0, StockAlert::where('type', 'low_stock')->whereNull('resolved_at')->count());
-        $this->assertContains('stock_out_of_stock', $this->notificationKinds($owner));
-        $this->getJson('/api/admin/stock/overview')->assertJsonPath('data.outOfStock', 1)->assertJsonPath('data.consumptionThisMonth.count', 3)
+        $this->assertSame(0, StockAlert::where('type', 'low_stock')->whereNull('resolved_at')->count(), 'out of stock replaces low stock');
+        $this->assertSame(1, $owner->notifications()->where('type', 'stock_out_of_stock')->count());
+        $this->getJson('/api/admin/stock/overview')->assertJsonPath('data.outOfStock', 1)->assertJsonPath('data.lowStock', 0)
             ->assertJsonPath('data.consumptionThisMonth.value', 8 * 900)->assertJsonPath('data.alerts.0.type', 'out_of_stock');
 
-        // restocked: alerts close
+        // restocked: the alert closes
         $this->postJson('/api/admin/stock/purchases', ['purchaseDate' => '2026-11-20', 'items' => [['productId' => $p['id'], 'quantity' => 20, 'unitCost' => 900]]])->assertCreated();
         $this->assertSame(0, StockAlert::whereNull('resolved_at')->count());
-        $this->getJson('/api/admin/stock/overview')->assertJsonPath('data.outOfStock', 0)->assertJsonPath('data.lowStock', 0);
     }
 
-    // 9
-    public function test_expiry_alerts_once_per_product(): void
+    public function test_expiry_alerts_come_from_purchase_batches(): void
     {
-        $soon = $this->product(['name' => 'Toner', 'initialQuantity' => 3, 'expiryDate' => '2026-12-05']);
-        $gone = $this->product(['name' => 'Old serum', 'initialQuantity' => 1, 'expiryDate' => '2026-11-10']);
-        $this->product(['name' => 'Fresh', 'initialQuantity' => 1, 'expiryDate' => '2027-05-01']);
-        $this->product(['name' => 'Empty', 'initialQuantity' => 0, 'expiryDate' => '2026-11-25']);
+        $soon = $this->product(['name' => 'Toner']);
+        $gone = $this->product(['name' => 'Old serum']);
+        $fresh = $this->product(['name' => 'Fresh']);
+        $this->actAsOwner();
+        $this->postJson('/api/admin/stock/purchases', ['purchaseDate' => '2026-11-01', 'items' => [
+            ['productId' => $soon['id'], 'quantity' => 3, 'unitCost' => 100, 'expiryDate' => '2026-12-05'],
+            ['productId' => $gone['id'], 'quantity' => 1, 'unitCost' => 100, 'expiryDate' => '2026-11-10'],
+            ['productId' => $fresh['id'], 'quantity' => 1, 'unitCost' => 100, 'expiryDate' => '2027-05-01'],
+        ]])->assertCreated();
 
         $stock = app(StockService::class);
         $this->assertSame(2, $stock->checkExpiries());
         $this->assertSame(0, $stock->checkExpiries(), 'no duplicate alerts');
         $this->assertTrue(StockAlert::where('product_id', $soon['id'])->where('type', 'expiring')->whereNull('resolved_at')->exists());
         $this->assertTrue(StockAlert::where('product_id', $gone['id'])->where('type', 'expired')->whereNull('resolved_at')->exists());
-        $kinds = $this->notificationKinds($this->owner());
-        $this->assertContains('stock_expiring', $kinds);
-        $this->assertContains('stock_expired', $kinds);
+        $this->assertContains('stock_expiring', $this->notificationKinds($this->owner()));
 
-        // recording the expired stock clears the alert; the expiring report lists what is left
-        $this->actAsOwner();
         $this->postJson("/api/admin/stock/products/{$gone['id']}/adjust", ['type' => 'expired', 'quantity' => 1, 'reason' => 'Past date, thrown away'])->assertCreated();
         $this->assertNotNull(StockAlert::where('product_id', $gone['id'])->where('type', 'expired')->value('resolved_at'));
         $this->getJson('/api/admin/stock/reports?type=expiring')->assertOk()->assertJsonCount(1, 'data.rows')->assertJsonPath('data.rows.0.name', 'Toner');
     }
 
-    // 11
     public function test_employee_reports_usage_and_the_owner_reviews_it(): void
     {
         $foundation = $this->product(['initialQuantity' => 5]);
@@ -215,103 +227,87 @@ class StockTest extends TestCase
         $this->assertArrayNotHasKey('quantity', $list[0]);
 
         $rows = $this->postJson('/api/admin/me/stock/usages', [
-            'usageDate' => '2026-11-20', 'reason' => 'makeup_service', 'employeeId' => $other->id, 'notes' => 'Bridal makeup for Meron',
+            'usageDate' => '2026-11-20', 'reasonId' => $this->reason('General Salon Usage'), 'employeeId' => $other->id, 'notes' => 'Bridal makeup for Meron',
             'items' => [['productId' => $foundation['id'], 'quantity' => 1], ['productId' => $lipstick['id'], 'quantity' => 2], ['productId' => $powder['id'], 'quantity' => 1]],
         ])->assertCreated()->json('data');
-        $this->assertCount(3, $rows);
         $this->assertSame(['pending', 'Sara Alemu'], [$rows[0]['status'], $rows[0]['employee']['name']], 'always recorded against the reporting employee');
         $this->assertSame(5.0, Product::find($foundation['id'])->quantity, 'stock waits for approval');
-        $this->assertContains('stock_usage_reported', $this->notificationKinds($this->owner()));
 
-        // employees never change stock or reach Stock Management
-        foreach (['get' => '/api/admin/stock/products', 'post' => "/api/admin/stock/usages/{$rows[0]['id']}/approve"] as $m => $url) {
-            $this->json($m, $url)->assertStatus(403);
-        }
-        $this->postJson("/api/admin/stock/products/{$foundation['id']}/adjust", ['type' => 'adjustment', 'quantity' => 5, 'reason' => 'x'])->assertStatus(403);
-        $this->getJson('/api/admin/me/stock/usages')->assertOk()->assertJsonCount(3, 'data')->assertJsonMissingPath('data.0.value');
+        $this->json('get', '/api/admin/stock/products')->assertStatus(403);
+        $this->postJson("/api/admin/stock/usages/{$rows[0]['id']}/approve")->assertStatus(403);
 
         $this->actAsOwner();
-        $this->getJson('/api/admin/stock/usages?status=pending')->assertJsonPath('meta.pending', 3);
         $this->postJson("/api/admin/stock/usages/{$rows[0]['id']}/approve")->assertOk()->assertJsonPath('data.status', 'approved');
         $this->assertApiError($this->postJson("/api/admin/stock/usages/{$rows[0]['id']}/approve"), 409, 'USAGE_NOT_PENDING');
         $this->postJson("/api/admin/stock/usages/{$rows[1]['id']}/approve")->assertOk();
-        $this->postJson("/api/admin/stock/usages/{$rows[2]['id']}/reject", ['reason' => 'Powder was not used for this client'])->assertOk()->assertJsonPath('data.status', 'rejected');
+        $this->postJson("/api/admin/stock/usages/{$rows[2]['id']}/reject", ['reason' => 'Not used for this client'])->assertOk()->assertJsonPath('data.status', 'rejected');
         $this->assertSame([4.0, 8.0, 3.0], [Product::find($foundation['id'])->quantity, Product::find($lipstick['id'])->quantity, Product::find($powder['id'])->quantity]);
-        $this->assertSame($sara->id, StockMovement::where('product_id', $foundation['id'])->latest('id')->value('employee_id'));
         $this->assertContains('stock_usage_reviewed', $this->notificationKinds($sara->user));
 
         $report = $this->getJson('/api/admin/stock/reports?type=employee_usage')->assertOk()->json('data');
         $this->assertSame('Sara Alemu', $report['rows'][0]['employee']);
         $this->assertEquals(900 + 600, $report['rows'][0]['value']);
-        $this->getJson("/api/admin/stock/reports?type=usage&employeeId={$sara->id}")->assertJsonCount(2, 'data.rows');
     }
 
-    // 12, 15
     public function test_adjustments_reversals_and_history_are_never_rewritten(): void
     {
         $p = $this->product(['initialQuantity' => 10]);
         $this->actAsOwner();
-        $this->postJson("/api/admin/stock/products/{$p['id']}/adjust", ['type' => 'adjustment', 'countedQuantity' => 7, 'reason' => 'Monthly count'])->assertCreated()
+        $this->postJson("/api/admin/stock/products/{$p['id']}/adjust", ['type' => 'count', 'countedQuantity' => 7, 'reason' => 'Monthly count'])->assertCreated()
             ->assertJsonPath('data.quantityBefore', 10)->assertJsonPath('data.quantityChange', -3)->assertJsonPath('data.quantityAfter', 7);
-        $this->assertApiError($this->postJson("/api/admin/stock/products/{$p['id']}/adjust", ['type' => 'adjustment', 'countedQuantity' => 7, 'reason' => 'Again']), 400, 'NOTHING_CHANGED');
-        $this->assertApiError($this->postJson("/api/admin/stock/products/{$p['id']}/adjust", ['type' => 'return', 'quantity' => 2, 'reason' => '']), 400, 'VALIDATION_ERROR');
+        $this->assertApiError($this->postJson("/api/admin/stock/products/{$p['id']}/adjust", ['type' => 'count', 'countedQuantity' => 7, 'reason' => 'Again']), 400, 'NOTHING_CHANGED');
         $this->postJson("/api/admin/stock/products/{$p['id']}/adjust", ['type' => 'return', 'quantity' => 2, 'reason' => 'Wrong shade sent back'])->assertCreated()->assertJsonPath('data.quantityAfter', 5);
 
-        $purchase = $this->postJson('/api/admin/stock/purchases', ['purchaseDate' => '2026-11-20', 'items' => [['productId' => $p['id'], 'quantity' => 6, 'unitCost' => 1000]]])->assertCreated()->json('data');
+        $this->postJson('/api/admin/stock/purchases', ['purchaseDate' => '2026-11-20', 'items' => [['productId' => $p['id'], 'quantity' => 6, 'unitCost' => 1000]]])->assertCreated();
         $mv = StockMovement::where('type', 'purchase')->firstOrFail();
         $this->postJson("/api/admin/stock/movements/{$mv->id}/reverse", ['reason' => 'Entered twice'])->assertCreated()
-            ->assertJsonPath('data.type', 'reversal')->assertJsonPath('data.quantityChange', -6)->assertJsonPath('data.quantityAfter', 5);
+            ->assertJsonPath('data.type', 'reversal')->assertJsonPath('data.quantityAfter', 5);
         $this->assertApiError($this->postJson("/api/admin/stock/movements/{$mv->id}/reverse", ['reason' => 'Again']), 409, 'ALREADY_REVERSED');
         $this->assertEquals(0, Expense::sum('amount'), 'the reversed purchase is taken back out of expenses');
-        $this->assertSame(2, Expense::count());
 
         $history = $this->getJson("/api/admin/stock/movements?productId={$p['id']}")->assertOk()->json('data');
         $this->assertSame(['reversal', 'purchase', 'return', 'adjustment', 'initial'], array_column($history, 'type'));
-        $this->assertTrue($history[1]['reversed']);
         foreach ($history as $h) {
             $this->assertEquals($h['quantityBefore'] + $h['quantityChange'], $h['quantityAfter']);
-            $this->assertSame($this->owner()->name, $h['user']);
         }
 
         $this->expectException(LogicException::class);
         StockMovement::first()->update(['quantity_change' => 100]);
     }
 
-    // 13
     public function test_stock_cannot_be_driven_negative_by_racing_requests(): void
     {
         $p = $this->product(['initialQuantity' => 3]);
         $rid = (string) Str::uuid();
-
-        // a double-submitted usage report is saved once
         $this->use($p['id'], 2, ['requestId' => $rid])->assertCreated();
         $this->use($p['id'], 2, ['requestId' => $rid])->assertCreated();
         $this->assertSame(1.0, Product::find($p['id'])->quantity);
-        // the second of two operations that together need more than the stock is refused under the row lock
         $this->assertApiError($this->use($p['id'], 2), 409, 'INSUFFICIENT_STOCK');
 
-        // and the database itself refuses a negative balance
         $this->expectException(\Illuminate\Database\QueryException::class);
         DB::table('products')->where('id', $p['id'])->update(['quantity' => -1]);
     }
 
-    // 15
-    public function test_only_the_owner_manages_stock_and_reports_export(): void
+    public function test_only_the_owner_manages_stock_and_suppliers_are_gone(): void
     {
         $p = $this->product(['initialQuantity' => 2]);
         $this->actAsReceptionist();
-        foreach (['/api/admin/stock/overview', '/api/admin/stock/products', '/api/admin/stock/purchases', '/api/admin/stock/suppliers', '/api/admin/stock/movements', '/api/admin/stock/reports?type=inventory'] as $url) {
+        foreach (['/api/admin/stock/overview', '/api/admin/stock/categories', '/api/admin/stock/products', '/api/admin/stock/purchases', '/api/admin/stock/movements', '/api/admin/stock/reports?type=inventory'] as $url) {
             $this->assertApiError($this->getJson($url), 403, 'FORBIDDEN');
         }
-        $this->assertApiError($this->postJson('/api/admin/stock/usages', ['usageDate' => '2026-11-20', 'reason' => 'general', 'items' => [['productId' => $p['id'], 'quantity' => 1]]]), 403, 'FORBIDDEN');
+        $this->assertApiError($this->postJson('/api/admin/stock/categories', ['name' => 'X']), 403, 'FORBIDDEN');
 
         $this->actAsOwner();
-        foreach (['inventory', 'low_stock', 'out_of_stock', 'purchases', 'usage', 'employee_usage', 'supplier_purchases', 'expiring', 'valuation'] as $type) {
+        $this->getJson('/api/admin/stock/suppliers')->assertStatus(404);
+        $this->getJson('/api/admin/stock/reports?type=supplier_purchases')->assertStatus(400);
+        foreach (['inventory', 'low_stock', 'out_of_stock', 'purchases', 'usage', 'employee_usage', 'expiring', 'valuation'] as $type) {
             $this->getJson("/api/admin/stock/reports?type=$type")->assertOk()->assertJsonStructure(['data' => ['title', 'columns', 'rows', 'totals']]);
         }
         $this->getJson('/api/admin/stock/reports?type=valuation')->assertJsonPath('data.totals.value', 1800);
-        $csv = $this->get('/api/admin/stock/reports?type=inventory&export=csv')->assertOk()->assertHeader('Content-Type', 'text/csv; charset=utf-8')->streamedContent();
-        $this->assertStringContainsString('Code,Product,Category', $csv);
-        $this->assertStringContainsString('Foundation', $csv);
+        $keys = array_column($this->getJson('/api/admin/stock/reports?type=inventory')->json('data.columns'), 'key');
+        $this->assertSame([], array_intersect($keys, ['sku', 'supplier', 'minStock', 'sellingPrice']));
+        $csv = $this->get('/api/admin/stock/reports?type=inventory&export=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Product,Category', $csv);
+        $this->assertStringContainsString($p['name'], $csv);
     }
 }

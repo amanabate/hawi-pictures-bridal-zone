@@ -176,7 +176,7 @@ function AssignmentDetail({ a, onClose, onUpdated }: { a: MyAssignment; onClose:
           <button type="button" className={plainButton} onClick={() => setReporting(true)}><PackageMinus className="w-4 h-4" /> Report products used</button>
         </div>
       )}
-      {reporting && <ReportStockUsageDialog job={a.role} bookingCode={b.bookingCode} onClose={() => setReporting(false)} onSent={(m) => { setReporting(false); setReported(m); }} />}
+      {reporting && <ReportStockUsageDialog job={a.role} bookingCode={b.id} onClose={() => setReporting(false)} onSent={(m) => { setReporting(false); setReported(m); }} />}
 
       {!closed && a.status !== 'completed' && !completing && (
         <div className="flex flex-wrap justify-end gap-2 pt-1">

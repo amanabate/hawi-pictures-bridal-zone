@@ -56,6 +56,12 @@ class StudioNotifier
             ->when($except, fn ($q) => $q->whereKeyNot($except->id))->get();
     }
 
+    /** Who looks after stock: the owner(s) and every active stock manager. */
+    public function stockTeam(): Collection
+    {
+        return User::where('is_active', true)->whereIn('role', [User::ROLE_OWNER, User::ROLE_STOCK_MANAGER])->get();
+    }
+
     /** Logins of the employees working on a booking. */
     public function assignedUsers(Booking $booking): Collection
     {

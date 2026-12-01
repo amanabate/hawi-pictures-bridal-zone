@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StockPurchase extends Model
 {
-    protected $fillable = ['reference', 'supplier_id', 'purchase_date', 'total_cost', 'payment_method', 'notes', 'request_id', 'created_by'];
+    protected $fillable = ['reference', 'purchase_date', 'total_cost', 'payment_method', 'notes', 'request_id', 'created_by'];
 
     protected function casts(): array
     {
@@ -18,11 +18,6 @@ class StockPurchase extends Model
     public function items(): HasMany
     {
         return $this->hasMany(StockPurchaseItem::class, 'purchase_id');
-    }
-
-    public function supplier(): BelongsTo
-    {
-        return $this->belongsTo(Supplier::class);
     }
 
     public function creator(): BelongsTo

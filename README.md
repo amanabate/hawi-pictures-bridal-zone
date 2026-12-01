@@ -95,8 +95,9 @@ Never enable it on a live studio: the reset deletes all bookings.
 
 ## Roles
 
-Logins are `owner`, `receptionist` or `staff`. An employee's login follows their job in My Employees:
-receptionists get `receptionist`; camera men, makeup artists and cleaners get `staff` and use the employee portal.
+Logins are `owner`, `receptionist`, `stock_manager` or `staff`. An employee's login follows their job in My
+Employees: receptionists get `receptionist`, stock managers get `stock_manager`; camera men, makeup artists and
+cleaners get `staff`. Stock managers and staff use the employee portal.
 
 | Sidebar | Pages |
 |---|---|
@@ -105,24 +106,26 @@ receptionists get `receptionist`; camera men, makeup artists and cleaners get `s
 | Camera Man | Dashboard, My Assigned, Notifications, My Salary |
 | Makeup Artist | Dashboard, My Bookings, Notifications, My Salary |
 | Cleaner | Dashboard, Notifications, My Salary |
+| Stock Manager | Dashboard (with the stock overview), Categories, Products, Stock Purchases, Stock Usage, Stock History, Reports, Notifications, My Salary |
 
 Everyone reaches Profile & Password from the card at the bottom of the sidebar.
 
-| Action | Owner | Receptionist | Camera man / makeup artist | Cleaner |
-|---|---|---|---|---|
-| Customers: register, search, update contact, booking history | ✓ | ✓ | | |
-| Bookings: create, confirm, reject, cancel, reschedule, edit details, assign team | ✓ | ✓ | | |
-| Record customer payments and refunds | ✓ | when the owner allows (Settings → Staff permissions) | | |
-| Customer payment ledger (price, deposit, balance, history) | ✓ | ✓ | | |
-| Own assignments: customer, contact, date, place, requirements; start / mark completed | | | ✓ (own only) | |
-| Assignment tracking (who did what, when) | ✓ | | | |
-| Own salary (read-only) | | ✓ | ✓ | ✓ |
-| Own notifications | ✓ | ✓ | ✓ | ✓ |
-| Send announcements / work instructions | ✓ | | | |
-| Stock Management (products, purchases, usage, suppliers, history, reports) | ✓ | | | |
-| Report products used (waits for the owner's approval) | | ✓ | ✓ | ✓ |
-| Delete bookings, packages, gallery, Finance & Reports, Activity Log, My Employees, salaries | ✓ | | | |
-| Change studio phone numbers and deposit accounts (Settings) | ✓ | | | |
+| Action | Owner | Receptionist | Camera man / makeup artist | Cleaner | Stock Manager |
+|---|---|---|---|---|---|
+| Customers: register, search, update contact, booking history | ✓ | ✓ | | |  |
+| Bookings: create, confirm, reject, cancel, reschedule, edit details, assign team | ✓ | ✓ | | |  |
+| Record customer payments and refunds | ✓ | when the owner allows (Settings → Staff permissions) | | |  |
+| Customer payment ledger (price, deposit, balance, history) | ✓ | ✓ | | |  |
+| Own assignments: customer, contact, date, place, requirements; start / mark completed | | | ✓ (own only) | |  |
+| Assignment tracking (who did what, when) | ✓ | | | |  |
+| Own salary (read-only) | | ✓ | ✓ | ✓ | ✓ |
+| Own notifications | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Send announcements / work instructions | ✓ | | | |  |
+| Stock Management (categories & products, purchases, usage, usage reasons, corrections, history, reports) | ✓ | | | | ✓ |
+| Stock alert levels (studio-wide and per product) | ✓ | | | | view only |
+| Report products used (waits for approval by the owner or a stock manager) | | ✓ | ✓ | ✓ |  |
+| Delete bookings, packages, gallery, Finance & Reports, Activity Log, My Employees, salaries | ✓ | | | |  |
+| Change studio phone numbers and deposit accounts (Settings) | ✓ | | | |  |
 
 All rules are enforced by the API; hiding a sidebar link is only the visible half.
 
@@ -159,15 +162,17 @@ Admin (send `Authorization: Bearer <token>`):
 | GET | `/api/admin/me/dashboard`, `/api/admin/me/salary?month=YYYY-MM`, `/api/admin/me/assignments`; PATCH `/api/admin/me/assignments/{id}` (`status`: in_progress / completed, `note`) — own data only |
 | GET, POST | `/api/admin/notifications`, `…/unread-count`, `…/{id}/read`, `…/read-all` (own); POST `/api/admin/announcements` (owner) |
 | GET, PUT | `/api/admin/staff-permissions` (PUT owner) |
-| GET | `/api/admin/stock/overview`, `/api/admin/stock/meta`; PUT `/api/admin/stock/settings` (expiry alert days) — owner |
-| POST, PATCH | `/api/admin/stock/categories[/{id}]`, `/api/admin/stock/units[/{id}]` — owner |
-| GET, POST, PATCH | `/api/admin/stock/products[/{id}]` (`search`, `categoryId`, `stockStatus`, `status`); POST `/api/admin/stock/products/{id}/adjust` (`type`: adjustment / return / damaged / expired) — owner |
-| GET, POST | `/api/admin/stock/purchases[/{id}]` (several products per invoice, `requestId` against double submits) — owner |
-| GET, POST | `/api/admin/stock/usages`; POST `…/{id}/approve`, `…/{id}/reject` — owner |
-| GET, POST, PATCH | `/api/admin/stock/suppliers[/{id}]` (with purchase history and totals) — owner |
-| GET | `/api/admin/stock/movements`; POST `/api/admin/stock/movements/{id}/reverse` — owner |
-| GET | `/api/admin/stock/reports?type=inventory\|low_stock\|out_of_stock\|purchases\|usage\|employee_usage\|supplier_purchases\|expiring\|valuation` (`productId`, `categoryId`, `employeeId`, `supplierId`, `from`, `to`, `export=csv`) — owner |
-| GET, POST | `/api/admin/me/stock/products`, `/api/admin/me/stock/usages` (employees: report own usage, see own reports) |
+| GET | `/api/admin/stock/overview`, `/api/admin/stock/meta` — owner and stock managers (all `/api/admin/stock/*` routes except the two alert routes below) |
+| PUT | `/api/admin/stock/settings` (`lowStockThreshold`, 0 = off; `expiryAlertDays`), `/api/admin/stock/products/{id}/alert-threshold` (`threshold`, null = studio-wide) — owner only |
+| GET, POST, PATCH | `/api/admin/stock/categories[/{id}]` (with product count, out of stock, value), POST/PATCH `/api/admin/stock/units[/{id}]` |
+| GET, POST, PATCH | `/api/admin/stock/products[/{id}]` (new product: `name`, `categoryId`, `unitId`, `purchasePrice`, `initialQuantity`, `description`; filters `search`, `categoryId`, `stockStatus`, `status`); POST `/api/admin/stock/products/{id}/adjust` (`type`: increase / decrease / count / damaged / wasted / lost / expired / return; `quantity` or `countedQuantity`; `reason`, `date`, `employeeId`) |
+| GET, POST | `/api/admin/stock/purchases[/{id}]` (several products per invoice, batch and expiry per line, `requestId` against double submits) |
+| GET, POST | `/api/admin/stock/usages` (`reasonId`, `employeeId`, `customerId`, `bookingId`; list filter `customerId`); POST `…/{id}/approve`, `…/{id}/reject` |
+| GET | `/api/admin/stock/customers?search=` (registered brides/customers), `/api/admin/stock/customers/{id}/usage` (every product recorded for that customer, with totals) |
+| POST, PATCH | `/api/admin/stock/usage-reasons[/{id}]` (`name`, `movementType`: usage / damaged / wasted / lost / expired, `requiresCustomer`, `isActive`); GET `/api/admin/stock/bookings?search=&customerId=` (code, customer, date only) |
+| GET | `/api/admin/stock/movements` (`search`, `type`, `categoryId`, `productId`, `employeeId`, `customerId`, `userId` = recorded by, `from`, `to`, `page`, `perPage` 25/50/100); POST `/api/admin/stock/movements/{id}/reverse` |
+| GET | `/api/admin/stock/reports?type=inventory\|by_category\|low_stock\|out_of_stock\|purchases\|usage\|damaged_wasted\|adjustments\|employee_usage\|customer_usage\|expiring\|valuation` (`productId`, `categoryId`, `employeeId`, `customerId`, `from`, `to`, `export=csv`) |
+| GET, POST | `/api/admin/me/stock/products`, `/api/admin/me/stock/reasons`, `/api/admin/me/stock/usages` (employees: report own usage, see own reports) |
 | GET | `/api/admin/bookings/{id}/screenshot` (15-minute signed link) |
 | POST | `/api/admin/bookings/expire`, `/api/admin/bookings/reset-demo` |
 | GET, POST, PATCH | `/api/admin/packages`; PATCH, DELETE `/api/admin/packages/{id}` |
@@ -221,15 +226,26 @@ Admin (send `Authorization: Bearer <token>`):
   negative quantity (the database also refuses negative stock). Mistakes are corrected with an adjustment or a
   reversal, never by editing history. Purchases raise stock, keep the latest unit cost and write exactly one
   Finance expense; usage, damage and expiry lower stock and count as consumption (not a second expense).
-  Employee usage reports wait for the owner's approval before stock changes. Low-stock, out-of-stock, expiring
-  (configurable days ahead, checked daily at 07:00) and expired alerts notify the owner once per condition.
+  Every movement keeps the day it happened, the employee responsible, who recorded it and (for usage) the
+  related booking and bride/customer. Usage reasons are managed in the database and say whether stock was used,
+  damaged, wasted, lost or expired, and whether they are a service: for a service reason (Makeup Service, Hair
+  Service, Photography by default) the employee who used the products and the bride/customer are required, chosen
+  from existing records by ID (choosing a booking brings its customer; a booking must belong to that customer).
+  Usage keeps the employee's and customer's names as they were, so renaming someone never rewrites history.
+  Employees reporting their own usage can name only bookings they are assigned to. Corrections (increase, decrease, physical count, damaged, wasted, lost, expired, returned) need
+  a reason and a date. Employee usage reports wait for approval (owner or stock manager) before stock changes.
+  Low stock (the owner sets a studio-wide level, default 5 units, 0 = off, and optionally a level per product),
+  out-of-stock, expiring (configurable days ahead, checked daily at 07:00) and expired alerts notify the owner and
+  every stock manager once per condition.
+  Products live in categories (Stock Management → Categories → open one → New Product): name, unit, purchase
+  price, initial quantity, optional description; one name per category. Expiry comes from purchase batches.
 - Finance shows expenses (stock purchases) apart from revenue, plus inventory value and monthly consumption.
 - The activity log is append-only.
 
 ## Tests
 
 ```bash
-cd backend && php artisan test     # 111 feature tests against MySQL database `hawi_test`
+cd backend && php artisan test     # 121 feature tests against MySQL database `hawi_test`
 cd frontend && npm run build       # type check + production build
 cd frontend && npm run lint
 ```

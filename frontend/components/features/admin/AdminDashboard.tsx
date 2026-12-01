@@ -137,7 +137,7 @@ const COMMON_REASONS = [
  */
 export default function AdminDashboard() {
   const { user } = useAdminAuth();
-  if (user?.role === 'Staff') return <EmployeePortal />;
+  if (user?.role === 'Staff' || user?.role === 'Stock Manager') return <EmployeePortal />;
   return <StudioDashboard />;
 }
 

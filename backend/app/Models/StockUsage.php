@@ -7,20 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StockUsage extends Model
 {
-    public const REASONS = ['makeup_service', 'hair_service', 'cleaning', 'photography', 'general', 'damaged', 'expired', 'other'];
-
-    public const REASON_LABELS = [
-        'makeup_service' => 'Makeup service',
-        'hair_service' => 'Hair service',
-        'cleaning' => 'Cleaning',
-        'photography' => 'Photography',
-        'general' => 'General salon usage',
-        'damaged' => 'Damaged or wasted',
-        'expired' => 'Expired',
-        'other' => 'Other',
-    ];
-
-    protected $fillable = ['product_id', 'quantity', 'employee_id', 'booking_id', 'reason', 'usage_date', 'notes', 'status', 'unit_cost', 'reported_by', 'approved_by', 'approved_at', 'rejection_reason', 'request_id'];
+    protected $fillable = ['product_id', 'quantity', 'employee_id', 'booking_id', 'customer_id', 'employee_name', 'customer_name', 'reason_id', 'usage_date', 'notes', 'status', 'unit_cost', 'reported_by', 'approved_by', 'approved_at', 'rejection_reason', 'request_id'];
 
     protected function casts(): array
     {
@@ -42,6 +29,11 @@ class StockUsage extends Model
         return $this->belongsTo(Booking::class);
     }
 
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
     public function reporter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reported_by');
@@ -52,9 +44,14 @@ class StockUsage extends Model
         return $this->belongsTo(User::class, 'approved_by');
     }
 
-    /** Movement type for this usage: damaged and expired products are recorded as such. */
+    public function reason(): BelongsTo
+    {
+        return $this->belongsTo(StockUsageReason::class, 'reason_id');
+    }
+
+    /** Movement type for this usage, from its reason: usage, damaged, wasted, lost or expired. */
     public function movementType(): string
     {
-        return in_array($this->reason, ['damaged', 'expired'], true) ? $this->reason : 'usage';
+        return $this->reason?->movement_type ?? 'usage';
     }
 }

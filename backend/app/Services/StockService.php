@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\Booking;
+use App\Models\BookingAssignment;
+use App\Models\Customer;
 use App\Models\Employee;
 use App\Models\Expense;
 use App\Models\Product;
@@ -14,8 +16,9 @@ use App\Models\StockMovement;
 use App\Models\StockPurchase;
 use App\Models\StockUnit;
 use App\Models\StockUsage;
-use App\Models\Supplier;
+use App\Models\StockUsageReason;
 use App\Models\User;
+use App\Support\StockSettings;
 use App\Support\StudioClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -29,110 +32,120 @@ use Illuminate\Support\Facades\DB;
  *     same moment are applied one after the other and never read a stale quantity;
  *   - the quantity and a stock_movements row (before, change, after, who, why) are written together;
  *   - stock can never go below zero;
- *   - alerts (low, out of stock) are re-checked after the change, one open alert per condition.
+ *   - the out-of-stock alert is re-checked after the change (one open alert per condition).
  *
  * Purchases also write one Finance expense (unique per purchase). Usage is not an expense: the money
  * was spent when the stock was bought; usage only lowers inventory value.
  */
 class StockService
 {
-    public const EXPIRY_DAYS_KEY = 'stock_expiry_alert_days';
-
-    public const EXPIRY_DAYS_DEFAULT = 30;
-
     public function __construct(
         private readonly ActivityLogger $logger,
         private readonly StudioNotifier $notifier,
+        private readonly StockSettings $settings,
     ) {}
 
     // ------------------------------------------------------------------ products
 
+    /**
+     * New product: name, category, unit, purchase price, opening quantity and an optional description.
+     *
+     * @param  array{name: string, categoryId: int, unitId: int, purchasePrice: float|int|string, initialQuantity?: float|int|string, description?: ?string}  $d
+     */
     public function createProduct(array $d, User $user): Product
     {
         $category = $this->activeCategory($d['categoryId']);
         $unit = $this->activeUnit($d['unitId']);
         $initial = $this->quantity($d['initialQuantity'] ?? 0, $unit, allowZero: true);
-        $sku = strtoupper(trim((string) ($d['sku'] ?? '')));
-        if ($sku !== '' && Product::where('sku', $sku)->exists()) {
-            throw new ApiException('SKU_TAKEN', "Another product already uses the code {$sku}.", 409, 'validation.duplicate');
-        }
+        $name = trim($d['name']);
+        $this->assertNameFree($name, $category->id);
 
-        $product = DB::transaction(function () use ($d, $user, $category, $unit, $initial, $sku) {
+        $product = DB::transaction(function () use ($d, $user, $category, $unit, $initial, $name) {
             $product = Product::create([
-                'sku' => $sku !== '' ? $sku : $this->nextSku(),
-                'name' => trim($d['name']),
+                'name' => $name,
                 'category_id' => $category->id,
                 'unit_id' => $unit->id,
                 'description' => $this->text($d['description'] ?? null),
                 'purchase_price' => round((float) ($d['purchasePrice'] ?? 0), 2),
-                'selling_price' => isset($d['sellingPrice']) && $d['sellingPrice'] !== '' ? round((float) $d['sellingPrice'], 2) : null,
-                'min_stock' => $this->quantity($d['minStock'] ?? 0, $unit, allowZero: true),
-                'supplier_id' => $this->activeSupplier($d['supplierId'] ?? null)?->id,
-                'expiry_date' => $d['expiryDate'] ?? null,
                 'status' => 'active',
                 'created_by' => $user->id,
             ]);
             if ($initial > 0) {
                 $locked = Product::whereKey($product->id)->lockForUpdate()->first();
-                $this->move($locked, 'initial', $initial, 'Opening stock when the product was registered', $user);
+                $this->move($locked, 'initial', $initial, 'Opening stock when the product was registered', $user, ['employee_id' => $user->employee?->id]);
             }
 
             return $product;
         });
 
         $this->logger->log('PRODUCT_CREATED', 'Product Added', 'system', 'products', (string) $product->id,
-            sprintf('%s (%s) added in %s with %s %s.', $product->name, $product->sku, $category->name, $this->fmt($initial), $unit->name));
+            sprintf('%s added in %s with %s %s at %s Birr each.', $product->name, $category->name, $this->fmt($initial), $unit->name, number_format($product->purchase_price, 2)));
 
-        return $product->fresh(['category', 'unit', 'supplier']);
+        return $product->fresh(['category', 'unit']);
     }
 
-    /** Edits product details. The quantity is never edited here: use a purchase, usage or adjustment. */
+    /**
+     * Edits name, category, unit, purchase price, description or status.
+     * The quantity is never edited here: use a purchase, usage or stock correction.
+     */
     public function updateProduct(Product $product, array $d, User $user): Product
     {
-        $before = $product->only(['name', 'sku', 'category_id', 'unit_id', 'purchase_price', 'selling_price', 'min_stock', 'supplier_id', 'expiry_date', 'status']);
-        $unit = array_key_exists('unitId', $d) ? $this->activeUnit($d['unitId']) : $product->unit;
-        if (array_key_exists('sku', $d)) {
-            $sku = strtoupper(trim((string) $d['sku']));
-            if ($sku === '' || Product::where('sku', $sku)->whereKeyNot($product->id)->exists()) {
-                throw new ApiException('SKU_TAKEN', $sku === '' ? 'The product code cannot be empty.' : "Another product already uses the code {$sku}.", 409, 'validation.duplicate');
-            }
-            $product->sku = $sku;
+        $before = $product->only(['name', 'category_id', 'unit_id', 'purchase_price', 'description', 'status']);
+        if (array_key_exists('categoryId', $d)) {
+            $product->category_id = $this->activeCategory($d['categoryId'])->id;
         }
-
-        $map = [
-            'name' => fn ($v) => trim($v),
-            'categoryId' => fn ($v) => ['category_id', $this->activeCategory($v)->id],
-            'unitId' => fn ($v) => ['unit_id', $unit->id],
-            'description' => fn ($v) => $this->text($v),
-            'purchasePrice' => fn ($v) => ['purchase_price', round((float) $v, 2)],
-            'sellingPrice' => fn ($v) => ['selling_price', $v === null || $v === '' ? null : round((float) $v, 2)],
-            'minStock' => fn ($v) => ['min_stock', $this->quantity($v, $unit, allowZero: true)],
-            'supplierId' => fn ($v) => ['supplier_id', $this->activeSupplier($v)?->id],
-            'expiryDate' => fn ($v) => ['expiry_date', $v ?: null],
-            'status' => fn ($v) => $v,
-        ];
-        foreach ($map as $key => $convert) {
-            if (array_key_exists($key, $d)) {
-                $value = $convert($d[$key]);
-                [$column, $value] = is_array($value) ? $value : [match ($key) { 'name' => 'name', 'description' => 'description', 'status' => 'status' }, $value];
-                $product->{$column} = $value;
+        if (array_key_exists('unitId', $d)) {
+            $unit = $this->activeUnit($d['unitId']);
+            if (! $unit->allows_decimals && floor($product->quantity) != $product->quantity) {
+                throw new ApiException('INVALID_QUANTITY', "{$unit->name} are counted in whole numbers, but {$this->fmt($product->quantity)} is in stock.", 400, 'validation.invalid_amount');
             }
+            $product->unit_id = $unit->id;
+        }
+        if (array_key_exists('name', $d)) {
+            $product->name = trim($d['name']);
+        }
+        if (array_key_exists('purchasePrice', $d)) {
+            $product->purchase_price = round((float) $d['purchasePrice'], 2);
+        }
+        if (array_key_exists('description', $d)) {
+            $product->description = $this->text($d['description']);
+        }
+        if (array_key_exists('status', $d)) {
+            $product->status = $d['status'];
+        }
+        if ($product->isDirty(['name', 'category_id'])) {
+            $this->assertNameFree($product->name, $product->category_id, $product->id);
         }
 
         DB::transaction(function () use ($product) {
             $product->save();
-            $this->evaluateStockAlerts($product->fresh());
+            $this->evaluateStockAlerts($product->fresh('unit'));
         });
 
         $after = $product->only(array_keys($before));
         $changed = array_keys(array_filter($after, fn ($v, $k) => (string) $v !== (string) $before[$k], ARRAY_FILTER_USE_BOTH));
         if ($changed) {
             $this->logger->log('PRODUCT_UPDATED', 'Product Updated', 'system', 'products', (string) $product->id,
-                sprintf('%s (%s): changed %s.', $product->name, $product->sku, str_replace('_', ' ', implode(', ', $changed))),
+                sprintf('%s: changed %s.', $product->name, str_replace('_', ' ', implode(', ', $changed))),
                 array_intersect_key($before, array_flip($changed)), array_intersect_key($after, array_flip($changed)));
         }
 
-        return $product->fresh(['category', 'unit', 'supplier']);
+        return $product->fresh(['category', 'unit']);
+    }
+
+    /** One product name per category (case-insensitive), so the same item is not registered twice. */
+    private function assertNameFree(string $name, int $categoryId, ?int $exceptId = null): void
+    {
+        if ($name === '') {
+            throw new ApiException('NAME_REQUIRED', 'Enter the product name.', 400, 'validation.missing_fields');
+        }
+        $existing = Product::where('category_id', $categoryId)->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
+            ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))->first();
+        if ($existing) {
+            throw new ApiException('PRODUCT_EXISTS',
+                $existing->status === 'active' ? "{$existing->name} is already in this category." : "{$existing->name} is already in this category (deactivated). Activate it instead.",
+                409, 'validation.duplicate');
+        }
     }
 
     // ------------------------------------------------------------------ purchases
@@ -141,19 +154,18 @@ class StockService
      * One invoice with one or more products. Raises stock, keeps the latest unit cost per product and
      * records the Finance expense once. Sending the same requestId again returns the first purchase.
      *
-     * @param  array{supplierId?: ?int, purchaseDate: string, reference?: ?string, paymentMethod?: ?string, notes?: ?string, requestId?: ?string,
+     * @param  array{purchaseDate: string, reference?: ?string, paymentMethod?: ?string, notes?: ?string, requestId?: ?string,
      *     items: array<array{productId: int, quantity: float|string, unitCost: float|string, batchNumber?: ?string, expiryDate?: ?string}>}  $d
      */
     public function recordPurchase(array $d, User $user): StockPurchase
     {
         if (! empty($d['requestId']) && ($existing = StockPurchase::where('request_id', $d['requestId'])->first())) {
-            return $existing->load(['items.product.unit', 'supplier', 'creator']);
+            return $existing->load(['items.product.unit', 'creator']);
         }
         $this->assertNotFuture($d['purchaseDate']);
-        $supplier = $this->activeSupplier($d['supplierId'] ?? null);
         $reference = $this->text($d['reference'] ?? null);
-        if ($reference && $supplier && StockPurchase::where('supplier_id', $supplier->id)->whereRaw('LOWER(reference) = ?', [mb_strtolower($reference)])->exists()) {
-            throw new ApiException('DUPLICATE_INVOICE', "Invoice {$reference} from {$supplier->name} is already recorded.", 409, 'validation.duplicate');
+        if ($reference && StockPurchase::whereRaw('LOWER(reference) = ?', [mb_strtolower($reference)])->exists()) {
+            throw new ApiException('DUPLICATE_INVOICE', "Invoice {$reference} is already recorded.", 409, 'validation.duplicate');
         }
 
         $ids = collect($d['items'])->pluck('productId')->map(fn ($id) => (int) $id);
@@ -162,7 +174,7 @@ class StockService
         }
 
         try {
-            $purchase = DB::transaction(function () use ($d, $user, $supplier, $reference, $ids) {
+            $purchase = DB::transaction(function () use ($d, $user, $reference, $ids) {
                 $products = Product::with('unit')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
                 $lines = collect($d['items'])->map(function ($item) use ($products) {
                     $product = $products->get((int) $item['productId']);
@@ -180,7 +192,6 @@ class StockService
 
                 $purchase = StockPurchase::create([
                     'reference' => $reference,
-                    'supplier_id' => $supplier?->id,
                     'purchase_date' => $d['purchaseDate'],
                     'total_cost' => round($lines->sum('total'), 2),
                     'payment_method' => $this->text($d['paymentMethod'] ?? null),
@@ -202,17 +213,15 @@ class StockService
                     if ($line['expiry'] && (! $product->expiry_date || $product->expiry_date->toDateString() < $today || $line['expiry'] < $product->expiry_date->toDateString())) {
                         $product->expiry_date = $line['expiry'];
                     }
-                    if (! $product->supplier_id && $purchase->supplier_id) {
-                        $product->supplier_id = $purchase->supplier_id;
-                    }
-                    $this->move($product, 'purchase', $line['qty'], sprintf('Purchase%s%s', $reference ? " {$reference}" : '', $purchase->supplier_id ? ' from '.$supplier->name : ''), $user,
-                        ['unit_cost' => $line['cost'], 'source_type' => 'stock_purchase', 'source_id' => $purchase->id]);
+                    $this->move($product, 'purchase', $line['qty'], 'Purchase'.($reference ? " {$reference}" : ''), $user,
+                        ['unit_cost' => $line['cost'], 'source_type' => 'stock_purchase', 'source_id' => $purchase->id, 'movement_date' => $purchase->purchase_date->toDateString(),
+                            'employee_id' => $user->employee?->id]);
                 }
 
                 // Finance: the money spent, recorded once for this purchase.
                 Expense::create([
                     'category' => 'stock_purchase',
-                    'description' => sprintf('Stock purchase%s%s (%d item%s)', $reference ? " {$reference}" : '', $supplier ? ' · '.$supplier->name : '', $lines->count(), $lines->count() === 1 ? '' : 's'),
+                    'description' => sprintf('Stock purchase%s (%d item%s)', $reference ? " {$reference}" : '', $lines->count(), $lines->count() === 1 ? '' : 's'),
                     'amount' => $purchase->total_cost,
                     'expense_date' => $purchase->purchase_date->toDateString(),
                     'payment_method' => $purchase->payment_method,
@@ -222,7 +231,7 @@ class StockService
                 ]);
 
                 $this->logger->log('STOCK_PURCHASE', 'Stock Purchase Recorded', 'system', 'stock_purchases', (string) $purchase->id,
-                    sprintf('%s Birr%s%s: %s.', number_format($purchase->total_cost, 2), $reference ? " · invoice {$reference}" : '', $supplier ? " · {$supplier->name}" : '',
+                    sprintf('%s Birr%s: %s.', number_format($purchase->total_cost, 2), $reference ? " · invoice {$reference}" : '',
                         $lines->map(fn ($l) => $this->fmt($l['qty']).' × '.$l['product']->name)->implode(', ')));
 
                 return $purchase;
@@ -230,12 +239,12 @@ class StockService
         } catch (UniqueConstraintViolationException $e) {
             // The same form arrived twice at the same moment: the first one won.
             if (! empty($d['requestId']) && ($existing = StockPurchase::where('request_id', $d['requestId'])->first())) {
-                return $existing->load(['items.product.unit', 'supplier', 'creator']);
+                return $existing->load(['items.product.unit', 'creator']);
             }
             throw $e;
         }
 
-        return $purchase->load(['items.product.unit', 'supplier', 'creator']);
+        return $purchase->load(['items.product.unit', 'creator']);
     }
 
     // ------------------------------------------------------------------ usage
@@ -249,9 +258,13 @@ class StockService
     public function recordUsage(array $d, User $user, bool $selfReport): Collection
     {
         if (! empty($d['requestId']) && ($done = StockUsage::where('request_id', $d['requestId'])->get())->isNotEmpty()) {
-            return $done->load(['product.unit', 'employee', 'reporter', 'approver']);
+            return $done->load(['product.unit', 'employee', 'booking', 'customer', 'reason', 'reporter', 'approver']);
         }
         $this->assertNotFuture($d['usageDate']);
+        $reason = StockUsageReason::find($d['reasonId'] ?? null);
+        if (! $reason || ! $reason->is_active) {
+            throw new ApiException('REASON_INVALID', 'Choose an active usage reason.', 400, 'validation.invalid_input');
+        }
 
         if ($selfReport) {
             $employee = $user->employee;
@@ -264,18 +277,21 @@ class StockService
                 throw new ApiException('EMPLOYEE_NOT_FOUND', 'That employee does not exist.', 400, 'validation.invalid_input');
             }
         }
-        // Related booking: its id or its booking code (HAWI-2026-0001).
-        if (! empty($d['bookingId'])) {
-            $ref = trim((string) $d['bookingId']);
-            $d['bookingId'] = Booking::where('id', $ref)->orWhere('booking_code', strtoupper($ref))->value('id')
-                ?? throw new ApiException('BOOKING_NOT_FOUND', "No booking found for {$ref}.", 400, 'validation.invalid_input');
+        [$customer, $booking] = $this->serviceRecipient($d, $user, $selfReport, $employee);
+        if ($reason->requires_customer) {
+            if (! $employee) {
+                throw new ApiException('EMPLOYEE_REQUIRED', "Choose the employee who used the products for {$reason->name}.", 400, 'validation.missing_fields');
+            }
+            if (! $customer) {
+                throw new ApiException('CUSTOMER_REQUIRED', "Choose the bride/customer who received the {$reason->name}.", 400, 'validation.missing_fields');
+            }
         }
         $ids = collect($d['items'])->pluck('productId')->map(fn ($id) => (int) $id);
         if ($ids->duplicates()->isNotEmpty()) {
             throw new ApiException('DUPLICATE_LINE', 'Each product can appear once per report; add the quantities together.', 400, 'validation.invalid_input');
         }
 
-        $usages = DB::transaction(function () use ($d, $user, $selfReport, $employee, $ids) {
+        $usages = DB::transaction(function () use ($d, $user, $selfReport, $employee, $ids, $reason, $customer, $booking) {
             $products = Product::with('unit')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $rows = collect();
             foreach ($d['items'] as $item) {
@@ -288,8 +304,12 @@ class StockService
                     'product_id' => $product->id,
                     'quantity' => $qty,
                     'employee_id' => $employee?->id,
-                    'booking_id' => $d['bookingId'] ?? null,
-                    'reason' => $d['reason'],
+                    'booking_id' => $booking?->id,
+                    'customer_id' => $customer?->id,
+                    // names as they were today, so history reads the same if they are renamed later
+                    'employee_name' => $employee?->full_name,
+                    'customer_name' => $customer?->full_name,
+                    'reason_id' => $reason->id,
                     'usage_date' => $d['usageDate'],
                     'notes' => $this->text($d['notes'] ?? null),
                     'status' => $selfReport ? 'pending' : 'approved',
@@ -299,6 +319,7 @@ class StockService
                     'unit_cost' => $selfReport ? null : $product->purchase_price,
                     'request_id' => $d['requestId'] ?? null,
                 ]);
+                $usage->setRelation('reason', $reason);
                 if (! $selfReport) {
                     $this->applyUsage($usage, $product, $user);
                 }
@@ -307,19 +328,56 @@ class StockService
 
             $summary = $rows->map(fn ($u) => $this->fmt($u->quantity).' × '.$products->get($u->product_id)->name)->implode(', ');
             $this->logger->log($selfReport ? 'STOCK_USAGE_REPORTED' : 'STOCK_USAGE', $selfReport ? 'Stock Usage Reported' : 'Stock Usage Recorded', 'system', 'stock_usages',
-                (string) $rows->first()->id, sprintf('%s (%s): %s%s.', $employee?->full_name ?? $user->name, StockUsage::REASON_LABELS[$d['reason']], $summary, $selfReport ? ' — waiting for approval' : ''),
+                (string) $rows->first()->id, sprintf('%s (%s%s): %s%s.', $employee?->full_name ?? $user->name, $reason->name, $customer ? " for {$customer->full_name}" : '', $summary, $selfReport ? ' — waiting for approval' : ''),
                 actorName: $selfReport ? $employee->full_name : null);
 
             if ($selfReport) {
-                $this->notifier->send($this->notifier->owners(), 'stock_usage_reported', 'Stock usage to review',
-                    sprintf('%s (%s) reported using %s (%s).', $employee->full_name, $employee->roleLabel(), $summary, StockUsage::REASON_LABELS[$d['reason']]),
+                $this->notifier->send($this->notifier->stockTeam(), 'stock_usage_reported', 'Stock usage to review',
+                    sprintf('%s (%s) reported using %s (%s%s).', $employee->full_name, $employee->roleLabel(), $summary, $reason->name, $customer ? " for {$customer->full_name}" : ''),
                     ['usageIds' => $rows->pluck('id')->all()]);
             }
 
             return $rows;
         });
 
-        return $usages->each->load(['product.unit', 'employee', 'reporter', 'approver']);
+        return $usages->each->load(['product.unit', 'employee', 'booking', 'customer', 'reason', 'reporter', 'approver']);
+    }
+
+    /**
+     * The bride/customer (and booking) a usage is for, from IDs only (never typed names).
+     *  - choosing a booking brings its customer; a booking and a customer must belong together;
+     *  - employees reporting their own usage may only name a booking they are assigned to
+     *    (receptionists may name any booking).
+     *
+     * @return array{0: ?Customer, 1: ?Booking}
+     */
+    private function serviceRecipient(array $d, User $user, bool $selfReport, ?Employee $employee): array
+    {
+        $booking = null;
+        if (! empty($d['bookingId'])) {
+            $ref = trim((string) $d['bookingId']);
+            $booking = Booking::where('id', $ref)->orWhere('booking_code', strtoupper($ref))->first()
+                ?? throw new ApiException('BOOKING_NOT_FOUND', "No booking found for {$ref}.", 400, 'validation.invalid_input');
+            if ($selfReport && $user->role === User::ROLE_STAFF
+                && ! BookingAssignment::where('booking_id', $booking->id)->where('employee_id', $employee?->id)->exists()) {
+                throw new ApiException('BOOKING_NOT_YOURS', 'You can only report usage for bookings you are assigned to.', 403, 'errors.forbidden');
+            }
+        }
+
+        $customer = null;
+        $customerAllowed = ! ($selfReport && $user->role === User::ROLE_STAFF); // staff name the customer through their booking
+        if ($customerAllowed && ! empty($d['customerId'])) {
+            $customer = Customer::find($d['customerId'])
+                ?? throw new ApiException('CUSTOMER_NOT_FOUND', 'That customer is not registered.', 400, 'validation.invalid_input');
+        }
+        if ($booking) {
+            if ($customer && $booking->customer_id && $booking->customer_id !== $customer->id) {
+                throw new ApiException('BOOKING_CUSTOMER_MISMATCH', "Booking {$booking->booking_code} belongs to another customer.", 400, 'validation.invalid_input');
+            }
+            $customer ??= $booking->customer;
+        }
+
+        return [$customer, $booking];
     }
 
     /** Owner approves an employee's report: stock goes down now (refused if there is not enough). */
@@ -335,7 +393,7 @@ class StockService
             $this->applyUsage($locked, $product, $user);
             $this->notifyReporter($locked, 'Stock usage approved', sprintf('Your report of %s × %s was approved.', $this->fmt($locked->quantity), $product->name));
 
-            return $locked->load(['product.unit', 'employee', 'reporter', 'approver']);
+            return $locked->load(['product.unit', 'employee', 'booking', 'customer', 'reason', 'reporter', 'approver']);
         });
     }
 
@@ -352,16 +410,32 @@ class StockService
                 sprintf('%s × %s reported by %s: rejected (%s).', $this->fmt($locked->quantity), $name, $locked->employee?->full_name ?? 'unknown', trim($reason)));
             $this->notifyReporter($locked, 'Stock usage not approved', sprintf('Your report of %s × %s was not approved: %s', $this->fmt($locked->quantity), $name, trim($reason)));
 
-            return $locked->load(['product.unit', 'employee', 'reporter', 'approver']);
+            return $locked->load(['product.unit', 'employee', 'booking', 'customer', 'reason', 'reporter', 'approver']);
         });
     }
 
     // ------------------------------------------------------------------ adjustments and reversals
 
+    /** Stock corrections and what each one does. */
+    public const ADJUSTMENT_TYPES = [
+        'increase' => ['adjustment', 'Positive adjustment'],
+        'decrease' => ['adjustment', 'Negative adjustment'],
+        'count' => ['adjustment', 'Stock count correction'],
+        'damaged' => ['damaged', 'Damaged'],
+        'wasted' => ['wasted', 'Wasted'],
+        'lost' => ['lost', 'Lost'],
+        'expired' => ['expired', 'Expired'],
+        'return' => ['return', 'Returned to the seller'],
+    ];
+
     /**
-     * Stock correction with a reason:
-     *  - adjustment: set to the counted quantity (`countedQuantity`) or change by a signed `quantity`;
-     *  - return (to the supplier), damaged, expired: `quantity` taken out of stock.
+     * Stock correction. Always has a reason, a date (today or earlier) and a responsible employee
+     * (the one chosen, or the person recording it when they are an employee).
+     *  - increase / decrease: change by `quantity`;
+     *  - count: set to the physically counted `countedQuantity`;
+     *  - damaged, wasted, lost, expired, return: `quantity` taken out of stock.
+     *
+     * @param  array{type: string, quantity?: float|string, countedQuantity?: float|string, reason: string, date?: string, employeeId?: ?int}  $d
      */
     public function adjust(Product $product, array $d, User $user): StockMovement
     {
@@ -369,29 +443,53 @@ class StockService
         if ($reason === '') {
             throw new ApiException('REASON_REQUIRED', 'Give a reason for the stock correction.', 400, 'validation.reason_required');
         }
+        [$movementType, $label] = self::ADJUSTMENT_TYPES[$d['type']] ?? throw new ApiException('INVALID_TYPE', 'Unknown correction.', 400, 'validation.invalid_input');
+        $date = $d['date'] ?? StudioClock::today();
+        $this->assertNotFuture($date);
+        $employee = ! empty($d['employeeId']) ? (Employee::find($d['employeeId']) ?? throw new ApiException('EMPLOYEE_NOT_FOUND', 'That employee does not exist.', 400, 'validation.invalid_input')) : $user->employee;
 
-        return DB::transaction(function () use ($product, $d, $user, $reason) {
+        return DB::transaction(function () use ($product, $d, $user, $reason, $movementType, $label, $date, $employee) {
             $locked = Product::with('unit')->whereKey($product->id)->lockForUpdate()->firstOrFail();
-            $type = $d['type'];
-            if ($type === 'adjustment' && array_key_exists('countedQuantity', $d) && $d['countedQuantity'] !== null) {
+            if ($d['type'] === 'count') {
+                if (! isset($d['countedQuantity']) || $d['countedQuantity'] === '') {
+                    throw new ApiException('INVALID_QUANTITY', 'Enter the counted quantity.', 400, 'validation.invalid_amount');
+                }
                 $counted = $this->quantity($d['countedQuantity'], $locked->unit, allowZero: true);
                 $change = round($counted - $locked->quantity, 3);
-                $description = "Stock count: {$this->fmt($counted)} counted. {$reason}";
+                $description = "{$label}: {$this->fmt($counted)} counted, {$this->fmt($locked->quantity)} on record. {$reason}";
             } else {
-                $raw = (float) ($d['quantity'] ?? 0);
-                $qty = $this->quantity(abs($raw), $locked->unit);
-                $change = $type === 'adjustment' ? ($raw < 0 ? -$qty : $qty) : -$qty;
-                $description = ['adjustment' => 'Manual adjustment', 'return' => 'Returned to supplier', 'damaged' => 'Damaged', 'expired' => 'Expired'][$type].": {$reason}";
+                $qty = $this->quantity($d['quantity'] ?? 0, $locked->unit);
+                $change = $d['type'] === 'increase' ? $qty : -$qty;
+                $description = "{$label}: {$reason}";
             }
             if ($change == 0.0) {
-                throw new ApiException('NOTHING_CHANGED', 'The counted quantity is the same as the stock on record.', 400, 'validation.invalid_input');
+                throw new ApiException('NOTHING_CHANGED', 'The counted quantity is the same as the stock on record.', 400, 'validation.invalid_amount');
             }
-            $movement = $this->move($locked, $type, $change, $description, $user);
-            $this->logger->log('STOCK_'.strtoupper($type), 'Stock '.ucfirst($type), 'system', 'products', (string) $locked->id,
-                sprintf('%s (%s): %s%s → %s. %s', $locked->name, $locked->sku, $change > 0 ? '+' : '', $this->fmt($change), $this->fmt($movement->quantity_after), $reason));
+            $movement = $this->move($locked, $movementType, $change, $description, $user, ['movement_date' => $date, 'employee_id' => $employee?->id]);
+            $this->logger->log('STOCK_'.strtoupper($d['type']), "Stock {$label}", 'system', 'products', (string) $locked->id,
+                sprintf('%s: %s%s → %s on %s%s. %s', $locked->name, $change > 0 ? '+' : '', $this->fmt($change), $this->fmt($movement->quantity_after), $date,
+                    $employee ? " (responsible: {$employee->full_name})" : '', $reason));
 
-            return $movement->load(['product.unit', 'user']);
+            return $movement->load(['product.unit', 'product.category', 'user', 'employee']);
         });
+    }
+
+    /**
+     * Product alert level (owner): low-stock warning at or below this quantity; null = the studio-wide level,
+     * 0 = never warn about this product. Kept apart from the product form.
+     */
+    public function setAlertThreshold(Product $product, ?float $threshold, User $user): Product
+    {
+        $before = $product->low_stock_threshold;
+        DB::transaction(function () use ($product, $threshold) {
+            $product->low_stock_threshold = $threshold === null ? null : $this->quantity($threshold, $product->unit, allowZero: true, wholeOnly: false);
+            $product->save();
+            $this->evaluateStockAlerts($product->fresh('unit'));
+        });
+        $this->logger->log('STOCK_THRESHOLD_UPDATED', 'Low-Stock Level Updated', 'system', 'products', (string) $product->id,
+            sprintf('%s: low-stock level %s → %s.', $product->name, $before === null ? 'studio default' : $this->fmt($before), $threshold === null ? 'studio default' : $this->fmt($threshold)));
+
+        return $product->fresh(['category', 'unit']);
     }
 
     /**
@@ -414,7 +512,9 @@ class StockService
             }
             $reversal = $this->move($locked, 'reversal', -$movement->quantity_change,
                 sprintf('Reversal of #%d (%s): %s', $movement->id, $movement->type, trim($reason)), $user,
-                ['unit_cost' => $movement->unit_cost, 'source_type' => 'stock_movement', 'source_id' => $movement->id]);
+                ['unit_cost' => $movement->unit_cost, 'source_type' => 'stock_movement', 'source_id' => $movement->id,
+                    'employee_id' => $movement->employee_id, 'employee_name' => $movement->employee_name, 'booking_id' => $movement->booking_id,
+                    'customer_id' => $movement->customer_id, 'customer_name' => $movement->customer_name]);
 
             if ($movement->type === 'purchase' && $movement->unit_cost) {
                 Expense::create([
@@ -436,19 +536,18 @@ class StockService
 
     // ------------------------------------------------------------------ alerts
 
-    /** Low / out of stock: opens an alert (and notifies the owner) only when the condition starts. */
+    /** Low / out of stock: opens an alert (and notifies the stock team) only when the condition starts. */
     public function evaluateStockAlerts(Product $product): void
     {
         $status = $product->status === 'active' ? $product->stockStatus() : 'inactive';
-        $unit = $product->unit?->name ?? '';
 
         if ($status === 'out_of_stock') {
             $this->openAlert($product, 'out_of_stock', "{$product->name} is out of stock.");
         } else {
             $this->resolveAlerts($product, ['out_of_stock']);
         }
-        if ($status === 'low_stock' && $product->min_stock > 0) {
-            $this->openAlert($product, 'low_stock', sprintf('%s is low: %s %s left (minimum %s).', $product->name, $this->fmt($product->quantity), $unit, $this->fmt($product->min_stock)));
+        if ($status === 'low_stock') {
+            $this->openAlert($product, 'low_stock', sprintf('%s is running low: %s %s left (alert level %s).', $product->name, $this->fmt($product->quantity), $product->unit?->name ?? '', $this->fmt($product->alertThreshold())));
         } else {
             $this->resolveAlerts($product, ['low_stock']);
         }
@@ -482,7 +581,33 @@ class StockService
 
     public function expiryAlertDays(): int
     {
-        return max(1, (int) SiteSetting::get(self::EXPIRY_DAYS_KEY, self::EXPIRY_DAYS_DEFAULT));
+        return $this->settings->expiryAlertDays();
+    }
+
+    public function lowStockThreshold(): float
+    {
+        return $this->settings->lowStockThreshold();
+    }
+
+    /**
+     * Saves the alert settings and re-checks every product, so alerts match the new level at once.
+     *
+     * @param  array{lowStockThreshold?: float|int, expiryAlertDays?: int}  $d
+     */
+    public function saveSettings(array $d, User $user): void
+    {
+        if (array_key_exists('lowStockThreshold', $d)) {
+            SiteSetting::put(StockSettings::LOW_KEY, round((float) $d['lowStockThreshold'], 3), $user->id);
+        }
+        if (array_key_exists('expiryAlertDays', $d)) {
+            SiteSetting::put(StockSettings::EXPIRY_KEY, (int) $d['expiryAlertDays'], $user->id);
+        }
+        $this->settings->forget();
+        Product::with('unit')->get()->each(fn (Product $p) => $this->evaluateStockAlerts($p));
+        $this->checkExpiries();
+        $this->logger->log('STOCK_SETTINGS_UPDATED', 'Stock Settings Updated', 'system', 'site_settings', 'stock',
+            sprintf('Low stock at %s units or fewer%s; expiry warnings %d days ahead.', $this->fmt($this->lowStockThreshold()),
+                $this->lowStockThreshold() > 0 ? '' : ' (off)', $this->expiryAlertDays()));
     }
 
     // ------------------------------------------------------------------ internals
@@ -514,8 +639,13 @@ class StockService
             'source_type' => $ctx['source_type'] ?? null,
             'source_id' => $ctx['source_id'] ?? null,
             'description' => mb_substr($description, 0, 500),
+            'movement_date' => $ctx['movement_date'] ?? StudioClock::today(),
             'user_id' => $user->id,
             'employee_id' => $ctx['employee_id'] ?? null,
+            'employee_name' => $ctx['employee_name'] ?? (empty($ctx['employee_id']) ? null : Employee::whereKey($ctx['employee_id'])->value('full_name')),
+            'booking_id' => $ctx['booking_id'] ?? null,
+            'customer_id' => $ctx['customer_id'] ?? null,
+            'customer_name' => $ctx['customer_name'] ?? null,
         ]);
         $this->evaluateStockAlerts($locked);
 
@@ -524,10 +654,12 @@ class StockService
 
     private function applyUsage(StockUsage $usage, Product $locked, User $user): void
     {
-        $who = $usage->employee ? " by {$usage->employee->full_name}" : '';
+        $who = ($usage->employee_name ? " by {$usage->employee_name}" : '').($usage->customer_name ? " for {$usage->customer_name}" : '');
         $this->move($locked, $usage->movementType(), -$usage->quantity,
-            sprintf('%s%s%s', StockUsage::REASON_LABELS[$usage->reason], $who, $usage->notes ? ": {$usage->notes}" : ''), $user,
-            ['unit_cost' => $locked->purchase_price, 'source_type' => 'stock_usage', 'source_id' => $usage->id, 'employee_id' => $usage->employee_id]);
+            sprintf('%s%s%s', $usage->reason?->name ?? 'Usage', $who, $usage->notes ? ": {$usage->notes}" : ''), $user,
+            ['unit_cost' => $locked->purchase_price, 'source_type' => 'stock_usage', 'source_id' => $usage->id, 'employee_id' => $usage->employee_id,
+                'employee_name' => $usage->employee_name, 'booking_id' => $usage->booking_id, 'customer_id' => $usage->customer_id,
+                'customer_name' => $usage->customer_name, 'movement_date' => $usage->usage_date->toDateString()]);
     }
 
     /** @return bool true when a new alert was opened (and the owner notified) */
@@ -542,7 +674,7 @@ class StockService
             return false; // opened by a parallel request
         }
         $titles = ['low_stock' => 'Low stock', 'out_of_stock' => 'Out of stock', 'expiring' => 'Product expiring soon', 'expired' => 'Product expired'];
-        $this->notifier->send($this->notifier->owners(), 'stock_'.$type, $titles[$type], $message, ['productId' => $product->id]);
+        $this->notifier->send($this->notifier->stockTeam(), 'stock_'.$type, $titles[$type], $message, ['productId' => $product->id]);
 
         return true;
     }
@@ -560,13 +692,13 @@ class StockService
     }
 
     /** Positive quantity, whole numbers unless the unit allows decimals (kg, L). */
-    private function quantity(mixed $value, StockUnit $unit, bool $allowZero = false): float
+    private function quantity(mixed $value, StockUnit $unit, bool $allowZero = false, bool $wholeOnly = true): float
     {
         $q = round((float) $value, 3);
         if (! is_numeric($value) || $q < 0 || (! $allowZero && $q <= 0)) {
             throw new ApiException('INVALID_QUANTITY', 'Enter a quantity greater than zero.', 400, 'validation.invalid_amount');
         }
-        if (! $unit->allows_decimals && floor($q) != $q) {
+        if ($wholeOnly && ! $unit->allows_decimals && floor($q) != $q) {
             throw new ApiException('INVALID_QUANTITY', "{$unit->name} are counted in whole numbers.", 400, 'validation.invalid_amount');
         }
 
@@ -593,19 +725,6 @@ class StockService
         return $u;
     }
 
-    private function activeSupplier(mixed $id): ?Supplier
-    {
-        if ($id === null || $id === '') {
-            return null;
-        }
-        $s = Supplier::find($id);
-        if (! $s || ! $s->is_active) {
-            throw new ApiException('SUPPLIER_INVALID', 'Choose an active supplier.', 400, 'validation.invalid_input');
-        }
-
-        return $s;
-    }
-
     private function assertNotFuture(string $date): void
     {
         if ($date > StudioClock::today()) {
@@ -626,17 +745,5 @@ class StockService
         return rtrim(rtrim(number_format($q, 3, '.', ','), '0'), '.');
     }
 
-    /** PRD-0001, PRD-0002… (same sequence table as booking and employee codes). */
-    private function nextSku(): string
-    {
-        DB::table('sequences')->insertOrIgnore(['name' => 'product_sku', 'value' => 0]);
-        $value = (int) DB::table('sequences')->where('name', 'product_sku')->lockForUpdate()->value('value');
-        do {
-            $value++;
-            $sku = sprintf('PRD-%04d', $value);
-        } while (Product::where('sku', $sku)->exists());
-        DB::table('sequences')->where('name', 'product_sku')->update(['value' => $value]);
 
-        return $sku;
-    }
 }

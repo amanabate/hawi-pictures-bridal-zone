@@ -9,7 +9,6 @@ import { EmptyState } from '../portal/parts';
 import { ProductPicker } from './parts';
 
 export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null; onToast: (m: string) => void }) {
-  const [supplierId, setSupplierId] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [search, setSearch] = useState('');
@@ -29,11 +28,11 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
 
   useEffect(() => {
     let alive = true;
-    stockApi.purchases({ supplierId, from, to, search: query, page })
+    stockApi.purchases({ from, to, search: query, page })
       .then((r) => { if (!alive) return; setRows((prev) => (page === 1 ? r.data : [...(prev ?? []), ...r.data])); setMeta2(r.meta); setError(''); })
       .catch((err) => alive && setError(err instanceof Error ? err.message : 'Could not load purchases.'));
     return () => { alive = false; };
-  }, [supplierId, from, to, query, page, reloadKey]);
+  }, [from, to, query, page, reloadKey]);
 
   const resetPage = () => setPage(1);
 
@@ -43,13 +42,6 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
         <div>
           <label className={labelClass} htmlFor="pu-search">Search</label>
           <input id="pu-search" className={inputClass} placeholder="Invoice or product" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <div>
-          <label className={labelClass} htmlFor="pu-sup">Supplier</label>
-          <select id="pu-sup" className={inputClass} value={supplierId} onChange={(e) => { setSupplierId(e.target.value); resetPage(); }}>
-            <option value="">All suppliers</option>
-            {meta?.suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
         </div>
         <div>
           <label className={labelClass} htmlFor="pu-from">From</label>
@@ -72,14 +64,13 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider">
-                <tr><th className="text-left py-2.5 px-4">Date</th><th className="text-left py-2.5 px-4">Invoice</th><th className="text-left py-2.5 px-4">Supplier</th><th className="text-left py-2.5 px-4">Products</th><th className="text-right py-2.5 px-4">Total</th><th className="text-left py-2.5 px-4">Recorded by</th></tr>
+                <tr><th className="text-left py-2.5 px-4">Date</th><th className="text-left py-2.5 px-4">Invoice</th><th className="text-left py-2.5 px-4">Products</th><th className="text-right py-2.5 px-4">Total</th><th className="text-left py-2.5 px-4">Recorded by</th></tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {rows.map((p) => (
                   <tr key={p.id} className="hover:bg-[var(--card-subtle)] cursor-pointer" onClick={() => setOpenId(p.id)}>
                     <td className="py-2.5 px-4 whitespace-nowrap">{dateLabel(p.purchaseDate)}</td>
                     <td className="py-2.5 px-4 font-mono">{p.reference ?? '—'}</td>
-                    <td className="py-2.5 px-4">{p.supplier?.name ?? '—'}</td>
                     <td className="py-2.5 px-4">{p.items.map((i) => `${qty(i.quantity)} × ${i.productName}`).join(', ')}</td>
                     <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{birr(p.totalCost)}</td>
                     <td className="py-2.5 px-4">{p.recordedBy}</td>
@@ -93,7 +84,7 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
       </div>
 
       {recording && meta && (
-        <PurchaseForm meta={meta} onClose={() => setRecording(false)} onSaved={(p) => {
+        <PurchaseForm onClose={() => setRecording(false)} onSaved={(p) => {
           setRecording(false);
           setPage(1);
           setReloadKey((k) => k + 1);
@@ -108,7 +99,7 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
 
 function PurchaseDetail({ p, onClose }: { p: Purchase; onClose: () => void }) {
   return (
-    <Dialog title={`Purchase${p.reference ? ` ${p.reference}` : ''}`} subtitle={`${dateLabel(p.purchaseDate)} · ${p.supplier?.name ?? 'No supplier'} · recorded by ${p.recordedBy} ${dateLabel(p.recordedAt, true)}`} onClose={onClose} labelledBy="purchase-detail-title" wide>
+    <Dialog title={`Purchase${p.reference ? ` ${p.reference}` : ''}`} subtitle={`${dateLabel(p.purchaseDate)} · recorded by ${p.recordedBy} ${dateLabel(p.recordedAt, true)}`} onClose={onClose} labelledBy="purchase-detail-title" wide>
       <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
         <table className="w-full text-xs">
           <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider">
@@ -139,10 +130,9 @@ function PurchaseDetail({ p, onClose }: { p: Purchase; onClose: () => void }) {
 interface Line { key: string; product: Product | null; quantity: string; unitCost: string; batchNumber: string; expiryDate: string }
 const emptyLine = (): Line => ({ key: Math.random().toString(36).slice(2), product: null, quantity: '', unitCost: '', batchNumber: '', expiryDate: '' });
 
-function PurchaseForm({ meta, onClose, onSaved }: { meta: StockMeta; onClose: () => void; onSaved: (p: Purchase) => void }) {
+function PurchaseForm({ onClose, onSaved }: { onClose: () => void; onSaved: (p: Purchase) => void }) {
   const accounts = usePaymentMethods();
   const [requestId] = useState(newRequestId);
-  const [supplierId, setSupplierId] = useState('');
   const [date, setDate] = useState(addisToday());
   const [reference, setReference] = useState('');
   const [method, setMethod] = useState('cash');
@@ -175,7 +165,7 @@ function PurchaseForm({ meta, onClose, onSaved }: { meta: StockMeta; onClose: ()
     setSaving(true);
     try {
       const saved = await stockApi.createPurchase({
-        supplierId: supplierId ? Number(supplierId) : null, purchaseDate: date, reference: reference.trim() || null, paymentMethod: method, notes: notes.trim() || null, requestId,
+        purchaseDate: date, reference: reference.trim() || null, paymentMethod: method, notes: notes.trim() || null, requestId,
         items: lines.filter((l) => l.product).map((l) => ({ productId: l.product!.id, quantity: Number(l.quantity), unitCost: Number(l.unitCost), batchNumber: l.batchNumber.trim() || null, expiryDate: l.expiryDate || null }))
       });
       onSaved(saved);
@@ -189,14 +179,7 @@ function PurchaseForm({ meta, onClose, onSaved }: { meta: StockMeta; onClose: ()
   return (
     <Dialog title="Record stock purchase" subtitle="Stock goes up for each product, and the total is recorded once as a Finance expense." onClose={onClose} labelledBy="purchase-form-title" wide>
       <form onSubmit={check} className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <div>
-            <label className={labelClass} htmlFor="pf-sup">Supplier</label>
-            <select id="pf-sup" className={inputClass} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-              <option value="">— none —</option>
-              {meta.suppliers.filter((s) => s.isActive).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className={labelClass} htmlFor="pf-date">Purchase date</label>
             <input id="pf-date" type="date" max={addisToday()} className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
@@ -269,7 +252,7 @@ function PurchaseForm({ meta, onClose, onSaved }: { meta: StockMeta; onClose: ()
           title="Record this purchase?"
           message={<>
             <p>{lines.filter((l) => l.product).map((l) => `${qty(Number(l.quantity))} × ${l.product!.name}`).join(', ')}</p>
-            <p>Total <strong>{birr(total)}</strong>{supplierId ? ` from ${meta.suppliers.find((s) => String(s.id) === supplierId)?.name}` : ''} on {dateLabel(date)}.</p>
+            <p>Total <strong>{birr(total)}</strong> on {dateLabel(date)}.</p>
           </>}
           confirmLabel="Record purchase"
           busy={saving}

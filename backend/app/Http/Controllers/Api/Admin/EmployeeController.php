@@ -169,7 +169,11 @@ class EmployeeController extends Controller
             'account' => $e->user ? [
                 'username' => $e->user->username,
                 'canSignIn' => (bool) $e->user->is_active,
-                'accessLevel' => $e->role === 'receptionist' ? 'Receptionist (customers, bookings, customer payments)' : 'Staff (own assignments, notifications and salary only)',
+                'accessLevel' => match ($e->role) {
+                    'receptionist' => 'Receptionist (customers, bookings, customer payments)',
+                    'stock_manager' => 'Stock Manager (stock management, own notifications and salary)',
+                    default => 'Staff (own assignments, notifications and salary only)',
+                },
             ] : null,
             'salaryHistory' => $e->salaryRates->sortByDesc(fn ($r) => [$r->effective_from->toDateString(), $r->id])->values()
                 ->map(fn ($r) => [

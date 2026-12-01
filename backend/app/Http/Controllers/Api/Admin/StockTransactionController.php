@@ -6,17 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\StockPurchase;
 use App\Models\StockUsage;
-use App\Models\Supplier;
 use App\Services\ActivityLogger;
 use App\Services\StockService;
-use App\Support\ContactInput;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * Stock purchases, stock usage (owner entries, approval of employee reports), suppliers, and the
- * employee side: report what you used, see your own reports.
+ * Stock purchases, stock usage (owner entries, approval of employee reports), and the employee side:
+ * report what you used, see your own reports.
  */
 class StockTransactionController extends Controller
 {
@@ -27,15 +25,13 @@ class StockTransactionController extends Controller
     public function purchases(Request $request): JsonResponse
     {
         $f = $request->validate([
-            'supplierId' => ['nullable', 'integer'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
             'search' => ['nullable', 'string', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
         $search = trim((string) ($f['search'] ?? ''));
-        $query = StockPurchase::with(['items.product.unit', 'supplier', 'creator'])
-            ->when($f['supplierId'] ?? null, fn ($q, $id) => $q->where('supplier_id', $id))
+        $query = StockPurchase::with(['items.product.unit', 'creator'])
             ->when($f['from'] ?? null, fn ($q, $d) => $q->where('purchase_date', '>=', $d))
             ->when($f['to'] ?? null, fn ($q, $d) => $q->where('purchase_date', '<=', $d))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('reference', 'like', "%{$search}%")
@@ -56,7 +52,6 @@ class StockTransactionController extends Controller
     public function storePurchase(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'supplierId' => ['nullable', 'integer'],
             'purchaseDate' => ['required', 'date_format:Y-m-d'],
             'reference' => ['nullable', 'string', 'max:80'],
             'paymentMethod' => ['nullable', 'string', 'max:32'],
@@ -75,7 +70,7 @@ class StockTransactionController extends Controller
 
     public function showPurchase(StockPurchase $purchase): JsonResponse
     {
-        return response()->json(['success' => true, 'data' => self::purchase($purchase->load(['items.product.unit', 'supplier', 'creator']))]);
+        return response()->json(['success' => true, 'data' => self::purchase($purchase->load(['items.product.unit', 'creator']))]);
     }
 
     // ------------------------------------------------------------------ usage (owner)
@@ -85,17 +80,19 @@ class StockTransactionController extends Controller
         $f = $request->validate([
             'status' => ['nullable', Rule::in(['pending', 'approved', 'rejected'])],
             'employeeId' => ['nullable', 'integer'],
+            'customerId' => ['nullable', 'integer'],
             'productId' => ['nullable', 'integer'],
-            'reason' => ['nullable', Rule::in(StockUsage::REASONS)],
+            'reasonId' => ['nullable', 'integer'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
-        $query = StockUsage::with(['product.unit', 'employee', 'booking', 'reporter', 'approver'])
+        $query = StockUsage::with(['product.unit', 'employee', 'booking', 'customer', 'reason', 'reporter', 'approver'])
             ->when($f['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
             ->when($f['employeeId'] ?? null, fn ($q, $id) => $q->where('employee_id', $id))
+            ->when($f['customerId'] ?? null, fn ($q, $id) => $q->where('customer_id', $id))
             ->when($f['productId'] ?? null, fn ($q, $id) => $q->where('product_id', $id))
-            ->when($f['reason'] ?? null, fn ($q, $r) => $q->where('reason', $r))
+            ->when($f['reasonId'] ?? null, fn ($q, $r) => $q->where('reason_id', $r))
             ->when($f['from'] ?? null, fn ($q, $d) => $q->where('usage_date', '>=', $d))
             ->when($f['to'] ?? null, fn ($q, $d) => $q->where('usage_date', '<=', $d))
             ->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->orderByDesc('usage_date')->orderByDesc('id');
@@ -133,17 +130,24 @@ class StockTransactionController extends Controller
 
     // ------------------------------------------------------------------ employees (own reports only)
 
-    /** Active products to choose from: name, code, unit and category. No prices, no quantities. */
+    /** Active products to choose from: name, unit and category. No prices, no quantities. */
     public function myProducts(): JsonResponse
     {
         return response()->json(['success' => true, 'data' => Product::with(['unit', 'category'])->where('status', 'active')->orderBy('name')->get()
-            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'category' => $p->category?->name, 'unit' => $p->unit?->name, 'allowsDecimals' => (bool) $p->unit?->allows_decimals])->values()]);
+            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'category' => $p->category?->name, 'unit' => $p->unit?->name, 'allowsDecimals' => (bool) $p->unit?->allows_decimals])->values()]);
+    }
+
+    /** Active usage reasons, for the employee's report form. */
+    public function myReasons(): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => \App\Models\StockUsageReason::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get()
+            ->map(fn ($r) => ['id' => $r->id, 'name' => $r->name, 'movementType' => $r->movement_type, 'requiresCustomer' => $r->requires_customer])->values()]);
     }
 
     public function myUsages(Request $request): JsonResponse
     {
         $employee = $request->user()->employee;
-        $rows = $employee ? StockUsage::with(['product.unit', 'booking', 'approver'])->where('employee_id', $employee->id)
+        $rows = $employee ? StockUsage::with(['product.unit', 'booking', 'customer', 'reason', 'approver'])->where('employee_id', $employee->id)
             ->orderByDesc('usage_date')->orderByDesc('id')->limit(100)->get() : collect();
 
         return response()->json(['success' => true, 'data' => $rows->map(fn ($u) => self::usage($u, forEmployee: true))->values()]);
@@ -158,58 +162,15 @@ class StockTransactionController extends Controller
         return response()->json(['success' => true, 'data' => $rows->map(fn ($u) => self::usage($u, forEmployee: true))->values()], 201);
     }
 
-    // ------------------------------------------------------------------ suppliers (owner)
-
-    public function suppliers(Request $request): JsonResponse
-    {
-        $f = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', Rule::in(['active', 'inactive', 'all'])]]);
-        $search = trim((string) ($f['search'] ?? ''));
-        $rows = Supplier::query()
-            ->when(($f['status'] ?? 'all') !== 'all', fn ($q) => $q->where('is_active', ($f['status'] ?? 'all') === 'active'))
-            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")))
-            ->withCount(['purchases', 'products'])->withSum('purchases', 'total_cost')->withMax('purchases', 'purchase_date')
-            ->orderBy('name')->get();
-
-        return response()->json(['success' => true, 'data' => $rows->map(fn ($s) => self::supplier($s))->values()]);
-    }
-
-    public function storeSupplier(Request $request, ActivityLogger $logger): JsonResponse
-    {
-        $data = $this->supplierData($request, true);
-        $supplier = Supplier::create($data + ['created_by' => $request->user()->id]);
-        $logger->log('SUPPLIER_CREATED', 'Supplier Added', 'system', 'suppliers', (string) $supplier->id, "Supplier {$supplier->name} added.");
-
-        return response()->json(['success' => true, 'data' => self::supplier($supplier->loadCount(['purchases', 'products']))], 201);
-    }
-
-    public function showSupplier(Supplier $supplier): JsonResponse
-    {
-        $supplier->loadCount(['purchases', 'products'])->loadSum('purchases', 'total_cost')->loadMax('purchases', 'purchase_date');
-
-        return response()->json(['success' => true, 'data' => self::supplier($supplier) + [
-            'purchaseHistory' => $supplier->purchases()->with(['items.product.unit', 'creator'])->orderByDesc('purchase_date')->orderByDesc('id')->limit(100)->get()
-                ->map(fn ($p) => self::purchase($p->setRelation('supplier', $supplier)))->values(),
-            'productsSupplied' => $supplier->products()->with('unit')->orderBy('name')->get(['id', 'name', 'sku', 'quantity', 'unit_id', 'status'])
-                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'quantity' => $p->quantity, 'unit' => $p->unit?->name, 'status' => $p->status])->values(),
-        ]]);
-    }
-
-    public function updateSupplier(Request $request, Supplier $supplier, ActivityLogger $logger): JsonResponse
-    {
-        $supplier->fill($this->supplierData($request, false))->save();
-        $logger->log('SUPPLIER_UPDATED', 'Supplier Updated', 'system', 'suppliers', (string) $supplier->id, "Supplier {$supplier->name} updated.");
-
-        return $this->showSupplier($supplier);
-    }
-
     // ------------------------------------------------------------------ helpers
 
     private function usageRules(): array
     {
         return [
             'usageDate' => ['required', 'date_format:Y-m-d'],
-            'reason' => ['required', Rule::in(StockUsage::REASONS)],
+            'reasonId' => ['required', 'integer'],
             'bookingId' => ['nullable', 'string', 'max:64'],
+            'customerId' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'requestId' => ['nullable', 'uuid'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
@@ -218,37 +179,12 @@ class StockTransactionController extends Controller
         ];
     }
 
-    private function supplierData(Request $request, bool $creating): array
-    {
-        $d = $request->validate([
-            'name' => [$creating ? 'required' : 'sometimes', 'string', 'max:255'],
-            'contactPerson' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'phone' => ['sometimes', 'nullable', 'string', 'max:20'],
-            'email' => ['sometimes', 'nullable', 'email', 'max:255'],
-            'address' => ['sometimes', 'nullable', 'string', 'max:500'],
-            'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
-            'isActive' => ['sometimes', 'boolean'],
-        ]);
-        $out = [];
-        foreach (['name' => 'name', 'contactPerson' => 'contact_person', 'email' => 'email', 'address' => 'address', 'notes' => 'notes', 'isActive' => 'is_active'] as $k => $col) {
-            if (array_key_exists($k, $d)) {
-                $out[$col] = is_string($d[$k]) ? (trim($d[$k]) ?: null) : $d[$k];
-            }
-        }
-        if (array_key_exists('phone', $d)) {
-            $out['phone'] = filled($d['phone']) ? ContactInput::phone($d['phone']) : null;
-        }
-
-        return $out;
-    }
-
     public static function purchase(StockPurchase $p): array
     {
         return [
             'id' => $p->id,
             'reference' => $p->reference,
             'purchaseDate' => $p->purchase_date->toDateString(),
-            'supplier' => $p->supplier ? ['id' => $p->supplier->id, 'name' => $p->supplier->name] : null,
             'totalCost' => $p->total_cost,
             'paymentMethod' => $p->payment_method,
             'notes' => $p->notes,
@@ -265,12 +201,14 @@ class StockTransactionController extends Controller
     {
         return array_filter([
             'id' => $u->id,
-            'product' => ['id' => $u->product_id, 'name' => $u->product?->name, 'sku' => $u->product?->sku, 'unit' => $u->product?->unit?->name],
+            'product' => ['id' => $u->product_id, 'name' => $u->product?->name, 'unit' => $u->product?->unit?->name],
             'quantity' => $u->quantity,
-            'employee' => $u->employee ? ['id' => $u->employee->id, 'name' => $u->employee->full_name, 'roleLabel' => $u->employee->roleLabel()] : null,
+            // names as recorded (they stay the same if the person is renamed later)
+            'employee' => $u->employee_id ? ['id' => $u->employee_id, 'name' => $u->employee_name ?? $u->employee?->full_name, 'roleLabel' => $u->employee?->roleLabel()] : null,
+            'customer' => $u->customer_id ? ['id' => $u->customer_id, 'name' => $u->customer_name ?? $u->customer?->full_name] : null,
             'booking' => $u->booking ? ['id' => $u->booking->id, 'code' => $u->booking->booking_code, 'customerName' => $u->booking->customer_name] : null,
-            'reason' => $u->reason,
-            'reasonLabel' => StockUsage::REASON_LABELS[$u->reason],
+            'reason' => $u->reason ? ['id' => $u->reason->id, 'name' => $u->reason->name, 'movementType' => $u->reason->movement_type] : null,
+            'reasonLabel' => $u->reason?->name ?? '—',
             'usageDate' => $u->usage_date->toDateString(),
             'notes' => $u->notes,
             'status' => $u->status,
@@ -281,23 +219,5 @@ class StockTransactionController extends Controller
             'rejectionReason' => $u->rejection_reason,
             'createdAt' => $u->created_at?->toIso8601ZuluString(),
         ], fn ($v, $k) => ! ($forEmployee && $k === 'value'), ARRAY_FILTER_USE_BOTH);
-    }
-
-    public static function supplier(Supplier $s): array
-    {
-        return [
-            'id' => $s->id,
-            'name' => $s->name,
-            'contactPerson' => $s->contact_person,
-            'phone' => $s->phone,
-            'email' => $s->email,
-            'address' => $s->address,
-            'notes' => $s->notes,
-            'isActive' => $s->is_active,
-            'purchasesCount' => (int) ($s->purchases_count ?? 0),
-            'productsCount' => (int) ($s->products_count ?? 0),
-            'totalPurchased' => round((float) ($s->purchases_sum_total_cost ?? 0), 2),
-            'lastPurchaseDate' => $s->purchases_max_purchase_date ? substr((string) $s->purchases_max_purchase_date, 0, 10) : null,
-        ];
     }
 }

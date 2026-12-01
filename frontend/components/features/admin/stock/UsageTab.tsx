@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ClipboardList, Plus, Trash2, X } from 'lucide-react';
+import { Check, ClipboardList, ListChecks, Plus, Trash2, X } from 'lucide-react';
+import { BookingPicker, CustomerPicker } from './pickers';
+import CustomerUsageDialog from './CustomerUsageDialog';
 import { notifyDataChanged } from '@/lib/api-client';
-import { addisToday, newRequestId, Product, qty, StockMeta, stockApi, Usage, UsageStatus } from '@/lib/stock';
+import { addisToday, BookingOption, CustomerOption, newRequestId, Product, qty, REASON_TYPE_LABEL, ReasonMovementType, StockMeta, stockApi, Usage, UsageStatus } from '@/lib/stock';
 import { birr, dateLabel } from '@/lib/employees';
 import { cardClass, ConfirmDialog, Dialog, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
 import { EmptyState } from '../portal/parts';
@@ -24,14 +26,17 @@ export default function UsageTab({ meta, onToast }: { meta: StockMeta | null; on
   const [rejecting, setRejecting] = useState<Usage | null>(null);
   const [approving, setApproving] = useState<Usage | null>(null);
   const [busy, setBusy] = useState(false);
+  const [managingReasons, setManagingReasons] = useState(false);
+  const [customer, setCustomer] = useState<{ id: number; name: string } | null>(null);
+  const [historyFor, setHistoryFor] = useState<number | null>(null);
 
   useEffect(() => {
     let alive = true;
-    stockApi.usages({ status, employeeId, reason, from, to, page })
+    stockApi.usages({ status, employeeId, customerId: customer?.id, reasonId: reason, from, to, page })
       .then((r) => { if (!alive) return; setRows((prev) => (page === 1 ? r.data : [...(prev ?? []), ...r.data])); setInfo(r.meta); setError(''); })
       .catch((err) => alive && setError(err instanceof Error ? err.message : 'Could not load usage.'));
     return () => { alive = false; };
-  }, [status, employeeId, reason, from, to, page, reloadKey]);
+  }, [status, employeeId, customer, reason, from, to, page, reloadKey]);
 
   const refresh = () => { setPage(1); setReloadKey((k) => k + 1); notifyDataChanged(); };
   const filter = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(1); };
@@ -66,11 +71,14 @@ export default function UsageTab({ meta, onToast }: { meta: StockMeta | null; on
         </select>
         <select className={`${inputClass} w-auto`} value={reason} onChange={(e) => filter(setReason)(e.target.value)} aria-label="Reason">
           <option value="">All reasons</option>
-          {meta?.reasons.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+          {meta?.reasons.map((r) => <option key={r.id} value={r.id}>{r.name}{r.isActive ? '' : ' (off)'}</option>)}
         </select>
+        <div className="w-56"><CustomerPicker value={customer} onChange={(c) => { setCustomer(c ? { id: c.id, name: c.name } : null); setPage(1); }} /></div>
+        {customer && <button type="button" className={plainButton} onClick={() => setHistoryFor(customer.id)}>Products used for {customer.name.split(' ')[0]}</button>}
         <input type="date" className={`${inputClass} w-auto`} value={from} onChange={(e) => filter(setFrom)(e.target.value)} aria-label="From" />
         <input type="date" className={`${inputClass} w-auto`} value={to} onChange={(e) => filter(setTo)(e.target.value)} aria-label="To" />
         <span className="flex-1" />
+        <button type="button" className={plainButton} onClick={() => setManagingReasons(true)} disabled={!meta}><ListChecks className="w-4 h-4" /> Manage reasons</button>
         <button type="button" className={goldButton} onClick={() => setRecording(true)} disabled={!meta}><Plus className="w-4 h-4" /> Record usage</button>
       </div>
 
@@ -82,7 +90,7 @@ export default function UsageTab({ meta, onToast }: { meta: StockMeta | null; on
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider">
-                <tr><th className="text-left py-2.5 px-4">Date</th><th className="text-left py-2.5 px-4">Product</th><th className="text-right py-2.5 px-4">Qty</th><th className="text-left py-2.5 px-4">Reason</th><th className="text-left py-2.5 px-4">Employee</th><th className="text-left py-2.5 px-4">Booking</th><th className="text-right py-2.5 px-4">Value</th><th className="text-left py-2.5 px-4">Status</th><th className="py-2.5 px-4" /></tr>
+                <tr><th className="text-left py-2.5 px-4">Date</th><th className="text-left py-2.5 px-4">Product</th><th className="text-right py-2.5 px-4">Qty</th><th className="text-left py-2.5 px-4">Reason</th><th className="text-left py-2.5 px-4">Employee</th><th className="text-left py-2.5 px-4">Bride / customer</th><th className="text-left py-2.5 px-4">Booking</th><th className="text-right py-2.5 px-4">Value</th><th className="text-left py-2.5 px-4">Status</th><th className="py-2.5 px-4" /></tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {rows.map((u) => (
@@ -91,8 +99,9 @@ export default function UsageTab({ meta, onToast }: { meta: StockMeta | null; on
                     <td className="py-2.5 px-4 font-semibold">{u.product.name}{u.notes && <div className="font-normal text-[var(--text-muted)] max-w-56 truncate" title={u.notes}>{u.notes}</div>}</td>
                     <td className="py-2.5 px-4 text-right font-mono tabular-nums">{qty(u.quantity)} {u.product.unit}</td>
                     <td className="py-2.5 px-4">{u.reasonLabel}</td>
-                    <td className="py-2.5 px-4">{u.employee ? <>{u.employee.name}<div className="text-[var(--text-muted)]">{u.employee.roleLabel}</div></> : '—'}</td>
-                    <td className="py-2.5 px-4">{u.booking ? <>{u.booking.code}<div className="text-[var(--text-muted)]">{u.booking.customerName}</div></> : '—'}</td>
+                    <td className="py-2.5 px-4">{u.employee ? <>{u.employee.name}<div className="text-[var(--text-muted)]">{u.employee.roleLabel}</div></> : '—'}<div className="text-[10px] text-[var(--text-muted)]">recorded by {u.reportedBy}</div></td>
+                    <td className="py-2.5 px-4">{u.customer ? <button type="button" className="font-semibold text-[var(--gold-text)] hover:underline text-left" onClick={() => setHistoryFor(u.customer!.id)} title="Products used for this customer">{u.customer.name}</button> : '—'}</td>
+                    <td className="py-2.5 px-4 font-mono">{u.booking?.code ?? '—'}</td>
                     <td className="py-2.5 px-4 text-right font-mono tabular-nums">{u.value != null ? birr(u.value) : '—'}</td>
                     <td className="py-2.5 px-4">
                       <UsageStatusPill status={u.status} />
@@ -126,6 +135,8 @@ export default function UsageTab({ meta, onToast }: { meta: StockMeta | null; on
           onCancel={() => setApproving(null)}
         />
       )}
+      {historyFor !== null && <CustomerUsageDialog customerId={historyFor} onClose={() => setHistoryFor(null)} />}
+      {managingReasons && meta && <ReasonsDialog meta={meta} onClose={() => setManagingReasons(false)} onChanged={() => notifyDataChanged()} />}
       {rejecting && <RejectDialog usage={rejecting} onClose={() => setRejecting(null)} onDone={() => { setRejecting(null); refresh(); onToast('Report rejected; the employee was notified.'); }} />}
     </div>
   );
@@ -169,9 +180,13 @@ function UsageForm({ meta, onClose, onSaved }: { meta: StockMeta; onClose: () =>
   const [requestId] = useState(newRequestId);
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [employeeId, setEmployeeId] = useState('');
-  const [reason, setReason] = useState(meta.reasons[0]?.value ?? 'general');
+  const activeReasons = meta.reasons.filter((r) => r.isActive);
+  const [reason, setReason] = useState(String(activeReasons[0]?.id ?? ''));
   const [date, setDate] = useState(addisToday());
-  const [bookingCode, setBookingCode] = useState('');
+  const [booking, setBooking] = useState<BookingOption | null>(null);
+  const [customer, setCustomer] = useState<{ id: number; name: string } | null>(null);
+  const reasonRow = activeReasons.find((r) => String(r.id) === reason);
+  const needsCustomer = Boolean(reasonRow?.requiresCustomer);
   const [notes, setNotes] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -191,6 +206,8 @@ function UsageForm({ meta, onClose, onSaved }: { meta: StockMeta; onClose: () =>
       if (n > l.product!.quantity) return setError(`Only ${qty(l.product!.quantity)} of ${l.product!.name} in stock.`);
     }
     if (date > addisToday()) return setError('The date cannot be in the future.');
+    if (needsCustomer && !employeeId) return setError(`Choose the employee who used the products for ${reasonRow?.name}.`);
+    if (needsCustomer && !customer) return setError(`Choose the bride/customer who received the ${reasonRow?.name}.`);
     setConfirming(true);
   };
 
@@ -198,8 +215,9 @@ function UsageForm({ meta, onClose, onSaved }: { meta: StockMeta; onClose: () =>
     setSaving(true);
     try {
       await stockApi.createUsage({
-        requestId, reason, usageDate: date, notes: notes.trim() || null, employeeId: employeeId ? Number(employeeId) : null,
-        bookingId: bookingCode.trim() || null,
+        requestId, reasonId: Number(reason), usageDate: date, notes: notes.trim() || null, employeeId: employeeId ? Number(employeeId) : null,
+        bookingId: booking?.id ?? null,
+        customerId: customer?.id ?? null,
         items: filled.map((l) => ({ productId: l.product!.id, quantity: Number(l.quantity) }))
       });
       onSaved(filled.length);
@@ -213,25 +231,7 @@ function UsageForm({ meta, onClose, onSaved }: { meta: StockMeta; onClose: () =>
   return (
     <Dialog title="Record stock usage" subtitle="Stock goes down at once. Quantities can never drop below zero." onClose={onClose} labelledBy="usage-form-title" wide>
       <form onSubmit={check} className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className={labelClass} htmlFor="us-reason">Reason</label>
-            <select id="us-reason" className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)}>
-              {meta.reasons.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="us-emp">Employee responsible (optional)</label>
-            <select id="us-emp" className={inputClass} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-              <option value="">—</option>
-              {meta.employees.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.roleLabel}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="us-date">Date used</label>
-            <input id="us-date" type="date" max={addisToday()} className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
-        </div>
+        {/* 1–2. Products and quantities */}
         {lines.map((l, n) => (
           <div key={l.key} className="grid grid-cols-12 gap-2 items-end">
             <div className="col-span-8 sm:col-span-9">
@@ -239,7 +239,7 @@ function UsageForm({ meta, onClose, onSaved }: { meta: StockMeta; onClose: () =>
               <ProductPicker value={l.product} onChange={(p) => update(l.key, { product: p })} />
             </div>
             <div className="col-span-3 sm:col-span-2">
-              <label className={labelClass} htmlFor={`uq-${l.key}`}>Qty{l.product?.unit ? ` (${l.product.unit.abbreviation ?? l.product.unit.name})` : ''}</label>
+              <label className={labelClass} htmlFor={`uq-${l.key}`}>Qty used{l.product?.unit ? ` (${l.product.unit.abbreviation ?? l.product.unit.name})` : ''}</label>
               <input id={`uq-${l.key}`} type="number" min={0} step={l.product?.unit?.allowsDecimals ? '0.001' : '1'} className={`${inputClass} font-mono`} value={l.quantity} onChange={(e) => update(l.key, { quantity: e.target.value })} />
             </div>
             <div className="col-span-1 pb-2">
@@ -248,16 +248,44 @@ function UsageForm({ meta, onClose, onSaved }: { meta: StockMeta; onClose: () =>
           </div>
         ))}
         <button type="button" className={plainButton} onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus className="w-4 h-4" /> Add another product</button>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* 3. Who used it */}
           <div>
-            <label className={labelClass} htmlFor="us-booking">Related booking code (optional)</label>
-            <input id="us-booking" className={`${inputClass} font-mono`} maxLength={64} value={bookingCode} onChange={(e) => setBookingCode(e.target.value)} placeholder="HAWI-2026-0001" />
+            <label className={labelClass} htmlFor="us-emp">Employee who used it {needsCustomer ? <span className="text-red-600">*</span> : '(optional)'}</label>
+            <select id="us-emp" className={inputClass} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+              <option value="">—</option>
+              {meta.employees.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.roleLabel}</option>)}
+            </select>
+          </div>
+          {/* 4. For which bride/customer (and booking) */}
+          <div>
+            <span className={labelClass}>Bride / customer {needsCustomer ? <span className="text-red-600">*</span> : '(optional)'}</span>
+            <CustomerPicker value={customer} onChange={(c: CustomerOption | null) => { setCustomer(c ? { id: c.id, name: c.name } : null); if (!c || (booking && booking.customerId !== c.id)) setBooking(null); }} />
+          </div>
+          <div>
+            <span className={labelClass}>Related booking (optional)</span>
+            <BookingPicker value={booking} customerId={customer?.id} onChange={(b) => { setBooking(b); if (b?.customerId) setCustomer({ id: b.customerId, name: b.customerName }); }} />
+          </div>
+          {/* 5. Why, and when */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass} htmlFor="us-reason">Reason</label>
+              <select id="us-reason" className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)}>
+                {activeReasons.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelClass} htmlFor="us-date">Date used</label>
+              <input id="us-date" type="date" max={addisToday()} className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
           </div>
           <div className="sm:col-span-2">
             <label className={labelClass} htmlFor="us-notes">Notes (optional)</label>
             <input id="us-notes" className={inputClass} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
+        {needsCustomer && <p className="text-[11px] text-[var(--text-muted)]">{reasonRow?.name} is a service: the employee and the bride/customer are required.</p>}
         <ErrorBox message={error} />
         <div className="flex justify-end gap-2">
           <button type="button" className={plainButton} onClick={onClose} disabled={saving}>Cancel</button>
@@ -267,13 +295,82 @@ function UsageForm({ meta, onClose, onSaved }: { meta: StockMeta; onClose: () =>
       {confirming && (
         <ConfirmDialog
           title="Record this usage?"
-          message={<p>{filled.map((l) => `${qty(Number(l.quantity))} × ${l.product!.name}`).join(', ')} — {meta.reasons.find((r) => r.value === reason)?.label}{employeeId ? `, ${meta.employees.find((e) => String(e.id) === employeeId)?.name}` : ''}.</p>}
+          message={<p>{filled.map((l) => `${qty(Number(l.quantity))} × ${l.product!.name}`).join(', ')} — {meta.reasons.find((r) => String(r.id) === reason)?.name}{employeeId ? `, used by ${meta.employees.find((e) => String(e.id) === employeeId)?.name}` : ''}{customer ? ` for ${customer.name}` : ''}{booking ? ` (${booking.code})` : ''}.</p>}
           confirmLabel="Record usage"
           busy={saving}
           onConfirm={save}
           onCancel={() => setConfirming(false)}
         />
       )}
+    </Dialog>
+  );
+}
+
+/** Usage reasons: add, rename, change what they mean for stock, switch off. */
+function ReasonsDialog({ meta, onClose, onChanged }: { meta: StockMeta; onClose: () => void; onChanged: () => void }) {
+  const [name, setName] = useState('');
+  const [type, setType] = useState<ReasonMovementType>('usage');
+  const [needsCustomer, setNeedsCustomer] = useState(false);
+  const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError('');
+    try {
+      await fn();
+      onChanged();
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title="Usage reasons" subtitle="Reasons appear on the usage forms. Switched-off reasons stay on old records." onClose={onClose} labelledBy="reasons-title" wide>
+      <ErrorBox message={error} />
+      <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => { e.preventDefault(); if (name.trim() && (await run(() => stockApi.createReason({ name: name.trim(), movementType: type, requiresCustomer: needsCustomer })))) setName(''); }}>
+        <div className="flex-1 min-w-48">
+          <label className={labelClass} htmlFor="rs-name">New reason</label>
+          <input id="rs-name" className={inputClass} maxLength={100} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Bridal trial" />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="rs-type">Counts as</label>
+          <select id="rs-type" className={inputClass} value={type} onChange={(e) => setType(e.target.value as ReasonMovementType)}>
+            {(Object.keys(REASON_TYPE_LABEL) as ReasonMovementType[]).map((t) => <option key={t} value={t}>{REASON_TYPE_LABEL[t]}</option>)}
+          </select>
+        </div>
+        <label className="inline-flex items-center gap-1.5 text-xs pb-2"><input type="checkbox" checked={needsCustomer} onChange={(e) => setNeedsCustomer(e.target.checked)} /> Needs bride/customer</label>
+        <button type="submit" className={goldButton} disabled={busy || !name.trim()}><Plus className="w-4 h-4" /> Add</button>
+      </form>
+      <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
+        {meta.reasons.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+            {editing?.id === r.id ? (
+              <form className="flex gap-2 flex-1" onSubmit={async (e) => { e.preventDefault(); if (await run(() => stockApi.updateReason(r.id, { name: editing.name.trim() }))) setEditing(null); }}>
+                <input className={inputClass} value={editing.name} maxLength={100} onChange={(e) => setEditing({ id: r.id, name: e.target.value })} aria-label="Reason name" autoFocus />
+                <button type="submit" className={plainButton} disabled={busy}>Save</button>
+              </form>
+            ) : (
+              <span className={r.isActive ? 'font-semibold' : 'text-[var(--text-muted)] line-through'}>{r.name}</span>
+            )}
+            <span className="flex items-center gap-2">
+              <select className={`${inputClass} w-auto py-1`} value={r.movementType} disabled={busy} onChange={(e) => void run(() => stockApi.updateReason(r.id, { movementType: e.target.value as ReasonMovementType }))} aria-label={`What ${r.name} counts as`}>
+                {(Object.keys(REASON_TYPE_LABEL) as ReasonMovementType[]).map((t) => <option key={t} value={t}>{REASON_TYPE_LABEL[t]}</option>)}
+              </select>
+              <label className="inline-flex items-center gap-1 text-[11px]" title="The employee and the bride/customer are required for this reason">
+                <input type="checkbox" checked={r.requiresCustomer} disabled={busy} onChange={(e) => void run(() => stockApi.updateReason(r.id, { requiresCustomer: e.target.checked }))} /> Needs customer
+              </label>
+              {editing?.id !== r.id && <button type="button" className="text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text)]" onClick={() => setEditing({ id: r.id, name: r.name })}>Rename</button>}
+              <button type="button" className="text-[11px] font-semibold text-[var(--gold-text)]" disabled={busy} onClick={() => void run(() => stockApi.updateReason(r.id, { isActive: !r.isActive }))}>{r.isActive ? 'Switch off' : 'Switch on'}</button>
+            </span>
+          </li>
+        ))}
+      </ul>
     </Dialog>
   );
 }

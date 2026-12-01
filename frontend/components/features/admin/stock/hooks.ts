@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DATA_CHANGED_EVENT } from '@/lib/api-client';
 import { StockMeta, stockApi } from '@/lib/stock';
 
-/** Categories, units, suppliers, employees and usage reasons for the forms; reloads after saves. */
+/** Categories, units, employees and usage reasons for the forms; reloads after saves. */
 export function useStockMeta() {
   const [meta, setMeta] = useState<StockMeta | null>(null);
   const load = useCallback(() => stockApi.meta().then(setMeta).catch(() => undefined), []);

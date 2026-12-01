@@ -7,12 +7,14 @@ import { birr, dateLabel, monthLabel } from '@/lib/employees';
 import { cardClass, ErrorBox, plainButton, SalaryStatusPill, Spinner } from '../employees/ui';
 import { AssignmentPill, EmptyState, NotificationItem, PageHeader, StatCard } from './parts';
 
-/** Dashboard for camera men, makeup artists and cleaners. Every figure is counted by the server. */
-export default function EmployeeDashboard({ onNavigate, onOpenNotification, onToast, refreshKey = 0 }: {
+/** Dashboard for camera men, makeup artists, cleaners and stock managers. Every figure is counted by the server. */
+export default function EmployeeDashboard({ onNavigate, onOpenNotification, onToast, refreshKey = 0, children }: {
   onNavigate: (tab: 'work' | 'notifications' | 'salary', assignmentId?: number) => void;
   onOpenNotification: (n: StudioNotification) => void;
   onToast?: (message: string) => void;
   refreshKey?: number;
+  /** Job-specific block under the greeting (the stock overview for stock managers). */
+  children?: React.ReactNode;
 }) {
   const [data, setData] = useState<MyDashboard | null>(null);
   const [error, setError] = useState('');
@@ -41,8 +43,9 @@ export default function EmployeeDashboard({ onNavigate, onOpenNotification, onTo
       <PageHeader
         title={`${greeting}${e ? `, ${e.fullName.split(' ')[0]}` : ''}`}
         subtitle={e ? `${e.roleLabel} · ${e.employeeCode}` : undefined}
-        actions={e ? <button type="button" className={plainButton} onClick={() => setReporting(true)}><PackageMinus className="w-4 h-4" /> Report products used</button> : undefined}
+        actions={e && e.role !== 'stock_manager' ? <button type="button" className={plainButton} onClick={() => setReporting(true)}><PackageMinus className="w-4 h-4" /> Report products used</button> : undefined}
       />
+      {children}
       {reporting && <ReportStockUsageDialog job={e?.role ?? null} onClose={() => setReporting(false)} onSent={(m) => { setReporting(false); onToast?.(m); }} />}
 
       {work && (

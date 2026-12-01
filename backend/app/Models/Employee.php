@@ -8,13 +8,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Employee extends Model
 {
-    public const ROLES = ['camera_man', 'makeup_artist', 'receptionist', 'cleaner'];
+    public const ROLES = ['camera_man', 'makeup_artist', 'receptionist', 'cleaner', 'stock_manager'];
 
     public const ROLE_LABELS = [
         'camera_man' => 'Camera Man',
         'makeup_artist' => 'Makeup Artist',
         'receptionist' => 'Receptionist',
         'cleaner' => 'Cleaner',
+        'stock_manager' => 'Stock Manager',
     ];
 
     public const STATUSES = ['active', 'inactive', 'suspended'];
@@ -54,10 +55,17 @@ class Employee extends Model
         return in_array($this->role, self::ASSIGNABLE_ROLES, true);
     }
 
-    /** Login role for a job: receptionists work with customers, bookings and payments; everyone else is staff. */
+    /**
+     * Login role for a job: receptionists work with customers, bookings and payments; stock managers run
+     * Stock Management; everyone else is staff (own work, notifications and salary).
+     */
     public static function userRoleFor(string $role): string
     {
-        return $role === 'receptionist' ? User::ROLE_RECEPTIONIST : User::ROLE_STAFF;
+        return match ($role) {
+            'receptionist' => User::ROLE_RECEPTIONIST,
+            'stock_manager' => User::ROLE_STOCK_MANAGER,
+            default => User::ROLE_STAFF,
+        };
     }
 
     public function roleLabel(): string

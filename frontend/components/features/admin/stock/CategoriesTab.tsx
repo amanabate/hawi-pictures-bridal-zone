@@ -1,0 +1,710 @@
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Boxes, FolderOpen, Pencil, Plus, Ruler, Search, SlidersHorizontal } from 'lucide-react';
+import { notifyDataChanged } from '@/lib/api-client';
+import { addisToday, ADJUSTMENTS, Category, Product, ProductDetail, qty, StockMeta, StockStatus, stockApi } from '@/lib/stock';
+import { birr, dateLabel } from '@/lib/employees';
+import { cardClass, ConfirmDialog, Dialog, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
+import { EmptyState } from '../portal/parts';
+import { MovementPill, QtyChange, StockPill } from './parts';
+import { tabButton } from './hooks';
+
+type Open = { kind: 'category'; id: number } | { kind: 'all' } | null;
+
+/**
+ * Stock Management → Categories. Categories as cards; open one to see its products and add a
+ * New Product, which is filed in that category automatically.
+ */
+export default function CategoriesTab({ meta, focusProductId, onFocusDone, onToast, productsOnly = false }: {
+  meta: StockMeta | null;
+  focusProductId: number | null;
+  /** Called when the product opened from elsewhere (Overview, History) is closed. */
+  onFocusDone?: () => void;
+  onToast: (m: string) => void;
+  /** Products section: every product, with New Product (choose the category in the form). */
+  productsOnly?: boolean;
+}) {
+  const [categories, setCategories] = useState<Category[] | null>(null);
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const [open, setOpen] = useState<Open>(productsOnly ? { kind: 'all' } : null);
+  const [editingCategory, setEditingCategory] = useState<Category | 'new' | null>(null);
+  const [managingUnits, setManagingUnits] = useState(false);
+  const [focusId, setFocusId] = useState<number | null>(focusProductId);
+
+  useEffect(() => {
+    let alive = true;
+    stockApi.categories().then((c) => { if (alive) { setCategories(c); setError(''); } })
+      .catch((err) => alive && setError(err instanceof Error ? err.message : 'Could not load categories.'));
+    return () => { alive = false; };
+  }, [reloadKey]);
+
+  const reload = () => { setReloadKey((k) => k + 1); notifyDataChanged(); };
+  const current = open?.kind === 'category' ? categories?.find((c) => c.id === open.id) ?? null : null;
+
+  if (open && categories && (open.kind === 'all' || current)) {
+    return (
+      <>
+        <CategoryProducts
+          category={current}
+          categories={categories}
+          meta={meta}
+          onBack={productsOnly ? undefined : () => setOpen(null)}
+          onEditCategory={(c) => setEditingCategory(c)}
+          onChanged={(m) => { reload(); if (m) onToast(m); }}
+        />
+        {focusId !== null && <ProductDetailDialog id={focusId} meta={meta} onClose={() => { setFocusId(null); onFocusDone?.(); }} onChanged={(m) => { reload(); onToast(m); }} />}
+        {editingCategory && editingCategory !== 'new' && (
+          <CategoryForm existing={editingCategory} onClose={() => setEditingCategory(null)} onSaved={(c) => { setEditingCategory(null); reload(); onToast(`${c.name} saved.`); }} />
+        )}
+      </>
+    );
+  }
+
+  const totals = (categories ?? []).reduce((t, c) => ({ products: t.products + c.activeProducts, value: t.value + c.value, out: t.out + c.outOfStock }), { products: 0, value: 0, out: 0 });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-xs text-[var(--text-muted)] flex-1 min-w-48">Open a category to see its products and add new ones.</p>
+        <button type="button" className={plainButton} onClick={() => setManagingUnits(true)}><Ruler className="w-4 h-4" /> Units</button>
+        <button type="button" className={goldButton} onClick={() => setEditingCategory('new')}><Plus className="w-4 h-4" /> New category</button>
+      </div>
+      <ErrorBox message={error} />
+      {!categories ? <Spinner /> : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          <button type="button" onClick={() => setOpen({ kind: 'all' })} className={`${cardClass} p-4 text-left hover:border-[var(--gold)]/50 transition-colors`}>
+            <div className="flex items-center gap-2 font-serif font-bold text-[var(--text)]"><Boxes className="w-4 h-4 text-[var(--gold)]" /> All products</div>
+            <p className="text-xs text-[var(--text-muted)] mt-1">Search every product in every category</p>
+            <p className="text-xs mt-3"><strong>{totals.products}</strong> product{totals.products === 1 ? '' : 's'} · {birr(totals.value)}{totals.out ? ` · ${totals.out} out of stock` : ''}</p>
+          </button>
+          {categories.map((c) => (
+            <div key={c.id} className={`${cardClass} p-4 flex flex-col gap-2 ${c.isActive ? '' : 'opacity-70'}`}>
+              <button type="button" onClick={() => setOpen({ kind: 'category', id: c.id })} className="text-left flex-1 group">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="flex items-center gap-2 font-serif font-bold text-[var(--text)] group-hover:text-[var(--gold-text)]"><FolderOpen className="w-4 h-4 text-[var(--gold)] shrink-0" /> {c.name}</span>
+                  {!c.isActive && <span className="px-2 py-0.5 rounded-full border border-[var(--border)] text-[10px] font-bold text-[var(--text-muted)] shrink-0">Switched off</span>}
+                </div>
+                {c.description && <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">{c.description}</p>}
+                <p className="text-xs mt-3">
+                  <strong>{c.activeProducts}</strong> product{c.activeProducts === 1 ? '' : 's'} · {birr(c.value)}
+                  {c.outOfStock > 0 && <span className="text-red-600 dark:text-red-400"> · {c.outOfStock} out of stock</span>}
+                </p>
+              </button>
+              <div className="flex gap-2 pt-1 border-t border-[var(--border)]">
+                <button type="button" className="text-[11px] font-semibold text-[var(--gold-text)] pt-2" onClick={() => setOpen({ kind: 'category', id: c.id })}>Open</button>
+                <button type="button" className="text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text)] pt-2" onClick={() => setEditingCategory(c)}>Edit</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {categories && categories.length === 0 && <div className={cardClass}><EmptyState icon={FolderOpen} title="No categories yet" hint="Create your first category, then add products to it." /></div>}
+
+      {editingCategory && (
+        <CategoryForm
+          existing={editingCategory === 'new' ? null : editingCategory}
+          onClose={() => setEditingCategory(null)}
+          onSaved={(c, created) => {
+            setEditingCategory(null);
+            reload();
+            onToast(created ? `Category ${c.name} created.` : `${c.name} saved.`);
+            if (created) setOpen({ kind: 'category', id: c.id });
+          }}
+        />
+      )}
+      {managingUnits && meta && <UnitsDialog meta={meta} onClose={() => setManagingUnits(false)} onChanged={() => notifyDataChanged()} />}
+      {focusId !== null && <ProductDetailDialog id={focusId} meta={meta} onClose={() => { setFocusId(null); onFocusDone?.(); }} onChanged={(m) => { reload(); onToast(m); }} />}
+    </div>
+  );
+}
+
+function CategoryForm({ existing, onClose, onSaved }: { existing: Category | null; onClose: () => void; onSaved: (c: Category, created: boolean) => void }) {
+  const [name, setName] = useState(existing?.name ?? '');
+  const [description, setDescription] = useState(existing?.description ?? '');
+  const [active, setActive] = useState(existing?.isActive ?? true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!name.trim()) return setError('Enter the category name.');
+    setSaving(true);
+    try {
+      const body = { name: name.trim(), description: description.trim() || null };
+      onSaved(existing ? await stockApi.updateCategory(existing.id, { ...body, isActive: active }) : await stockApi.createCategory(body), !existing);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the category.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog title={existing ? `Edit ${existing.name}` : 'New category'} onClose={onClose} labelledBy="category-form-title">
+      <form onSubmit={submit} className="space-y-3">
+        <div>
+          <label className={labelClass} htmlFor="cf-name">Category name</label>
+          <input id="cf-name" className={inputClass} maxLength={100} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Makeup Products" autoFocus />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="cf-desc">Description (optional)</label>
+          <input id="cf-desc" className={inputClass} maxLength={255} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </div>
+        {existing && (
+          <label className="flex items-start gap-2 text-xs">
+            <input type="checkbox" className="mt-0.5" checked={active} onChange={(e) => setActive(e.target.checked)} />
+            <span>Active<span className="block text-[var(--text-muted)]">Switched-off categories keep their products and history but take no new products.</span></span>
+          </label>
+        )}
+        <ErrorBox message={error} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className={plainButton} onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="submit" className={goldButton} disabled={saving}>{saving ? 'Saving…' : existing ? 'Save' : 'Create category'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** One category's products (or all products), with search, stock filter and New Product. */
+function CategoryProducts({ category, categories, meta, onBack, onEditCategory, onChanged }: {
+  category: Category | null;
+  categories: Category[];
+  meta: StockMeta | null;
+  onBack?: () => void;
+  onEditCategory: (c: Category) => void;
+  onChanged: (message?: string) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const [stockStatus, setStockStatus] = useState<StockStatus | ''>('');
+  const [status, setStatus] = useState<'active' | 'inactive' | 'all'>('active');
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<{ rows: Product[]; total: number; lastPage: number } | null>(null);
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const [openId, setOpenId] = useState<number | null>(null);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => { setQuery(search.trim()); setPage(1); }, 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    let alive = true;
+    stockApi.products({ search: query, categoryId: category?.id, stockStatus, status, page, perPage: 25 })
+      .then((r) => { if (alive) { setData({ rows: r.data, total: r.meta.total, lastPage: r.meta.lastPage }); setError(''); } })
+      .catch((err) => alive && setError(err instanceof Error ? err.message : 'Could not load products.'));
+    return () => { alive = false; };
+  }, [category?.id, query, stockStatus, status, page, reloadKey]);
+
+  const changed = (m?: string) => { setReloadKey((k) => k + 1); onChanged(m); };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start gap-3">
+        {onBack && <button type="button" className={plainButton} onClick={onBack} aria-label="Back to categories"><ArrowLeft className="w-4 h-4" /> Categories</button>}
+        <div className="flex-1 min-w-48">
+          <h2 className="font-serif text-xl font-bold text-[var(--text)] flex items-center gap-2">
+            {category ? category.name : 'All products'}
+            {category && !category.isActive && <span className="px-2 py-0.5 rounded-full border border-[var(--border)] text-[10px] font-bold text-[var(--text-muted)]">Switched off</span>}
+          </h2>
+          <p className="text-xs text-[var(--text-muted)]">
+            {category?.description ? `${category.description} · ` : ''}
+            {data ? `${data.total} product${data.total === 1 ? '' : 's'}` : ''}{category ? ` · ${birr(category.value)} in stock` : ''}
+          </p>
+        </div>
+        {category && <button type="button" className={plainButton} onClick={() => onEditCategory(category)}><Pencil className="w-3.5 h-3.5" /> Edit category</button>}
+        {category ? (
+          <button type="button" className={goldButton} onClick={() => setAdding(true)} disabled={!category.isActive || !meta} title={category.isActive ? undefined : 'Switch the category on to add products'}>
+            <Plus className="w-4 h-4" /> New Product
+          </button>
+        ) : (
+          <button type="button" className={goldButton} onClick={() => setAdding(true)} disabled={!meta || !categories.some((c) => c.isActive)}>
+            <Plus className="w-4 h-4" /> New Product
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-48 max-w-sm">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
+          <input className={`${inputClass} pl-9`} placeholder="Search products" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search products" />
+        </div>
+        <div className="flex gap-1 p-1 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]" role="tablist" aria-label="Stock status">
+          {([['', 'All'], ['in_stock', 'In stock'], ['low_stock', 'Low'], ['out_of_stock', 'Out of stock']] as Array<[StockStatus | '', string]>).map(([id, label]) => (
+            <button key={id || 'all'} type="button" role="tab" aria-selected={stockStatus === id} className={tabButton(stockStatus === id)} onClick={() => { setStockStatus(id); setPage(1); }}>{label}</button>
+          ))}
+        </div>
+        <select className={`${inputClass} w-auto`} value={status} onChange={(e) => { setStatus(e.target.value as typeof status); setPage(1); }} aria-label="Product status">
+          <option value="active">Active products</option>
+          <option value="inactive">Deactivated</option>
+          <option value="all">All</option>
+        </select>
+      </div>
+
+      <ErrorBox message={error} />
+      <div className={`${cardClass} overflow-hidden`}>
+        {!data ? <Spinner /> : data.rows.length === 0 ? (
+          <EmptyState icon={Boxes} title={query || stockStatus ? 'No product matches' : 'No products in this category yet'} hint={category ? 'Use New Product to add the first one.' : undefined} />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider">
+                <tr>
+                  <th className="text-left py-2.5 px-4">Product</th>
+                  {!category && <th className="text-left py-2.5 px-4">Category</th>}
+                  <th className="text-right py-2.5 px-4">In stock</th>
+                  <th className="text-left py-2.5 px-4">Status</th>
+                  <th className="text-right py-2.5 px-4">Purchase price</th>
+                  <th className="text-right py-2.5 px-4">Value</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {data.rows.map((p) => (
+                  <tr key={p.id} className="hover:bg-[var(--card-subtle)] cursor-pointer" onClick={() => setOpenId(p.id)}>
+                    <td className="py-2.5 px-4">
+                      <div className="font-semibold text-[var(--text)]">{p.name}{p.status === 'inactive' && <span className="ml-1.5 text-[10px] font-bold text-[var(--text-muted)]">(deactivated)</span>}</div>
+                      {p.description && <div className="text-[var(--text-muted)] max-w-72 truncate">{p.description}</div>}
+                    </td>
+                    {!category && <td className="py-2.5 px-4">{p.category?.name}</td>}
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{qty(p.quantity)} <span className="font-sans font-normal text-[var(--text-muted)]">{p.unit?.abbreviation ?? p.unit?.name}</span></td>
+                    <td className="py-2.5 px-4">
+                      <StockPill status={p.stockStatus} />
+                      {p.alertLevel > 0 && <div className="text-[10px] text-[var(--text-muted)] mt-0.5">low at {qty(p.alertLevel)}{p.lowStockThreshold !== null ? ' (own level)' : ''}</div>}
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums">{birr(p.purchasePrice)}</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums">{birr(p.value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      {data && data.lastPage > 1 && (
+        <div className="flex items-center justify-center gap-2 text-xs">
+          <button type="button" className={plainButton} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button>
+          <span className="text-[var(--text-muted)]">Page {page} of {data.lastPage}</span>
+          <button type="button" className={plainButton} disabled={page >= data.lastPage} onClick={() => setPage((p) => p + 1)}>Next</button>
+        </div>
+      )}
+
+      {adding && meta && (
+        <NewProductForm category={category} categories={categories} meta={meta} onClose={() => setAdding(false)} onSaved={(p) => {
+          setAdding(false);
+          changed(`${p.name} added to ${p.category?.name ?? 'the category'}.`);
+        }} />
+      )}
+      {openId !== null && <ProductDetailDialog id={openId} meta={meta} onClose={() => setOpenId(null)} onChanged={(m) => changed(m)} />}
+    </div>
+  );
+}
+
+/**
+ * New Product: name, unit, purchase price, initial quantity, description. Opened from a category, it goes into
+ * that category; opened from Products, the category is chosen in the form.
+ */
+function NewProductForm({ category, categories, meta, onClose, onSaved }: { category: Category | null; categories: Category[]; meta: StockMeta; onClose: () => void; onSaved: (p: Product) => void }) {
+  const units = meta.units.filter((u) => u.isActive);
+  const activeCategories = categories.filter((c) => c.isActive);
+  const [categoryId, setCategoryId] = useState(String(category?.id ?? activeCategories[0]?.id ?? ''));
+  const [name, setName] = useState('');
+  const [unitId, setUnitId] = useState(String(units[0]?.id ?? ''));
+  const [price, setPrice] = useState('');
+  const [initial, setInitial] = useState('0');
+  const [description, setDescription] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const unit = units.find((u) => String(u.id) === unitId);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!name.trim()) return setError('Enter the product name.');
+    if (!unit) return setError('Choose a unit.');
+    if (price === '' || Number(price) < 0) return setError('Enter the purchase price (0 or more).');
+    const q = Number(initial || 0);
+    if (!(q >= 0)) return setError('The initial quantity cannot be negative.');
+    if (!unit.allowsDecimals && !Number.isInteger(q)) return setError(`${unit.name} are counted in whole numbers.`);
+    setSaving(true);
+    try {
+      onSaved(await stockApi.createProduct({ name: name.trim(), categoryId: Number(categoryId), unitId: unit.id, purchasePrice: Number(price), initialQuantity: q, description: description.trim() || null }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add the product.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog title="New Product" subtitle={category ? `Category: ${category.name}` : undefined} onClose={onClose} labelledBy="new-product-title">
+      <form onSubmit={submit} className="space-y-3">
+        {!category && (
+          <div>
+            <label className={labelClass} htmlFor="np-cat">Category</label>
+            <select id="np-cat" className={inputClass} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              {activeCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+        )}
+        <div>
+          <label className={labelClass} htmlFor="np-name">Product name <span className="text-red-600" aria-hidden="true">*</span></label>
+          <input id="np-name" className={inputClass} maxLength={255} required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Foundation" autoFocus />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className={labelClass} htmlFor="np-unit">Unit</label>
+            <select id="np-unit" className={inputClass} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+              {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="np-price">Purchase price (Birr)</label>
+            <input id="np-price" type="number" min={0} step="0.01" inputMode="decimal" className={`${inputClass} font-mono`} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="np-qty">Initial quantity</label>
+            <input id="np-qty" type="number" min={0} step={unit?.allowsDecimals ? '0.001' : '1'} inputMode="decimal" className={`${inputClass} font-mono`} value={initial} onChange={(e) => setInitial(e.target.value)} />
+          </div>
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="np-desc">Description (optional)</label>
+          <textarea id="np-desc" className={`${inputClass} min-h-16`} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </div>
+        <ErrorBox message={error} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className={plainButton} onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="submit" className={goldButton} disabled={saving}>{saving ? 'Adding…' : 'Add product'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Edit: the same simple fields (the quantity changes only through purchases, usage or a stock correction). */
+function EditProductForm({ product, meta, onClose, onSaved }: { product: Product; meta: StockMeta; onClose: () => void; onSaved: (p: Product) => void }) {
+  const [name, setName] = useState(product.name);
+  const [categoryId, setCategoryId] = useState(String(product.category?.id ?? ''));
+  const [unitId, setUnitId] = useState(String(product.unit?.id ?? ''));
+  const [price, setPrice] = useState(String(product.purchasePrice));
+  const [description, setDescription] = useState(product.description ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!name.trim()) return setError('Enter the product name.');
+    if (price === '' || Number(price) < 0) return setError('Enter the purchase price (0 or more).');
+    setSaving(true);
+    try {
+      onSaved(await stockApi.updateProduct(product.id, { name: name.trim(), categoryId: Number(categoryId), unitId: Number(unitId), purchasePrice: Number(price), description: description.trim() || null }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog title={`Edit ${product.name}`} subtitle="The quantity changes only through purchases, usage or a stock correction." onClose={onClose} labelledBy="edit-product-title">
+      <form onSubmit={submit} className="space-y-3">
+        <div>
+          <label className={labelClass} htmlFor="ep-name">Product name</label>
+          <input id="ep-name" className={inputClass} maxLength={255} value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className={labelClass} htmlFor="ep-cat">Category</label>
+            <select id="ep-cat" className={inputClass} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              {meta.categories.filter((c) => c.isActive || String(c.id) === categoryId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="ep-unit">Unit</label>
+            <select id="ep-unit" className={inputClass} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+              {meta.units.filter((u) => u.isActive || String(u.id) === unitId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="ep-price">Purchase price (Birr)</label>
+            <input id="ep-price" type="number" min={0} step="0.01" className={`${inputClass} font-mono`} value={price} onChange={(e) => setPrice(e.target.value)} />
+          </div>
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="ep-desc">Description (optional)</label>
+          <textarea id="ep-desc" className={`${inputClass} min-h-16`} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </div>
+        <ErrorBox message={error} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className={plainButton} onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="submit" className={goldButton} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function ProductDetailDialog({ id, meta, onClose, onChanged }: { id: number; meta: StockMeta | null; onClose: () => void; onChanged: (message: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [p, setP] = useState<ProductDetail | null>(null);
+  const [error, setError] = useState('');
+  const [adjusting, setAdjusting] = useState(false);
+  const [confirmStatus, setConfirmStatus] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    stockApi.product(id).then(setP).catch((err) => setError(err instanceof Error ? err.message : 'Could not load the product.'));
+  }, [id, reloadKey]);
+
+  const toggleStatus = async () => {
+    if (!p) return;
+    setBusy(true);
+    try {
+      await stockApi.updateProduct(p.id, { status: p.status === 'active' ? 'inactive' : 'active' });
+      setConfirmStatus(false);
+      setReloadKey((k) => k + 1);
+      onChanged(p.status === 'active' ? `${p.name} deactivated. Its history is kept.` : `${p.name} is active again.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title={p?.name ?? 'Product'} subtitle={p ? p.category?.name ?? '' : undefined} onClose={onClose} labelledBy="product-detail-title" wide>
+      <ErrorBox message={error} />
+      {!p ? (!error && <Spinner />) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <StockPill status={p.stockStatus} />
+            {p.status === 'inactive' && <span className="px-2 py-0.5 rounded-full border border-[var(--border)] text-[10px] font-bold text-[var(--text-muted)]">Deactivated</span>}
+            <span className="flex-1" />
+            <button type="button" className={plainButton} onClick={() => setEditing(true)} disabled={!meta}><Pencil className="w-3.5 h-3.5" /> Edit</button>
+            {p.status === 'active' && <button type="button" className={plainButton} onClick={() => setAdjusting(true)}><SlidersHorizontal className="w-3.5 h-3.5" /> Stock correction</button>}
+            <button type="button" className={plainButton} onClick={() => setConfirmStatus(true)}>{p.status === 'active' ? 'Deactivate' : 'Activate'}</button>
+          </div>
+
+          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            {[
+              ['In stock', `${qty(p.quantity)} ${p.unit?.name ?? ''}`],
+              ['Purchase price', birr(p.purchasePrice)],
+              ['Stock value', birr(p.value)],
+              ['Last change', dateLabel(p.updatedAt, true)]
+            ].map(([k, v]) => (
+              <div key={k} className="p-2.5 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
+                <dt className="text-[10px] uppercase tracking-wider font-semibold text-[var(--text-muted)]">{k}</dt>
+                <dd className="font-semibold text-[var(--text)] mt-0.5">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {p.expiryDate && <p className="text-xs text-[var(--text-muted)]">Nearest expiry of the stock on hand (from purchase batches): <strong className="text-[var(--text)]">{dateLabel(p.expiryDate)}</strong></p>}
+          {p.description && <p className="text-xs text-[var(--text-muted)] whitespace-pre-line">{p.description}</p>}
+
+          {adjusting && <AdjustForm product={p} meta={meta} onCancel={() => setAdjusting(false)} onSaved={(m) => { setAdjusting(false); setReloadKey((k) => k + 1); onChanged(m); }} />}
+
+          <h4 className="font-serif font-bold text-[var(--text)]">Stock history</h4>
+          <div className="overflow-x-auto rounded-xl border border-[var(--border)] max-h-72">
+            <table className="w-full text-xs">
+              <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider sticky top-0">
+                <tr><th className="text-left py-2 px-3">When</th><th className="text-left py-2 px-3">Type</th><th className="text-right py-2 px-3">Before</th><th className="text-right py-2 px-3">Change</th><th className="text-right py-2 px-3">After</th><th className="text-left py-2 px-3">By</th><th className="text-left py-2 px-3">Description</th></tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {p.movements.map((m) => (
+                  <tr key={m.id}>
+                    <td className="py-2 px-3 whitespace-nowrap">{dateLabel(m.createdAt, true)}</td>
+                    <td className="py-2 px-3"><MovementPill type={m.type} /></td>
+                    <td className="py-2 px-3 text-right font-mono tabular-nums">{qty(m.quantityBefore)}</td>
+                    <td className="py-2 px-3 text-right"><QtyChange value={m.quantityChange} /></td>
+                    <td className="py-2 px-3 text-right font-mono tabular-nums">{qty(m.quantityAfter)}</td>
+                    <td className="py-2 px-3">{m.user}{m.employee && m.employee !== m.user ? <div className="text-[var(--text-muted)]">for {m.employee}</div> : null}</td>
+                    <td className="py-2 px-3 text-[var(--text-muted)]">{m.description}</td>
+                  </tr>
+                ))}
+                {p.movements.length === 0 && <tr><td colSpan={7} className="py-4 text-center text-[var(--text-muted)]">No movements yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+
+          {p.purchases.length > 0 && (
+            <>
+              <h4 className="font-serif font-bold text-[var(--text)]">Purchases and batches</h4>
+              <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
+                <table className="w-full text-xs">
+                  <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider">
+                    <tr><th className="text-left py-2 px-3">Date</th><th className="text-left py-2 px-3">Invoice</th><th className="text-right py-2 px-3">Qty</th><th className="text-right py-2 px-3">Unit cost</th><th className="text-left py-2 px-3">Batch</th><th className="text-left py-2 px-3">Expiry</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border)]">
+                    {p.purchases.map((i, n) => (
+                      <tr key={n}>
+                        <td className="py-2 px-3 whitespace-nowrap">{dateLabel(i.date)}</td><td className="py-2 px-3 font-mono">{i.reference ?? '—'}</td>
+                        <td className="py-2 px-3 text-right font-mono">{qty(i.quantity)}</td><td className="py-2 px-3 text-right font-mono">{birr(i.unitCost)}</td>
+                        <td className="py-2 px-3">{i.batch ?? '—'}</td><td className="py-2 px-3">{i.expiryDate ? dateLabel(i.expiryDate) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {editing && meta && <EditProductForm product={p} meta={meta} onClose={() => setEditing(false)} onSaved={(saved) => { setEditing(false); setReloadKey((k) => k + 1); onChanged(`${saved.name} saved.`); }} />}
+          {confirmStatus && (
+            <ConfirmDialog
+              title={p.status === 'active' ? `Deactivate ${p.name}?` : `Activate ${p.name}?`}
+              message={p.status === 'active' ? 'It disappears from purchase and usage forms. Its stock history and reports are kept, and you can activate it again later.' : 'It can be bought and used again.'}
+              confirmLabel={p.status === 'active' ? 'Deactivate' : 'Activate'}
+              busy={busy}
+              danger={p.status === 'active'}
+              onConfirm={toggleStatus}
+              onCancel={() => setConfirmStatus(false)}
+            />
+          )}
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+function AdjustForm({ product, meta, onCancel, onSaved }: { product: Product; meta: StockMeta | null; onCancel: () => void; onSaved: (message: string) => void }) {
+  const [type, setType] = useState('damaged');
+  const [counted, setCounted] = useState(String(product.quantity));
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [date, setDate] = useState(addisToday());
+  const [employeeId, setEmployeeId] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const step = product.unit?.allowsDecimals ? '0.001' : '1';
+  const isCount = type === 'count';
+  const change = isCount ? Number(counted) - product.quantity : type === 'increase' ? Number(amount || 0) : -Number(amount || 0);
+  const label = ADJUSTMENTS.find((a) => a.value === type)?.label ?? type;
+  const employeeName = meta?.employees.find((e) => String(e.id) === employeeId)?.name;
+
+  const check = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!reason.trim()) return setError('Give a reason.');
+    if (date > addisToday()) return setError('The date cannot be in the future.');
+    if (isCount && (counted === '' || Number(counted) < 0)) return setError('Enter the counted quantity.');
+    if (!isCount && !(Number(amount) > 0)) return setError('Enter the quantity.');
+    if (change === 0) return setError('Nothing changes: the count matches the stock on record.');
+    if (product.quantity + change < 0) return setError(`Only ${qty(product.quantity)} in stock.`);
+    setConfirming(true);
+  };
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const base = { type, reason: reason.trim(), date, employeeId: employeeId ? Number(employeeId) : null };
+      const m = await stockApi.adjust(product.id, isCount ? { ...base, countedQuantity: Number(counted) } : { ...base, quantity: Number(amount) });
+      onSaved(`${product.name}: ${label} ${m.quantityChange > 0 ? '+' : ''}${qty(m.quantityChange)} → ${qty(m.quantityAfter)} in stock.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save.');
+      setConfirming(false);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={check} className="p-3 rounded-xl border border-[var(--gold)]/40 bg-[var(--gold)]/5 space-y-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+        <div>
+          <label className={labelClass} htmlFor="adj-type">Correction</label>
+          <select id="adj-type" className={inputClass} value={type} onChange={(e) => setType(e.target.value)}>
+            {ADJUSTMENTS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+          </select>
+          <p className="text-[10px] text-[var(--text-muted)] mt-0.5">{ADJUSTMENTS.find((a) => a.value === type)?.hint}</p>
+        </div>
+        {isCount ? (
+          <div>
+            <label className={labelClass} htmlFor="adj-count">Counted quantity ({product.unit?.name})</label>
+            <input id="adj-count" type="number" min={0} step={step} className={`${inputClass} font-mono`} value={counted} onChange={(e) => setCounted(e.target.value)} />
+          </div>
+        ) : (
+          <div>
+            <label className={labelClass} htmlFor="adj-qty">Quantity ({product.unit?.name})</label>
+            <input id="adj-qty" type="number" min={0} step={step} className={`${inputClass} font-mono`} value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </div>
+        )}
+        <div>
+          <label className={labelClass} htmlFor="adj-date">Date</label>
+          <input id="adj-date" type="date" max={addisToday()} className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="adj-emp">Employee responsible</label>
+          <select id="adj-emp" className={inputClass} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+            <option value="">The person recording it</option>
+            {meta?.employees.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.roleLabel}</option>)}
+          </select>
+        </div>
+        <div className="sm:col-span-2">
+          <label className={labelClass} htmlFor="adj-reason">Reason</label>
+          <input id="adj-reason" className={inputClass} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Bottle broke while cleaning" />
+        </div>
+      </div>
+      <p className="text-[11px] text-[var(--text-muted)]">On record: {qty(product.quantity)} → after: {qty(Math.max(0, product.quantity + (Number.isFinite(change) ? change : 0)))} {product.unit?.name}. Saved in the stock history; nothing is overwritten.</p>
+      <ErrorBox message={error} />
+      <div className="flex justify-end gap-2">
+        <button type="button" className={plainButton} onClick={onCancel}>Cancel</button>
+        <button type="submit" className={goldButton}>Review</button>
+      </div>
+      {confirming && (
+        <ConfirmDialog
+          title={`Record: ${label}?`}
+          message={<>{product.name}: <strong>{change > 0 ? '+' : ''}{qty(change)}</strong> ({qty(product.quantity)} → {qty(product.quantity + change)}) on {dateLabel(date)}{employeeName ? `, responsible: ${employeeName}` : ''}. Reason: {reason.trim()}</>}
+          confirmLabel="Record"
+          busy={saving}
+          onConfirm={save}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
+    </form>
+  );
+}
+
+function UnitsDialog({ meta, onClose, onChanged }: { meta: StockMeta; onClose: () => void; onChanged: () => void }) {
+  const [unitName, setUnitName] = useState('');
+  const [unitAbbr, setUnitAbbr] = useState('');
+  const [unitDecimals, setUnitDecimals] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError('');
+    try {
+      await fn();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title="Units of measurement" subtitle="Switched-off units stay on existing products but cannot be chosen for new ones." onClose={onClose} labelledBy="units-title">
+      <ErrorBox message={error} />
+      <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (unitName.trim()) void run(() => stockApi.createUnit({ name: unitName.trim(), abbreviation: unitAbbr.trim() || null, allowsDecimals: unitDecimals }).then(() => { setUnitName(''); setUnitAbbr(''); setUnitDecimals(false); })); }}>
+        <div className="flex gap-2">
+          <input className={inputClass} placeholder="New unit, e.g. Tubes" value={unitName} maxLength={50} onChange={(e) => setUnitName(e.target.value)} aria-label="New unit name" />
+          <input className={`${inputClass} w-24`} placeholder="Short" value={unitAbbr} maxLength={16} onChange={(e) => setUnitAbbr(e.target.value)} aria-label="Abbreviation" />
+          <button type="submit" className={goldButton} disabled={busy || !unitName.trim()}><Plus className="w-4 h-4" /> Add</button>
+        </div>
+        <label className="inline-flex items-center gap-1.5 text-xs"><input type="checkbox" checked={unitDecimals} onChange={(e) => setUnitDecimals(e.target.checked)} /> Allows decimal quantities (like kg or liters)</label>
+      </form>
+      <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
+        {meta.units.map((u) => (
+          <li key={u.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+            <span className={u.isActive ? '' : 'text-[var(--text-muted)] line-through'}>{u.name}{u.abbreviation ? ` (${u.abbreviation})` : ''}{u.allowsDecimals ? ' · decimals' : ''} <span className="text-[var(--text-muted)]">· {u.products}</span></span>
+            <button type="button" className="text-[11px] font-semibold text-[var(--gold-text)]" disabled={busy} onClick={() => void run(() => stockApi.updateUnit(u.id, { isActive: !u.isActive }))}>{u.isActive ? 'Switch off' : 'Switch on'}</button>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
+  );
+}
