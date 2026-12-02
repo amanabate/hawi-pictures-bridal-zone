@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Boxes, FolderOpen, Pencil, Plus, Search, SlidersHorizontal, LayoutGrid, Table as TableIcon } from 'lucide-react';
+import { ArrowLeft, Boxes, FolderOpen, Pencil, Plus, Search, ShoppingCart, SlidersHorizontal, LayoutGrid, Table as TableIcon } from 'lucide-react';
 import { notifyDataChanged } from '@/lib/api-client';
-import { ADJUSTMENTS, Category, Product, ProductDetail, qty, StockMeta, StockStatus, stockApi } from '@/lib/stock';
+import { ADJUSTMENTS, Category, Product, ProductDetail, Purchase, qty, StockMeta, StockStatus, stockApi } from '@/lib/stock';
 import { birr, dateLabel } from '@/lib/employees';
 import { cardClass, ConfirmDialog, Dialog, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
 import { EmptyState } from '../portal/parts';
@@ -9,6 +9,8 @@ import { MovementPill, QtyChange, StockPill } from './parts';
 import { tabButton } from './hooks';
 
 type Open = { kind: 'category'; id: number } | { kind: 'all' } | null;
+
+const newRequestId = () => crypto.randomUUID();
 
 /**
  * Stock Management → Categories. Categories as cards; open one to see its products and add a
@@ -185,6 +187,7 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [adjustingProduct, setAdjustingProduct] = useState<Product | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [purchasingProduct, setPurchasingProduct] = useState<Product | null>(null);
 
   useEffect(() => {
     const t = window.setTimeout(() => { setQuery(search.trim()); setPage(1); }, 300);
@@ -273,10 +276,9 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
             {data.rows.map((p) => (
               <div 
                 key={p.id} 
-                className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 hover:border-[var(--gold)] transition-colors cursor-pointer"
-                onClick={() => setOpenId(p.id)}
+                className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 hover:border-[var(--gold)] transition-colors"
               >
-                <div className="flex items-start justify-between mb-3">
+                <div className="flex items-start justify-between mb-3 cursor-pointer" onClick={() => setOpenId(p.id)}>
                   <div className="flex-1 min-w-0">
                     <h3 className="font-semibold text-sm text-[var(--text)] truncate">{p.name}</h3>
                     {p.status === 'inactive' && <span className="text-[10px] font-bold text-[var(--text-muted)]">(deactivated)</span>}
@@ -287,28 +289,38 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
                   <StockPill status={p.stockStatus} />
                 </div>
                 
-                {p.description && (
-                  <p className="text-xs text-[var(--text-muted)] mb-3 line-clamp-2">{p.description}</p>
-                )}
-                
-                <div className="space-y-2 mb-3">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-[var(--text-muted)]">In Stock</span>
-                    <span className="font-mono font-semibold text-sm tabular-nums">
-                      {qty(p.quantity)} <span className="font-sans font-normal text-[var(--text-muted)]">{p.amountUnit}</span>
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-[var(--text-muted)]">Last Price</span>
-                    <span className="font-mono text-sm tabular-nums">{p.purchasePrice > 0 ? birr(p.purchasePrice) : '—'}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-[var(--text-muted)]">Total Value</span>
-                    <span className="font-mono font-semibold text-sm tabular-nums">{birr(p.value)}</span>
+                <div className="cursor-pointer" onClick={() => setOpenId(p.id)}>
+                  {p.description && (
+                    <p className="text-xs text-[var(--text-muted)] mb-3 line-clamp-2">{p.description}</p>
+                  )}
+                  
+                  <div className="space-y-2 mb-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-[var(--text-muted)]">In Stock</span>
+                      <span className="font-mono font-semibold text-sm tabular-nums">
+                        {qty(p.quantity)} <span className="font-sans font-normal text-[var(--text-muted)]">{p.amountUnit}</span>
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-[var(--text-muted)]">Last Price</span>
+                      <span className="font-mono text-sm tabular-nums">{p.purchasePrice > 0 ? birr(p.purchasePrice) : '—'}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-[var(--text-muted)]">Total Value</span>
+                      <span className="font-mono font-semibold text-sm tabular-nums">{birr(p.value)}</span>
+                    </div>
                   </div>
                 </div>
                 
                 <div className="flex gap-2 pt-3 border-t border-[var(--border)]">
+                  <button 
+                    type="button" 
+                    className={`${plainButton} flex-1`}
+                    onClick={(e) => { e.stopPropagation(); setPurchasingProduct(p); }} 
+                    aria-label={`Purchase ${p.name}`}
+                  >
+                    <ShoppingCart className="w-3.5 h-3.5" /> Purchase
+                  </button>
                   <button 
                     type="button" 
                     className={`${plainButton} flex-1`}
@@ -401,6 +413,16 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
         <Dialog title={`Adjust ${adjustingProduct.name}`} subtitle="Damaged, wasted, lost, or a physical count. Stock never goes below zero." onClose={() => setAdjustingProduct(null)} labelledBy="adjust-title">
           <AdjustForm product={adjustingProduct} onCancel={() => setAdjustingProduct(null)} onSaved={(m) => { setAdjustingProduct(null); changed(m); }} />
         </Dialog>
+      )}
+      {purchasingProduct && (
+        <QuickPurchaseForm 
+          product={purchasingProduct} 
+          onClose={() => setPurchasingProduct(null)} 
+          onSaved={(p) => { 
+            setPurchasingProduct(null); 
+            changed(`${p.items[0]?.productName ?? 'Product'} purchased. ${qty(p.items[0]?.quantity ?? 0)} added to stock.`); 
+          }} 
+        />
       )}
     </div>
   );
@@ -778,5 +800,110 @@ function AdjustForm({ product, onCancel, onSaved }: { product: Product; onCancel
         />
       )}
     </form>
+  );
+}
+
+/**
+ * Quick Purchase Form: Buy a specific product directly from the product card.
+ * Pre-filled with the selected product, only needs quantity and price.
+ */
+function QuickPurchaseForm({ product, onClose, onSaved }: { product: Product; onClose: () => void; onSaved: (p: Purchase) => void }) {
+  const [requestId] = useState(newRequestId);
+  const [quantity, setQuantity] = useState('');
+  const [price, setPrice] = useState(product.purchasePrice > 0 ? String(product.purchasePrice) : '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const total = Math.round((Number(quantity) || 0) * (Number(price) || 0) * 100) / 100;
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!(Number(quantity) > 0)) return setError('Enter the quantity bought.');
+    if (price === '' || Number(price) < 0) return setError('Enter the price for each (0 or more).');
+    setSaving(true);
+    try {
+      onSaved(await stockApi.createPurchase({ requestId, items: [{ productId: product.id, quantity: Number(quantity), unitCost: Number(price) }] }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the purchase.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog title={`Purchase: ${product.name}`} subtitle="Stock goes up, and the cost is recorded in Finance. Today's date is used." onClose={onClose} labelledBy="quick-purchase-title">
+      <form onSubmit={save} className="space-y-3">
+        <div className="p-3 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] text-xs">
+          <div className="flex justify-between items-center">
+            <span className="text-[var(--text-muted)]">Current stock</span>
+            <span className="font-mono font-semibold">{qty(product.quantity)} {product.amountUnit}</span>
+          </div>
+          {product.purchasePrice > 0 && (
+            <div className="flex justify-between items-center mt-1">
+              <span className="text-[var(--text-muted)]">Last purchase price</span>
+              <span className="font-mono">{birr(product.purchasePrice)}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={labelClass} htmlFor="qpf-qty">Quantity ({product.amountUnit})</label>
+            <input 
+              id="qpf-qty" 
+              type="number" 
+              min={0} 
+              step="any" 
+              inputMode="decimal" 
+              className={`${inputClass} font-mono`} 
+              value={quantity} 
+              onChange={(e) => setQuantity(e.target.value)} 
+              autoFocus 
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="qpf-price">Purchase price each (Birr)</label>
+            <input 
+              id="qpf-price" 
+              type="number" 
+              min={0} 
+              step="0.01" 
+              inputMode="decimal" 
+              className={`${inputClass} font-mono`} 
+              value={price} 
+              onChange={(e) => setPrice(e.target.value)} 
+            />
+          </div>
+        </div>
+
+        {product.purchasePrice > 0 && Number(price) !== product.purchasePrice && (
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Price changed from {birr(product.purchasePrice)} to {birr(Number(price) || 0)}. Earlier purchases keep their own price.
+          </p>
+        )}
+
+        {Number(quantity) > 0 && (
+          <div className="p-3 rounded-xl bg-[var(--gold)]/5 border border-[var(--gold)]/30 text-xs">
+            <div className="flex justify-between items-center">
+              <span className="text-[var(--text-muted)]">Total cost</span>
+              <span className="font-mono font-bold text-[var(--text)]">{birr(total)}</span>
+            </div>
+            <div className="flex justify-between items-center mt-1">
+              <span className="text-[var(--text-muted)]">New stock level</span>
+              <span className="font-mono font-semibold text-[var(--text)]">
+                {qty(product.quantity)} → {qty(product.quantity + Number(quantity))} {product.amountUnit}
+              </span>
+            </div>
+          </div>
+        )}
+
+        <ErrorBox message={error} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className={plainButton} onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="submit" className={goldButton} disabled={saving}>
+            <ShoppingCart className="w-4 h-4" /> {saving ? 'Saving…' : 'Purchase'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
