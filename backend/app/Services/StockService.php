@@ -363,6 +363,9 @@ class StockService
                 $this->logger->log('STOCK_DISTRIBUTED', 'Stock Given to Employee', 'system', 'stock_usages', (string) $row->id,
                     sprintf('%s %s %s given to %s%s.', $this->fmt($qty), $product->amount_unit, $product->name, $employee->full_name, $customer ? " for {$customer->full_name}" : ''));
 
+                // Notify the employee
+                $this->notifyStockReceived($employee, $product, $qty, $customer, $booking);
+
                 return $row->load(['employee', 'booking', 'customer', 'reporter']);
             });
         } catch (UniqueConstraintViolationException $e) {
@@ -371,6 +374,35 @@ class StockService
             }
             throw $e;
         }
+    }
+
+    /**
+     * Notify employee when they receive stock products.
+     */
+    private function notifyStockReceived(Employee $employee, Product $product, float $qty, ?Customer $customer, ?Booking $booking): void
+    {
+        $user = $employee->user;
+        if (! $user || ! $user->is_active) {
+            return;
+        }
+
+        $title = 'New products received';
+        $productInfo = sprintf('%s %s %s', $this->fmt($qty), $product->amount_unit ?? '', $product->name);
+        $customerInfo = $customer ? " for {$customer->full_name}" : '';
+        $bookingInfo = $booking ? " (Booking {$booking->booking_code})" : '';
+        
+        $body = "You have received {$productInfo}{$customerInfo}{$bookingInfo}. Check 'My Stock' for details.";
+
+        $this->notifier->send($user, 'stock_received', $title, $body, [
+            'productId' => $product->id,
+            'productName' => $product->name,
+            'quantity' => $this->fmt($qty),
+            'unit' => $product->amount_unit,
+            'customerId' => $customer?->id,
+            'customerName' => $customer?->full_name,
+            'bookingId' => $booking?->id,
+            'bookingCode' => $booking?->booking_code,
+        ]);
     }
 
     /**

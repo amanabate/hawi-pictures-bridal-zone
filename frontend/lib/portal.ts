@@ -42,6 +42,7 @@ export const NOTIFICATION_KIND_LABEL: Record<string, string> = {
   schedule_reminder: 'Schedule reminder',
   salary_paid: 'Salary',
   salary_adjusted: 'Salary',
+  stock_received: 'Stock received',
   stock_low_stock: 'Low stock',
   stock_out_of_stock: 'Out of stock',
   stock_expiring: 'Expiring',

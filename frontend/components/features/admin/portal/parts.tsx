@@ -90,6 +90,7 @@ const KIND_ICON: Record<string, React.ElementType> = {
   schedule_reminder: CalendarClock,
   salary_paid: Wallet,
   salary_adjusted: Wallet,
+  stock_received: Boxes,
   stock_low_stock: Boxes,
   stock_out_of_stock: Boxes,
   stock_expiring: Boxes,
