@@ -540,6 +540,7 @@ function ProductDetailDialog({ id, meta, onClose, onChanged }: { id: number; met
   const [confirmStatus, setConfirmStatus] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [activeTab, setActiveTab] = useState<'history' | 'purchases'>('history');
 
   useEffect(() => {
     stockApi.product(id).then(setP).catch((err) => setError(err instanceof Error ? err.message : 'Could not load the product.'));
@@ -559,6 +560,13 @@ function ProductDetailDialog({ id, meta, onClose, onChanged }: { id: number; met
       setBusy(false);
     }
   };
+
+  const tabButtonClass = (tab: 'history' | 'purchases') =>
+    `px-4 py-2.5 text-sm font-medium transition-colors border-b-2 ${
+      activeTab === tab
+        ? 'border-[var(--gold)] text-[var(--gold-text)]'
+        : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border)]'
+    }`;
 
   return (
     <Dialog title={p?.name ?? 'Product'} subtitle={p ? p.category?.name ?? '' : undefined} onClose={onClose} labelledBy="product-detail-title" wide>
@@ -591,49 +599,85 @@ function ProductDetailDialog({ id, meta, onClose, onChanged }: { id: number; met
 
           {adjusting && <AdjustForm product={p} onCancel={() => setAdjusting(false)} onSaved={(m) => { setAdjusting(false); setReloadKey((k) => k + 1); onChanged(m); }} />}
 
-          <h4 className="font-serif font-bold text-[var(--text)]">Stock history</h4>
-          <div className="overflow-x-auto rounded-xl border border-[var(--border)] max-h-72">
-            <table className="w-full text-xs">
-              <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider sticky top-0">
-                <tr><th className="text-left py-2 px-3">When</th><th className="text-left py-2 px-3">Type</th><th className="text-right py-2 px-3">Before</th><th className="text-right py-2 px-3">Change</th><th className="text-right py-2 px-3">After</th><th className="text-left py-2 px-3">By</th><th className="text-left py-2 px-3">Description</th></tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {p.movements.map((m) => (
-                  <tr key={m.id}>
-                    <td className="py-2 px-3 whitespace-nowrap">{dateLabel(m.createdAt, true)}</td>
-                    <td className="py-2 px-3"><MovementPill type={m.type} /></td>
-                    <td className="py-2 px-3 text-right font-mono tabular-nums">{qty(m.quantityBefore)}</td>
-                    <td className="py-2 px-3 text-right"><QtyChange value={m.quantityChange} /></td>
-                    <td className="py-2 px-3 text-right font-mono tabular-nums">{qty(m.quantityAfter)}</td>
-                    <td className="py-2 px-3">{m.user}{m.employee && m.employee !== m.user ? <div className="text-[var(--text-muted)]">for {m.employee}</div> : null}</td>
-                    <td className="py-2 px-3 text-[var(--text-muted)]">{m.description}</td>
-                  </tr>
-                ))}
-                {p.movements.length === 0 && <tr><td colSpan={7} className="py-4 text-center text-[var(--text-muted)]">No movements yet.</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          {/* Top Navigation Bar */}
+          <nav className="flex border-b border-[var(--border)] -mx-6 px-6" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'history'}
+              aria-controls="history-panel"
+              className={tabButtonClass('history')}
+              onClick={() => setActiveTab('history')}
+            >
+              Stock history
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'purchases'}
+              aria-controls="purchases-panel"
+              className={tabButtonClass('purchases')}
+              onClick={() => setActiveTab('purchases')}
+            >
+              Purchases
+            </button>
+          </nav>
 
-          {p.purchases.length > 0 && (
-            <>
-              <h4 className="font-serif font-bold text-[var(--text)]">Purchases</h4>
-              <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
+          {/* Stock History Tab */}
+          {activeTab === 'history' && (
+            <div id="history-panel" role="tabpanel" aria-labelledby="history-tab">
+              <div className="overflow-x-auto rounded-xl border border-[var(--border)] max-h-72">
                 <table className="w-full text-xs">
-                  <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider">
-                    <tr><th className="text-left py-2 px-3">Date</th><th className="text-right py-2 px-3">Qty</th><th className="text-right py-2 px-3">Price each</th><th className="text-right py-2 px-3">Total</th></tr>
+                  <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider sticky top-0">
+                    <tr><th className="text-left py-2 px-3">When</th><th className="text-left py-2 px-3">Type</th><th className="text-right py-2 px-3">Before</th><th className="text-right py-2 px-3">Change</th><th className="text-right py-2 px-3">After</th><th className="text-left py-2 px-3">By</th><th className="text-left py-2 px-3">Description</th></tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border)]">
-                    {p.purchases.map((i, n) => (
-                      <tr key={n}>
-                        <td className="py-2 px-3 whitespace-nowrap">{dateLabel(i.date)}</td>
-                        <td className="py-2 px-3 text-right font-mono">{qty(i.quantity)}</td><td className="py-2 px-3 text-right font-mono">{birr(i.unitCost)}</td>
-                        <td className="py-2 px-3 text-right font-mono">{birr(i.total)}</td>
+                    {p.movements.map((m) => (
+                      <tr key={m.id}>
+                        <td className="py-2 px-3 whitespace-nowrap">{dateLabel(m.createdAt, true)}</td>
+                        <td className="py-2 px-3"><MovementPill type={m.type} /></td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums">{qty(m.quantityBefore)}</td>
+                        <td className="py-2 px-3 text-right"><QtyChange value={m.quantityChange} /></td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums">{qty(m.quantityAfter)}</td>
+                        <td className="py-2 px-3">{m.user}{m.employee && m.employee !== m.user ? <div className="text-[var(--text-muted)]">for {m.employee}</div> : null}</td>
+                        <td className="py-2 px-3 text-[var(--text-muted)]">{m.description}</td>
                       </tr>
                     ))}
+                    {p.movements.length === 0 && <tr><td colSpan={7} className="py-4 text-center text-[var(--text-muted)]">No movements yet.</td></tr>}
                   </tbody>
                 </table>
               </div>
-            </>
+            </div>
+          )}
+
+          {/* Purchases Tab */}
+          {activeTab === 'purchases' && (
+            <div id="purchases-panel" role="tabpanel" aria-labelledby="purchases-tab">
+              {p.purchases.length === 0 ? (
+                <div className="py-10 text-center">
+                  <p className="text-sm text-[var(--text-muted)]">No purchases recorded yet.</p>
+                  <p className="text-xs text-[var(--text-muted)] mt-1">Go to Stock Purchases → New Purchase to buy this product.</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
+                  <table className="w-full text-xs">
+                    <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider">
+                      <tr><th className="text-left py-2 px-3">Date</th><th className="text-right py-2 px-3">Qty</th><th className="text-right py-2 px-3">Price each</th><th className="text-right py-2 px-3">Total</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {p.purchases.map((i, n) => (
+                        <tr key={n}>
+                          <td className="py-2 px-3 whitespace-nowrap">{dateLabel(i.date)}</td>
+                          <td className="py-2 px-3 text-right font-mono">{qty(i.quantity)}</td>
+                          <td className="py-2 px-3 text-right font-mono">{birr(i.unitCost)}</td>
+                          <td className="py-2 px-3 text-right font-mono">{birr(i.total)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           )}
 
           {editing && meta && <EditProductForm product={p} meta={meta} onClose={() => setEditing(false)} onSaved={(saved) => { setEditing(false); setReloadKey((k) => k + 1); onChanged(`${saved.name} saved.`); }} />}
