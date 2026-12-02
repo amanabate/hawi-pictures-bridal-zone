@@ -13,7 +13,6 @@ use App\Models\StockUnit;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\StockUsage;
-use App\Models\StockUsageReason;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\StockReports;
@@ -34,62 +33,22 @@ class StockController extends Controller
         return response()->json(['success' => true, 'data' => $this->reports->overview()]);
     }
 
-    /** Lists the forms need: categories, units, employees, usage reasons, settings. */
+    /** Lists the forms need: categories, units, employees, settings. */
     public function meta(): JsonResponse
     {
         return response()->json(['success' => true, 'data' => [
             'categories' => $this->categoryRows(),
-            'units' => StockUnit::withCount('products')->orderBy('name')->get()->map(fn ($u) => [
-                'id' => $u->id, 'name' => $u->name, 'abbreviation' => $u->abbreviation, 'allowsDecimals' => $u->allows_decimals, 'isActive' => $u->is_active, 'products' => $u->products_count,
-            ]),
+            // Unit suggestions for the product form (the unit itself is typed freely: Bottles, Pieces, 500 ml…).
+            'units' => StockUnit::where('is_active', true)->orderBy('name')->pluck('name')
+                ->merge(Product::query()->whereNotNull('amount_unit')->where('amount_unit', '!=', '')->distinct()->pluck('amount_unit'))
+                ->unique(fn ($u) => mb_strtolower($u))->sort()->values(),
             'employees' => Employee::where('status', 'active')->orderBy('full_name')->get()->map(fn ($e) => ['id' => $e->id, 'name' => $e->full_name, 'roleLabel' => $e->roleLabel()]),
-            'reasons' => StockUsageReason::orderBy('sort_order')->orderBy('name')->get()->map(fn ($r) => self::reason($r))->values(),
             // Who records stock (for the history "recorded by" filter): the owner and the stock managers.
             'recorders' => User::whereIn('role', [User::ROLE_OWNER, User::ROLE_STOCK_MANAGER])->orderBy('name')->get(['id', 'name', 'role'])
                 ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'roleLabel' => $u->roleLabel()])->values(),
             'expiryAlertDays' => $this->stock->expiryAlertDays(),
             'lowStockThreshold' => $this->stock->lowStockThreshold(),
         ]]);
-    }
-
-    // ------------------------------------------------------------------ usage reasons
-
-    public function storeReason(Request $request, ActivityLogger $logger): JsonResponse
-    {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:100', Rule::unique('stock_usage_reasons', 'name')],
-            'movementType' => ['required', Rule::in(StockUsageReason::MOVEMENT_TYPES)],
-            'requiresCustomer' => ['nullable', 'boolean'],
-        ], ['name.unique' => 'A reason with this name already exists.']);
-        $r = StockUsageReason::create(['name' => trim($data['name']), 'movement_type' => $data['movementType'], 'requires_customer' => (bool) ($data['requiresCustomer'] ?? false),
-            'sort_order' => (int) StockUsageReason::max('sort_order') + 1]);
-        $logger->log('STOCK_REASON_CREATED', 'Usage Reason Added', 'system', 'stock_usage_reasons', (string) $r->id, "Usage reason {$r->name} ({$r->movement_type}) added.");
-
-        return response()->json(['success' => true, 'data' => self::reason($r)], 201);
-    }
-
-    public function updateReason(Request $request, StockUsageReason $reason, ActivityLogger $logger): JsonResponse
-    {
-        $data = $request->validate([
-            'name' => ['sometimes', 'string', 'max:100', Rule::unique('stock_usage_reasons', 'name')->ignore($reason->id)],
-            'movementType' => ['sometimes', Rule::in(StockUsageReason::MOVEMENT_TYPES)],
-            'requiresCustomer' => ['sometimes', 'boolean'],
-            'isActive' => ['sometimes', 'boolean'],
-        ], ['name.unique' => 'A reason with this name already exists.']);
-        $reason->fill(array_filter([
-            'name' => isset($data['name']) ? trim($data['name']) : null,
-            'movement_type' => $data['movementType'] ?? null,
-            'requires_customer' => $data['requiresCustomer'] ?? null,
-            'is_active' => $data['isActive'] ?? null,
-        ], fn ($v) => $v !== null))->save();
-        $logger->log('STOCK_REASON_UPDATED', 'Usage Reason Updated', 'system', 'stock_usage_reasons', (string) $reason->id, "Usage reason {$reason->name} updated.");
-
-        return response()->json(['success' => true, 'data' => self::reason($reason)]);
-    }
-
-    public static function reason(StockUsageReason $r): array
-    {
-        return ['id' => $r->id, 'name' => $r->name, 'movementType' => $r->movement_type, 'requiresCustomer' => $r->requires_customer, 'isActive' => $r->is_active];
     }
 
     /** Booking lookup for usage (code, customer, date only: no prices or payments). Optionally one customer's bookings. */
@@ -130,7 +89,7 @@ class StockController extends Controller
     /** One bride/customer's usage history: every product recorded for them, with totals per product. */
     public function customerUsage(Customer $customer): JsonResponse
     {
-        $rows = StockUsage::with(['product.unit', 'product.category', 'booking', 'reason', 'reporter'])
+        $rows = StockUsage::with(['product.category', 'booking', 'reason', 'reporter'])
             ->where('customer_id', $customer->id)->where('status', 'approved')
             ->orderByDesc('usage_date')->orderByDesc('id')->get();
 
@@ -147,15 +106,6 @@ class StockController extends Controller
             'usages' => $rows->map(fn ($u) => StockTransactionController::usage($u))->values(),
             'pending' => StockUsage::where('customer_id', $customer->id)->where('status', 'pending')->count(),
         ]]);
-    }
-
-    /** Owner: a product's own low-stock level (null = the studio-wide level, 0 = no low-stock alert). */
-    public function setThreshold(Request $request, Product $product): JsonResponse
-    {
-        $data = $request->validate(['threshold' => ['present', 'nullable', 'numeric', 'min:0', 'max:100000']]);
-        $product = $this->stock->setAlertThreshold($product, $data['threshold'] === null ? null : (float) $data['threshold'], $request->user());
-
-        return response()->json(['success' => true, 'data' => self::product($product)]);
     }
 
     // ------------------------------------------------------------------ categories & units
@@ -220,35 +170,6 @@ class StockController extends Controller
         }
 
         return response()->json(['success' => true, 'data' => $this->categoryRows()->firstWhere('id', $category->id)]);
-    }
-
-    public function storeUnit(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:50', Rule::unique('stock_units', 'name')],
-            'abbreviation' => ['nullable', 'string', 'max:16'],
-            'allowsDecimals' => ['nullable', 'boolean'],
-        ], ['name.unique' => 'A unit with this name already exists.']);
-        $u = StockUnit::create(['name' => trim($data['name']), 'abbreviation' => $data['abbreviation'] ?? null, 'allows_decimals' => (bool) ($data['allowsDecimals'] ?? false)]);
-
-        return response()->json(['success' => true, 'data' => $u], 201);
-    }
-
-    public function updateUnit(Request $request, StockUnit $unit): JsonResponse
-    {
-        $data = $request->validate([
-            'name' => ['sometimes', 'string', 'max:50', Rule::unique('stock_units', 'name')->ignore($unit->id)],
-            'abbreviation' => ['sometimes', 'nullable', 'string', 'max:16'],
-            'isActive' => ['sometimes', 'boolean'],
-        ], ['name.unique' => 'A unit with this name already exists.']);
-        // Whole-number/decimal cannot change once products use the unit (existing quantities would no longer fit).
-        $unit->fill(array_filter(['name' => isset($data['name']) ? trim($data['name']) : null, 'is_active' => $data['isActive'] ?? null], fn ($v) => $v !== null));
-        if (array_key_exists('abbreviation', $data)) {
-            $unit->abbreviation = $data['abbreviation'];
-        }
-        $unit->save();
-
-        return response()->json(['success' => true, 'data' => $unit]);
     }
 
     // ------------------------------------------------------------------ products
@@ -344,7 +265,7 @@ class StockController extends Controller
             'perPage' => ['nullable', Rule::in([25, 50, 100])],
         ]);
         $search = trim((string) ($f['search'] ?? ''));
-        $query = StockMovement::with(['product.unit', 'product.category', 'user', 'employee', 'booking', 'customer'])
+        $query = StockMovement::with(['product.category', 'user', 'employee', 'booking', 'customer'])
             ->when($f['productId'] ?? null, fn ($q, $id) => $q->where('product_id', $id))
             ->when($f['type'] ?? null, fn ($q, $t) => $q->where('type', $t))
             ->when($f['categoryId'] ?? null, fn ($q, $id) => $q->whereHas('product', fn ($p) => $p->where('category_id', $id)))
@@ -428,8 +349,8 @@ class StockController extends Controller
     }
 
     /**
-     * New product: name (required), category, unit, purchase price, initial quantity, description (optional).
-     * Edit: the same fields (except the initial quantity) plus status. Nothing else is accepted.
+     * New product: name, category and unit; description optional. The price comes later, with each purchase
+     * (the product keeps the latest one). Edit: the same fields plus status. Nothing else is accepted.
      */
     private function productRules(bool $creating): array
     {
@@ -439,7 +360,7 @@ class StockController extends Controller
             'name' => [$req, 'string', 'max:255'],
             'categoryId' => [$req, 'integer'],
             'amountUnit' => [$req, 'string', 'max:50'],
-            'purchasePrice' => [$req, 'numeric', 'min:0', 'max:100000000'],
+            'purchasePrice' => ['sometimes', 'numeric', 'min:0', 'max:100000000'],
             'initialQuantity' => [$creating ? 'sometimes' : 'prohibited', 'numeric', 'min:0', 'max:1000000'],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'status' => [$creating ? 'prohibited' : 'sometimes', Rule::in(['active', 'inactive'])],

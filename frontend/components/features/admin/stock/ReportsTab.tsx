@@ -5,7 +5,6 @@ import { birr } from '@/lib/employees';
 import { cardClass, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
 import { EmptyState } from '../portal/parts';
 import { ProductPicker } from './parts';
-import { CustomerPicker } from './pickers';
 
 const STOCK_STATUS_TEXT: Record<string, string> = { in_stock: 'In stock', low_stock: 'Low stock', out_of_stock: 'Out of stock', active: 'Active', inactive: 'Deactivated' };
 
@@ -15,7 +14,6 @@ export default function ReportsTab({ meta }: { meta: StockMeta | null }) {
   const [product, setProduct] = useState<Product | null>(null);
   const [categoryId, setCategoryId] = useState('');
   const [employeeId, setEmployeeId] = useState('');
-  const [customer, setCustomer] = useState<{ id: number; name: string } | null>(null);
   const [from, setFrom] = useState(() => addisToday().slice(0, 8) + '01');
   const [to, setTo] = useState(addisToday());
   const [report, setReport] = useState<Report | null>(null);
@@ -28,7 +26,6 @@ export default function ReportsTab({ meta }: { meta: StockMeta | null }) {
     productId: has('product') ? product?.id : undefined,
     categoryId: has('category') ? categoryId : undefined,
     employeeId: has('employee') ? employeeId : undefined,
-    customerId: has('customer') ? customer?.id : undefined,
     from: has('dates') ? from : undefined,
     to: has('dates') ? to : undefined
   };
@@ -76,12 +73,6 @@ export default function ReportsTab({ meta }: { meta: StockMeta | null }) {
           <div className="min-w-56">
             <span className={labelClass}>Product</span>
             <ProductPicker value={product} onChange={setProduct} placeholder="All products" />
-          </div>
-        )}
-        {has('customer') && (
-          <div className="min-w-56">
-            <span className={labelClass}>Bride / customer</span>
-            <CustomerPicker value={customer} onChange={(c) => setCustomer(c ? { id: c.id, name: c.name } : null)} />
           </div>
         )}
         {has('category') && (

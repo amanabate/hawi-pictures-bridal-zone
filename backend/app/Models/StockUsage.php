@@ -7,7 +7,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StockUsage extends Model
 {
-    protected $fillable = ['product_id', 'quantity', 'employee_id', 'booking_id', 'customer_id', 'employee_name', 'customer_name', 'reason_id', 'usage_date', 'notes', 'status', 'unit_cost', 'reported_by', 'approved_by', 'approved_at', 'rejection_reason', 'request_id'];
+    /** distribution: handed to an employee (held until used or returned); usage: older records of products used up. */
+    public const KINDS = ['usage', 'distribution'];
+
+    protected $fillable = ['kind', 'product_id', 'quantity', 'employee_id', 'booking_id', 'customer_id', 'employee_name', 'customer_name', 'reason_id', 'usage_date', 'notes', 'status', 'unit_cost', 'reported_by', 'approved_by', 'approved_at', 'rejection_reason', 'request_id'];
 
     protected function casts(): array
     {

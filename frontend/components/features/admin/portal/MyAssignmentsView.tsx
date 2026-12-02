@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, ClipboardList, MapPin, PackageMinus, Phone, PlayCircle, Send, Users } from 'lucide-react';
-import ReportStockUsageDialog from './ReportStockUsageDialog';
+import { Calendar, CheckCircle2, ClipboardList, MapPin, Phone, PlayCircle, Send, Users } from 'lucide-react';
 import { eventDateLabel, meApi, MyAssignment, PERIOD_SHORT } from '@/lib/portal';
 import { dateLabel } from '@/lib/employees';
 import { cardClass, Dialog, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
@@ -108,8 +107,6 @@ export default function MyAssignmentsView({ title, focusId, onChanged }: { title
 
 function AssignmentDetail({ a, onClose, onUpdated }: { a: MyAssignment; onClose: () => void; onUpdated: (a: MyAssignment) => void }) {
   const [completing, setCompleting] = useState(false);
-  const [reporting, setReporting] = useState(false);
-  const [reported, setReported] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -170,13 +167,6 @@ function AssignmentDetail({ a, onClose, onUpdated }: { a: MyAssignment; onClose:
       <ErrorBox message={error} />
       {closed && a.status !== 'completed' && <p className="text-xs text-[var(--text-muted)]">This booking was {b.status}; there is nothing more to do.</p>}
 
-      {reported && <div role="status" className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-400">{reported}</div>}
-      {!closed && !completing && (
-        <div className="flex justify-start">
-          <button type="button" className={plainButton} onClick={() => setReporting(true)}><PackageMinus className="w-4 h-4" /> Report products used</button>
-        </div>
-      )}
-      {reporting && <ReportStockUsageDialog job={a.role} bookingCode={b.id} onClose={() => setReporting(false)} onSent={(m) => { setReporting(false); setReported(m); }} />}
 
       {!closed && a.status !== 'completed' && !completing && (
         <div className="flex flex-wrap justify-end gap-2 pt-1">

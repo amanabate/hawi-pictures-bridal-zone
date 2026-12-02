@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\StockPurchase;
+use App\Models\StockReturn;
 use App\Models\StockUsage;
 use App\Services\ActivityLogger;
 use App\Services\StockService;
@@ -13,8 +14,8 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * Stock purchases, stock usage (owner entries, approval of employee reports), and the employee side:
- * report what you used, see your own reports.
+ * Stock purchases, distribution of products to employees and their returns (stock team), and the
+ * employee's own My Stock.
  */
 class StockTransactionController extends Controller
 {
@@ -31,7 +32,7 @@ class StockTransactionController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
         $search = trim((string) ($f['search'] ?? ''));
-        $query = StockPurchase::with(['items.product.unit', 'creator'])
+        $query = StockPurchase::with(['items.product', 'creator'])
             ->when($f['from'] ?? null, fn ($q, $d) => $q->where('purchase_date', '>=', $d))
             ->when($f['to'] ?? null, fn ($q, $d) => $q->where('purchase_date', '<=', $d))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('reference', 'like', "%{$search}%")
@@ -52,7 +53,7 @@ class StockTransactionController extends Controller
     public function storePurchase(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'purchaseDate' => ['required', 'date_format:Y-m-d'],
+            'purchaseDate' => ['nullable', 'date_format:Y-m-d'], // today when left out
             'reference' => ['nullable', 'string', 'max:80'],
             'paymentMethod' => ['nullable', 'string', 'max:32'],
             'notes' => ['nullable', 'string', 'max:2000'],
@@ -68,114 +69,178 @@ class StockTransactionController extends Controller
         return response()->json(['success' => true, 'data' => self::purchase($this->stock->recordPurchase($data, $request->user()))], 201);
     }
 
+    /** Fix a wrong quantity or price on a purchase (stock and the Finance expense follow). */
+    public function updatePurchase(Request $request, StockPurchase $purchase): JsonResponse
+    {
+        $data = $request->validate([
+            'itemId' => ['nullable', 'integer'],
+            'quantity' => ['required', 'numeric', 'gt:0', 'max:1000000'],
+            'unitCost' => ['required', 'numeric', 'min:0', 'max:100000000'],
+            'reason' => ['nullable', 'string', 'max:300'],
+        ]);
+
+        return response()->json(['success' => true, 'data' => self::purchase($this->stock->correctPurchase($purchase, $data, $request->user()))]);
+    }
+
     public function showPurchase(StockPurchase $purchase): JsonResponse
     {
         return response()->json(['success' => true, 'data' => self::purchase($purchase->load(['items.product', 'creator']))]);
     }
 
-    // ------------------------------------------------------------------ usage (owner)
+    // ------------------------------------------------------------------ distribution and returns (stock team)
 
-    public function usages(Request $request): JsonResponse
+    /** Products given to employees. Filters: employeeId, productId, customerId, from, to, search. */
+    public function distributions(Request $request): JsonResponse
     {
         $f = $request->validate([
-            'status' => ['nullable', Rule::in(['pending', 'approved', 'rejected'])],
             'employeeId' => ['nullable', 'integer'],
-            'customerId' => ['nullable', 'integer'],
             'productId' => ['nullable', 'integer'],
-            'reasonId' => ['nullable', 'integer'],
+            'customerId' => ['nullable', 'integer'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $search = trim((string) ($f['search'] ?? ''));
+        $query = StockUsage::with(['employee', 'booking', 'customer', 'reporter'])
+            ->where('kind', 'distribution')->where('status', 'approved')
+            ->when($f['employeeId'] ?? null, fn ($q, $id) => $q->where('employee_id', $id))
+            ->when($f['productId'] ?? null, fn ($q, $id) => $q->where('product_id', $id))
+            ->when($f['customerId'] ?? null, fn ($q, $id) => $q->where('customer_id', $id))
+            ->when($f['from'] ?? null, fn ($q, $d) => $q->where('usage_date', '>=', $d))
+            ->when($f['to'] ?? null, fn ($q, $d) => $q->where('usage_date', '<=', $d))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('employee_name', 'like', "%{$search}%")->orWhere('customer_name', 'like', "%{$search}%")
+                ->orWhereHas('product', fn ($p) => $p->where('name', 'like', "%{$search}%"))))
+            ->orderByDesc('id');
+
+        return $this->page($query, (int) ($f['page'] ?? 1), fn ($u) => self::usage($u));
+    }
+
+    /** Give products to an employee: employee, product, quantity; customer, booking and notes optional. */
+    public function distribute(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'employeeId' => ['required', 'integer'],
+            'productId' => ['required', 'integer'],
+            'quantity' => ['required', 'numeric', 'gt:0', 'max:1000000'],
+            'customerId' => ['nullable', 'integer'],
+            'bookingId' => ['nullable', 'string', 'max:64'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'requestId' => ['nullable', 'uuid'],
+        ]);
+
+        return response()->json(['success' => true, 'data' => self::usage($this->stock->distribute($data, $request->user()))], 201);
+    }
+
+    public function returns(Request $request): JsonResponse
+    {
+        $f = $request->validate([
+            'employeeId' => ['nullable', 'integer'],
+            'productId' => ['nullable', 'integer'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
-        $query = StockUsage::with(['product.unit', 'employee', 'booking', 'customer', 'reason', 'reporter', 'approver'])
-            ->when($f['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
+        $query = StockReturn::with(['recorder'])
             ->when($f['employeeId'] ?? null, fn ($q, $id) => $q->where('employee_id', $id))
-            ->when($f['customerId'] ?? null, fn ($q, $id) => $q->where('customer_id', $id))
             ->when($f['productId'] ?? null, fn ($q, $id) => $q->where('product_id', $id))
-            ->when($f['reasonId'] ?? null, fn ($q, $r) => $q->where('reason_id', $r))
-            ->when($f['from'] ?? null, fn ($q, $d) => $q->where('usage_date', '>=', $d))
-            ->when($f['to'] ?? null, fn ($q, $d) => $q->where('usage_date', '<=', $d))
-            ->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->orderByDesc('usage_date')->orderByDesc('id');
-        $perPage = 50;
-        $total = (clone $query)->count();
-        $page = max(1, (int) ($f['page'] ?? 1));
+            ->when($f['from'] ?? null, fn ($q, $d) => $q->where('return_date', '>=', $d))
+            ->when($f['to'] ?? null, fn ($q, $d) => $q->where('return_date', '<=', $d))
+            ->orderByDesc('id');
 
-        return response()->json([
-            'success' => true,
-            'data' => $query->forPage($page, $perPage)->get()->map(fn ($u) => self::usage($u))->values(),
-            'meta' => ['page' => $page, 'perPage' => $perPage, 'total' => $total, 'hasMore' => $page * $perPage < $total,
-                'pending' => StockUsage::where('status', 'pending')->count()],
+        return $this->page($query, (int) ($f['page'] ?? 1), fn ($r) => self::return($r));
+    }
+
+    /** An employee hands products back: employee, product, quantity; reason optional. */
+    public function storeReturn(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'employeeId' => ['required', 'integer'],
+            'productId' => ['required', 'integer'],
+            'quantity' => ['required', 'numeric', 'gt:0', 'max:1000000'],
+            'reason' => ['nullable', 'string', 'max:500'],
+            'requestId' => ['nullable', 'uuid'],
         ]);
+
+        return response()->json(['success' => true, 'data' => self::return($this->stock->recordReturn($data, $request->user()))], 201);
     }
 
-    public function storeUsage(Request $request): JsonResponse
+    /** What employees hold now (received − returned). employeeId narrows it to one person. */
+    public function holdings(Request $request): JsonResponse
     {
-        $data = $request->validate($this->usageRules() + ['employeeId' => ['nullable', 'integer']]);
-        $rows = $this->stock->recordUsage($data, $request->user(), selfReport: false);
+        $f = $request->validate(['employeeId' => ['nullable', 'integer'], 'all' => ['nullable', 'in:true,false']]);
 
-        return response()->json(['success' => true, 'data' => $rows->map(fn ($u) => self::usage($u))->values()], 201);
+        return response()->json(['success' => true, 'data' => $this->stock->holdings(
+            isset($f['employeeId']) ? (int) $f['employeeId'] : null,
+            onlyHeld: ($f['all'] ?? 'false') !== 'true',
+        )]);
     }
 
-    public function approveUsage(Request $request, StockUsage $usage): JsonResponse
-    {
-        return response()->json(['success' => true, 'data' => self::usage($this->stock->approveUsage($usage, $request->user()))]);
-    }
+    // ------------------------------------------------------------------ employees: My Stock
 
-    public function rejectUsage(Request $request, StockUsage $usage): JsonResponse
-    {
-        $data = $request->validate(['reason' => ['required', 'string', 'max:500']]);
-
-        return response()->json(['success' => true, 'data' => self::usage($this->stock->rejectUsage($usage, $data['reason'], $request->user()))]);
-    }
-
-    // ------------------------------------------------------------------ employees (own reports only)
-
-    /** Active products to choose from: name, unit and category. No prices, no quantities. */
-    public function myProducts(): JsonResponse
-    {
-        return response()->json(['success' => true, 'data' => Product::with(['category'])->where('status', 'active')->orderBy('name')->get()
-            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'category' => $p->category?->name, 'unit' => $p->amount_unit, 'allowsDecimals' => true])->values()]);
-    }
-
-    /** Active usage reasons, for the employee's report form. */
-    public function myReasons(): JsonResponse
-    {
-        return response()->json(['success' => true, 'data' => \App\Models\StockUsageReason::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get()
-            ->map(fn ($r) => ['id' => $r->id, 'name' => $r->name, 'movementType' => $r->movement_type, 'requiresCustomer' => $r->requires_customer])->values()]);
-    }
-
-    public function myUsages(Request $request): JsonResponse
+    /**
+     * The signed-in employee's own stock: what they hold per product, and their distribution and return
+     * history. No prices, no store inventory, nobody else's records.
+     */
+    public function myStock(Request $request): JsonResponse
     {
         $employee = $request->user()->employee;
-        $rows = $employee ? StockUsage::with(['product.unit', 'booking', 'customer', 'reason', 'approver'])->where('employee_id', $employee->id)
-            ->orderByDesc('usage_date')->orderByDesc('id')->limit(100)->get() : collect();
+        if (! $employee) {
+            return response()->json(['success' => true, 'data' => ['holdings' => [], 'history' => []]]);
+        }
+        $given = StockUsage::with(['booking', 'product'])->where('kind', 'distribution')->where('status', 'approved')
+            ->where('employee_id', $employee->id)->orderByDesc('id')->limit(200)->get()
+            ->map(fn (StockUsage $u) => [
+                'type' => 'received', 'date' => $u->usage_date->toDateString(), 'at' => $u->created_at?->toIso8601ZuluString(),
+                'product' => $u->product?->name, 'unit' => $u->product?->amount_unit, 'quantity' => $u->quantity,
+                'customer' => $u->customer_name, 'booking' => $u->booking?->booking_code, 'note' => $u->notes,
+            ]);
+        $back = StockReturn::with('product')->where('employee_id', $employee->id)->orderByDesc('id')->limit(200)->get()
+            ->map(fn (StockReturn $r) => [
+                'type' => 'returned', 'date' => $r->return_date->toDateString(), 'at' => $r->created_at?->toIso8601ZuluString(),
+                'product' => $r->product?->name, 'unit' => $r->product?->amount_unit, 'quantity' => $r->quantity,
+                'customer' => null, 'booking' => null, 'note' => $r->reason,
+            ]);
+        $lastCustomer = StockUsage::with('booking')->where('kind', 'distribution')->where('employee_id', $employee->id)
+            ->orderByDesc('id')->get()->groupBy('product_id')->map(fn ($g) => ['customer' => $g->first()->customer_name, 'booking' => $g->first()->booking?->booking_code]);
 
-        return response()->json(['success' => true, 'data' => $rows->map(fn ($u) => self::usage($u, forEmployee: true))->values()]);
-    }
-
-    /** An employee reports products they used (waits for the owner's approval; stock does not change yet). */
-    public function reportUsage(Request $request): JsonResponse
-    {
-        $data = $request->validate($this->usageRules());
-        $rows = $this->stock->recordUsage($data, $request->user(), selfReport: true);
-
-        return response()->json(['success' => true, 'data' => $rows->map(fn ($u) => self::usage($u, forEmployee: true))->values()], 201);
+        return response()->json(['success' => true, 'data' => [
+            'holdings' => $this->stock->holdings($employee->id)->map(fn ($h) => [
+                'productId' => $h['productId'], 'product' => $h['productName'], 'unit' => $h['unit'],
+                'received' => $h['received'], 'returned' => $h['returned'], 'held' => $h['held'], 'lastGiven' => $h['lastGiven'],
+                'customer' => $lastCustomer[$h['productId']]['customer'] ?? null, 'booking' => $lastCustomer[$h['productId']]['booking'] ?? null,
+            ])->values(),
+            'history' => $given->concat($back)->sortByDesc('at')->values(),
+        ]]);
     }
 
     // ------------------------------------------------------------------ helpers
 
-    private function usageRules(): array
+    private function page($query, int $page, callable $present): JsonResponse
+    {
+        $perPage = 25;
+        $total = (clone $query)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, $page), $lastPage);
+
+        return response()->json([
+            'success' => true,
+            'data' => $query->forPage($page, $perPage)->get()->map($present)->values(),
+            'meta' => ['page' => $page, 'perPage' => $perPage, 'total' => $total, 'lastPage' => $lastPage],
+        ]);
+    }
+
+    public static function return(StockReturn $r): array
     {
         return [
-            'usageDate' => ['required', 'date_format:Y-m-d'],
-            'reasonId' => ['required', 'integer'],
-            'bookingId' => ['nullable', 'string', 'max:64'],
-            'customerId' => ['nullable', 'integer'],
-            'notes' => ['nullable', 'string', 'max:1000'],
-            'requestId' => ['nullable', 'uuid'],
-            'items' => ['required', 'array', 'min:1', 'max:50'],
-            'items.*.productId' => ['required', 'integer'],
-            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:1000000'],
+            'id' => $r->id,
+            'product' => ['id' => $r->product_id, 'name' => $r->product?->name, 'unit' => $r->product?->amount_unit],
+            'employee' => ['id' => $r->employee_id, 'name' => $r->employee_name],
+            'quantity' => $r->quantity,
+            'reason' => $r->reason,
+            'date' => $r->return_date->toDateString(),
+            'recordedBy' => $r->recorder?->name,
+            'createdAt' => $r->created_at?->toIso8601ZuluString(),
         ];
     }
 
@@ -201,6 +266,7 @@ class StockTransactionController extends Controller
     {
         return array_filter([
             'id' => $u->id,
+            'kind' => $u->kind,
             'product' => ['id' => $u->product_id, 'name' => $u->product?->name, 'unit' => $u->product?->amount_unit],
             'quantity' => $u->quantity,
             // names as recorded (they stay the same if the person is renamed later)

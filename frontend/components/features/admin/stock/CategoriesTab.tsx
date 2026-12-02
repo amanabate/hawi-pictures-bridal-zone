@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Boxes, FolderOpen, Pencil, Plus, Ruler, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Boxes, FolderOpen, Pencil, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { notifyDataChanged } from '@/lib/api-client';
-import { addisToday, ADJUSTMENTS, Category, Product, ProductDetail, qty, StockMeta, StockStatus, stockApi } from '@/lib/stock';
+import { ADJUSTMENTS, Category, Product, ProductDetail, qty, StockMeta, StockStatus, stockApi } from '@/lib/stock';
 import { birr, dateLabel } from '@/lib/employees';
 import { cardClass, ConfirmDialog, Dialog, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
 import { EmptyState } from '../portal/parts';
@@ -28,7 +28,6 @@ export default function CategoriesTab({ meta, focusProductId, onFocusDone, onToa
   const [reloadKey, setReloadKey] = useState(0);
   const [open, setOpen] = useState<Open>(productsOnly ? { kind: 'all' } : null);
   const [editingCategory, setEditingCategory] = useState<Category | 'new' | null>(null);
-  const [managingUnits, setManagingUnits] = useState(false);
   const [focusId, setFocusId] = useState<number | null>(focusProductId);
 
   useEffect(() => {
@@ -66,7 +65,6 @@ export default function CategoriesTab({ meta, focusProductId, onFocusDone, onToa
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-xs text-[var(--text-muted)] flex-1 min-w-48">Open a category to see its products and add new ones.</p>
-        <button type="button" className={plainButton} onClick={() => setManagingUnits(true)}><Ruler className="w-4 h-4" /> Units</button>
         <button type="button" className={goldButton} onClick={() => setEditingCategory('new')}><Plus className="w-4 h-4" /> New category</button>
       </div>
       <ErrorBox message={error} />
@@ -112,7 +110,6 @@ export default function CategoriesTab({ meta, focusProductId, onFocusDone, onToa
           }}
         />
       )}
-      {managingUnits && meta && <UnitsDialog meta={meta} onClose={() => setManagingUnits(false)} onChanged={() => notifyDataChanged()} />}
       {focusId !== null && <ProductDetailDialog id={focusId} meta={meta} onClose={() => { setFocusId(null); onFocusDone?.(); }} onChanged={(m) => { reload(); onToast(m); }} />}
     </div>
   );
@@ -185,6 +182,8 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
   const [reloadKey, setReloadKey] = useState(0);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [adjustingProduct, setAdjustingProduct] = useState<Product | null>(null);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
   useEffect(() => {
     const t = window.setTimeout(() => { setQuery(search.trim()); setPage(1); }, 300);
@@ -221,7 +220,7 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
             <Plus className="w-4 h-4" /> New Product
           </button>
         ) : (
-          <button type="button" className={goldButton} onClick={() => setAdding(true)} disabled={!meta || !categories.some((c) => c.isActive)}>
+          <button type="button" className={goldButton} onClick={() => setAdding(true)} disabled={!meta || !categories.some((c) => c.isActive)} title={categories.some((c) => c.isActive) ? undefined : 'Create a category first'}>
             <Plus className="w-4 h-4" /> New Product
           </button>
         )}
@@ -247,7 +246,7 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
       <ErrorBox message={error} />
       <div className={`${cardClass} overflow-hidden`}>
         {!data ? <Spinner /> : data.rows.length === 0 ? (
-          <EmptyState icon={Boxes} title={query || stockStatus ? 'No product matches' : 'No products in this category yet'} hint={category ? 'Use New Product to add the first one.' : undefined} />
+          <EmptyState icon={Boxes} title={query || stockStatus ? 'No product matches' : 'No products in this category yet'} hint={category ? 'Use New Product to register the first one.' : 'Use New Product to register one (choose its category in the form).'} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
@@ -257,8 +256,9 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
                   {!category && <th className="text-left py-2.5 px-4">Category</th>}
                   <th className="text-right py-2.5 px-4">In stock</th>
                   <th className="text-left py-2.5 px-4">Status</th>
-                  <th className="text-right py-2.5 px-4">Purchase price</th>
+                  <th className="text-right py-2.5 px-4">Last purchase price</th>
                   <th className="text-right py-2.5 px-4">Value</th>
+                  <th className="py-2.5 px-4"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
@@ -272,10 +272,21 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
                     <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{qty(p.quantity)} <span className="font-sans font-normal text-[var(--text-muted)]">{p.amountUnit}</span></td>
                     <td className="py-2.5 px-4">
                       <StockPill status={p.stockStatus} />
-                      {p.alertLevel > 0 && <div className="text-[10px] text-[var(--text-muted)] mt-0.5">low at {qty(p.alertLevel)}{p.lowStockThreshold !== null ? ' (own level)' : ''}</div>}
                     </td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums">{birr(p.purchasePrice)}</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums">{p.purchasePrice > 0 ? birr(p.purchasePrice) : '—'}</td>
                     <td className="py-2.5 px-4 text-right font-mono tabular-nums">{birr(p.value)}</td>
+                    <td className="py-2.5 px-4 text-right">
+                      <div className="flex justify-end gap-1">
+                        <button type="button" className={plainButton} onClick={(e) => { e.stopPropagation(); setEditingProduct(p); }} disabled={!meta} aria-label={`Edit ${p.name}`}>
+                          <Pencil className="w-3.5 h-3.5" /> Edit
+                        </button>
+                        {p.status === 'active' && (
+                          <button type="button" className={plainButton} onClick={(e) => { e.stopPropagation(); setAdjustingProduct(p); }} aria-label={`Adjust ${p.name}`}>
+                            <SlidersHorizontal className="w-3.5 h-3.5" /> Adjust
+                          </button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -294,25 +305,32 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
       {adding && meta && (
         <NewProductForm category={category} categories={categories} meta={meta} onClose={() => setAdding(false)} onSaved={(p) => {
           setAdding(false);
-          changed(`${p.name} added to ${p.category?.name ?? 'the category'}.`);
+          changed(`${p.name} registered in ${p.category?.name ?? 'its category'}. Record a New Purchase to add stock (or Adjust → Physical count for what is already on the shelf).`);
         }} />
       )}
       {openId !== null && <ProductDetailDialog id={openId} meta={meta} onClose={() => setOpenId(null)} onChanged={(m) => changed(m)} />}
+      {editingProduct && meta && (
+        <EditProductForm product={editingProduct} meta={meta} onClose={() => setEditingProduct(null)} onSaved={(saved) => { setEditingProduct(null); changed(`${saved.name} saved.`); }} />
+      )}
+      {adjustingProduct && (
+        <Dialog title={`Adjust ${adjustingProduct.name}`} subtitle="Damaged, wasted, lost, or a physical count. Stock never goes below zero." onClose={() => setAdjustingProduct(null)} labelledBy="adjust-title">
+          <AdjustForm product={adjustingProduct} onCancel={() => setAdjustingProduct(null)} onSaved={(m) => { setAdjustingProduct(null); changed(m); }} />
+        </Dialog>
+      )}
     </div>
   );
 }
 
 /**
- * New Product: name, amount (custom unit like "2kg", "5L"), purchase price, initial quantity, description.
- * Opened from a category, it goes into that category; opened from Products, the category is chosen in the form.
+ * New Product: category, name, unit and an optional description. No price or quantity here: those come with
+ * each purchase (Stock Purchases → New Purchase). Opened inside a category it goes there; opened from Products,
+ * the category is chosen in the form.
  */
 function NewProductForm({ category, categories, meta, onClose, onSaved }: { category: Category | null; categories: Category[]; meta: StockMeta; onClose: () => void; onSaved: (p: Product) => void }) {
   const activeCategories = categories.filter((c) => c.isActive);
-  const [categoryId, setCategoryId] = useState(String(category?.id ?? activeCategories[0]?.id ?? ''));
+  const [categoryId, setCategoryId] = useState(String(category?.id ?? ''));
   const [name, setName] = useState('');
   const [amountUnit, setAmountUnit] = useState('');
-  const [price, setPrice] = useState('');
-  const [initial, setInitial] = useState('0');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -320,21 +338,12 @@ function NewProductForm({ category, categories, meta, onClose, onSaved }: { cate
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!categoryId) return setError('Choose the category.');
     if (!name.trim()) return setError('Enter the product name.');
-    if (!amountUnit.trim()) return setError('Enter the amount of product (e.g., 2kg, 5L, 10 pieces).');
-    if (price === '' || Number(price) < 0) return setError('Enter the purchase price (0 or more).');
-    const q = Number(initial || 0);
-    if (!(q >= 0)) return setError('The initial quantity cannot be negative.');
+    if (!amountUnit.trim()) return setError('Enter the unit (e.g. Bottles, Pieces, Kg).');
     setSaving(true);
     try {
-      onSaved(await stockApi.createProduct({ 
-        name: name.trim(), 
-        categoryId: Number(categoryId), 
-        amountUnit: amountUnit.trim(),
-        purchasePrice: Number(price), 
-        initialQuantity: q, 
-        description: description.trim() || null 
-      }));
+      onSaved(await stockApi.createProduct({ name: name.trim(), categoryId: Number(categoryId), amountUnit: amountUnit.trim(), description: description.trim() || null }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not add the product.');
       setSaving(false);
@@ -342,43 +351,25 @@ function NewProductForm({ category, categories, meta, onClose, onSaved }: { cate
   };
 
   return (
-    <Dialog title="New Product" subtitle={category ? `Category: ${category.name}` : undefined} onClose={onClose} labelledBy="new-product-title">
+    <Dialog title="New Product" subtitle={`${category ? `Category: ${category.name} · ` : ''}Price and quantity are recorded later, with each purchase.`} onClose={onClose} labelledBy="new-product-title">
       <form onSubmit={submit} className="space-y-3">
         {!category && (
           <div>
-            <label className={labelClass} htmlFor="np-cat">Category</label>
-            <select id="np-cat" className={inputClass} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <label className={labelClass} htmlFor="np-cat">Category <span className="text-red-600" aria-hidden="true">*</span></label>
+            <select id="np-cat" className={inputClass} value={categoryId} onChange={(e) => setCategoryId(e.target.value)} autoFocus>
+              <option value="">Choose a category…</option>
               {activeCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
         )}
         <div>
           <label className={labelClass} htmlFor="np-name">Product name <span className="text-red-600" aria-hidden="true">*</span></label>
-          <input id="np-name" className={inputClass} maxLength={255} required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Foundation" autoFocus />
+          <input id="np-name" className={inputClass} maxLength={255} required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Foundation" autoFocus={Boolean(category)} />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className={labelClass} htmlFor="np-amount">Amount of Product <span className="text-red-600" aria-hidden="true">*</span></label>
-            <input 
-              id="np-amount" 
-              className={inputClass} 
-              maxLength={50} 
-              required 
-              value={amountUnit} 
-              onChange={(e) => setAmountUnit(e.target.value)} 
-              placeholder="e.g. 2kg, 5L, 10pcs" 
-            />
-            <p className="text-[10px] text-[var(--text-muted)] mt-1">Enter unit with amount like: 2kg, 5 liters, 100ml, 10 pieces</p>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="np-price">Purchase price (Birr)</label>
-            <input id="np-price" type="number" min={0} step="0.01" inputMode="decimal" className={`${inputClass} font-mono`} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" />
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="np-qty">Initial quantity</label>
-            <input id="np-qty" type="number" min={0} step="0.001" inputMode="decimal" className={`${inputClass} font-mono`} value={initial} onChange={(e) => setInitial(e.target.value)} />
-            <p className="text-[10px] text-[var(--text-muted)] mt-1">How many units you have initially</p>
-          </div>
+        <div>
+          <label className={labelClass} htmlFor="np-amount">Unit <span className="text-red-600" aria-hidden="true">*</span></label>
+          <input id="np-amount" className={inputClass} maxLength={50} required list="stock-unit-options" value={amountUnit} onChange={(e) => setAmountUnit(e.target.value)} placeholder="e.g. Bottles, Pieces, Kg" />
+          <UnitOptions units={meta.units} />
         </div>
         <div>
           <label className={labelClass} htmlFor="np-desc">Description (optional)</label>
@@ -394,12 +385,16 @@ function NewProductForm({ category, categories, meta, onClose, onSaved }: { cate
   );
 }
 
-/** Edit: the same simple fields (the quantity changes only through purchases, usage or a stock correction). */
+/** Unit suggestions (any unit can still be typed). */
+function UnitOptions({ units }: { units: string[] }) {
+  return <datalist id="stock-unit-options">{units.map((u) => <option key={u} value={u} />)}</datalist>;
+}
+
+/** Edit: the same simple fields (the quantity changes only through purchases, distributions, returns or adjustments). */
 function EditProductForm({ product, meta, onClose, onSaved }: { product: Product; meta: StockMeta; onClose: () => void; onSaved: (p: Product) => void }) {
   const [name, setName] = useState(product.name);
   const [categoryId, setCategoryId] = useState(String(product.category?.id ?? ''));
-  const [unitId, setUnitId] = useState(String(product.unit?.id ?? ''));
-  const [price, setPrice] = useState(String(product.purchasePrice));
+  const [amountUnit, setAmountUnit] = useState(product.amountUnit ?? '');
   const [description, setDescription] = useState(product.description ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -408,10 +403,10 @@ function EditProductForm({ product, meta, onClose, onSaved }: { product: Product
     e.preventDefault();
     setError('');
     if (!name.trim()) return setError('Enter the product name.');
-    if (price === '' || Number(price) < 0) return setError('Enter the purchase price (0 or more).');
+    if (!amountUnit.trim()) return setError('Enter the unit.');
     setSaving(true);
     try {
-      onSaved(await stockApi.updateProduct(product.id, { name: name.trim(), categoryId: Number(categoryId), unitId: Number(unitId), purchasePrice: Number(price), description: description.trim() || null }));
+      onSaved(await stockApi.updateProduct(product.id, { name: name.trim(), categoryId: Number(categoryId), amountUnit: amountUnit.trim(), description: description.trim() || null }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save.');
       setSaving(false);
@@ -419,13 +414,13 @@ function EditProductForm({ product, meta, onClose, onSaved }: { product: Product
   };
 
   return (
-    <Dialog title={`Edit ${product.name}`} subtitle="The quantity changes only through purchases, usage or a stock correction." onClose={onClose} labelledBy="edit-product-title">
+    <Dialog title={`Edit ${product.name}`} subtitle="To fix a wrong quantity: edit the purchase (Stock Purchases → Edit) or use Adjust → Physical count." onClose={onClose} labelledBy="edit-product-title">
       <form onSubmit={submit} className="space-y-3">
         <div>
           <label className={labelClass} htmlFor="ep-name">Product name</label>
           <input id="ep-name" className={inputClass} maxLength={255} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className={labelClass} htmlFor="ep-cat">Category</label>
             <select id="ep-cat" className={inputClass} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
@@ -434,13 +429,8 @@ function EditProductForm({ product, meta, onClose, onSaved }: { product: Product
           </div>
           <div>
             <label className={labelClass} htmlFor="ep-unit">Unit</label>
-            <select id="ep-unit" className={inputClass} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
-              {meta.units.filter((u) => u.isActive || String(u.id) === unitId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="ep-price">Purchase price (Birr)</label>
-            <input id="ep-price" type="number" min={0} step="0.01" className={`${inputClass} font-mono`} value={price} onChange={(e) => setPrice(e.target.value)} />
+            <input id="ep-unit" className={inputClass} maxLength={50} list="stock-unit-options" value={amountUnit} onChange={(e) => setAmountUnit(e.target.value)} />
+            <UnitOptions units={meta.units} />
           </div>
         </div>
         <div>
@@ -495,14 +485,14 @@ function ProductDetailDialog({ id, meta, onClose, onChanged }: { id: number; met
             {p.status === 'inactive' && <span className="px-2 py-0.5 rounded-full border border-[var(--border)] text-[10px] font-bold text-[var(--text-muted)]">Deactivated</span>}
             <span className="flex-1" />
             <button type="button" className={plainButton} onClick={() => setEditing(true)} disabled={!meta}><Pencil className="w-3.5 h-3.5" /> Edit</button>
-            {p.status === 'active' && <button type="button" className={plainButton} onClick={() => setAdjusting(true)}><SlidersHorizontal className="w-3.5 h-3.5" /> Stock correction</button>}
+            {p.status === 'active' && <button type="button" className={plainButton} onClick={() => setAdjusting(true)}><SlidersHorizontal className="w-3.5 h-3.5" /> Adjust</button>}
             <button type="button" className={plainButton} onClick={() => setConfirmStatus(true)}>{p.status === 'active' ? 'Deactivate' : 'Activate'}</button>
           </div>
 
           <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             {[
               ['In stock', `${qty(p.quantity)} ${p.amountUnit ?? ''}`],
-              ['Purchase price', birr(p.purchasePrice)],
+              ['Last purchase price', p.purchasePrice > 0 ? birr(p.purchasePrice) : 'Not bought yet'],
               ['Stock value', birr(p.value)],
               ['Last change', dateLabel(p.updatedAt, true)]
             ].map(([k, v]) => (
@@ -512,10 +502,9 @@ function ProductDetailDialog({ id, meta, onClose, onChanged }: { id: number; met
               </div>
             ))}
           </dl>
-          {p.expiryDate && <p className="text-xs text-[var(--text-muted)]">Nearest expiry of the stock on hand (from purchase batches): <strong className="text-[var(--text)]">{dateLabel(p.expiryDate)}</strong></p>}
           {p.description && <p className="text-xs text-[var(--text-muted)] whitespace-pre-line">{p.description}</p>}
 
-          {adjusting && <AdjustForm product={p} meta={meta} onCancel={() => setAdjusting(false)} onSaved={(m) => { setAdjusting(false); setReloadKey((k) => k + 1); onChanged(m); }} />}
+          {adjusting && <AdjustForm product={p} onCancel={() => setAdjusting(false)} onSaved={(m) => { setAdjusting(false); setReloadKey((k) => k + 1); onChanged(m); }} />}
 
           <h4 className="font-serif font-bold text-[var(--text)]">Stock history</h4>
           <div className="overflow-x-auto rounded-xl border border-[var(--border)] max-h-72">
@@ -542,18 +531,18 @@ function ProductDetailDialog({ id, meta, onClose, onChanged }: { id: number; met
 
           {p.purchases.length > 0 && (
             <>
-              <h4 className="font-serif font-bold text-[var(--text)]">Purchases and batches</h4>
+              <h4 className="font-serif font-bold text-[var(--text)]">Purchases</h4>
               <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
                 <table className="w-full text-xs">
                   <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider">
-                    <tr><th className="text-left py-2 px-3">Date</th><th className="text-left py-2 px-3">Invoice</th><th className="text-right py-2 px-3">Qty</th><th className="text-right py-2 px-3">Unit cost</th><th className="text-left py-2 px-3">Batch</th><th className="text-left py-2 px-3">Expiry</th></tr>
+                    <tr><th className="text-left py-2 px-3">Date</th><th className="text-right py-2 px-3">Qty</th><th className="text-right py-2 px-3">Price each</th><th className="text-right py-2 px-3">Total</th></tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border)]">
                     {p.purchases.map((i, n) => (
                       <tr key={n}>
-                        <td className="py-2 px-3 whitespace-nowrap">{dateLabel(i.date)}</td><td className="py-2 px-3 font-mono">{i.reference ?? '—'}</td>
+                        <td className="py-2 px-3 whitespace-nowrap">{dateLabel(i.date)}</td>
                         <td className="py-2 px-3 text-right font-mono">{qty(i.quantity)}</td><td className="py-2 px-3 text-right font-mono">{birr(i.unitCost)}</td>
-                        <td className="py-2 px-3">{i.batch ?? '—'}</td><td className="py-2 px-3">{i.expiryDate ? dateLabel(i.expiryDate) : '—'}</td>
+                        <td className="py-2 px-3 text-right font-mono">{birr(i.total)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -566,7 +555,7 @@ function ProductDetailDialog({ id, meta, onClose, onChanged }: { id: number; met
           {confirmStatus && (
             <ConfirmDialog
               title={p.status === 'active' ? `Deactivate ${p.name}?` : `Activate ${p.name}?`}
-              message={p.status === 'active' ? 'It disappears from purchase and usage forms. Its stock history and reports are kept, and you can activate it again later.' : 'It can be bought and used again.'}
+              message={p.status === 'active' ? 'It disappears from the purchase and distribution forms. Its stock history and reports are kept, and you can activate it again later.' : 'It can be bought and used again.'}
               confirmLabel={p.status === 'active' ? 'Deactivate' : 'Activate'}
               busy={busy}
               danger={p.status === 'active'}
@@ -580,38 +569,34 @@ function ProductDetailDialog({ id, meta, onClose, onChanged }: { id: number; met
   );
 }
 
-function AdjustForm({ product, meta, onCancel, onSaved }: { product: Product; meta: StockMeta | null; onCancel: () => void; onSaved: (message: string) => void }) {
-  const [type, setType] = useState('damaged');
+/** Adjust: damaged / wasted / lost, or a physical count. The date is today; the person recording is saved. */
+function AdjustForm({ product, onCancel, onSaved }: { product: Product; onCancel: () => void; onSaved: (message: string) => void }) {
+  const [type, setType] = useState<(typeof ADJUSTMENTS)[number]['value']>('damaged');
   const [counted, setCounted] = useState(String(product.quantity));
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
-  const [date, setDate] = useState(addisToday());
-  const [employeeId, setEmployeeId] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const step = product.unit?.allowsDecimals ? '0.001' : '1';
   const isCount = type === 'count';
-  const change = isCount ? Number(counted) - product.quantity : type === 'increase' ? Number(amount || 0) : -Number(amount || 0);
+  const change = isCount ? Number(counted) - product.quantity : -Number(amount || 0);
   const label = ADJUSTMENTS.find((a) => a.value === type)?.label ?? type;
-  const employeeName = meta?.employees.find((e) => String(e.id) === employeeId)?.name;
 
   const check = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!reason.trim()) return setError('Give a reason.');
-    if (date > addisToday()) return setError('The date cannot be in the future.');
     if (isCount && (counted === '' || Number(counted) < 0)) return setError('Enter the counted quantity.');
     if (!isCount && !(Number(amount) > 0)) return setError('Enter the quantity.');
+    if (!reason.trim()) return setError('Give a reason.');
     if (change === 0) return setError('Nothing changes: the count matches the stock on record.');
-    if (product.quantity + change < 0) return setError(`Only ${qty(product.quantity)} in stock.`);
+    if (product.quantity + change < 0) return setError(`Only ${qty(product.quantity)} ${product.amountUnit} in stock.`);
     setConfirming(true);
   };
 
   const save = async () => {
     setSaving(true);
     try {
-      const base = { type, reason: reason.trim(), date, employeeId: employeeId ? Number(employeeId) : null };
+      const base = { type, reason: reason.trim() };
       const m = await stockApi.adjust(product.id, isCount ? { ...base, countedQuantity: Number(counted) } : { ...base, quantity: Number(amount) });
       onSaved(`${product.name}: ${label} ${m.quantityChange > 0 ? '+' : ''}${qty(m.quantityChange)} → ${qty(m.quantityAfter)} in stock.`);
     } catch (err) {
@@ -623,42 +608,31 @@ function AdjustForm({ product, meta, onCancel, onSaved }: { product: Product; me
 
   return (
     <form onSubmit={check} className="p-3 rounded-xl border border-[var(--gold)]/40 bg-[var(--gold)]/5 space-y-2">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div>
-          <label className={labelClass} htmlFor="adj-type">Correction</label>
-          <select id="adj-type" className={inputClass} value={type} onChange={(e) => setType(e.target.value)}>
+          <label className={labelClass} htmlFor="adj-type">Type</label>
+          <select id="adj-type" className={inputClass} value={type} onChange={(e) => setType(e.target.value as typeof type)}>
             {ADJUSTMENTS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
           </select>
           <p className="text-[10px] text-[var(--text-muted)] mt-0.5">{ADJUSTMENTS.find((a) => a.value === type)?.hint}</p>
         </div>
         {isCount ? (
           <div>
-            <label className={labelClass} htmlFor="adj-count">Counted quantity ({product.unit?.name})</label>
-            <input id="adj-count" type="number" min={0} step={step} className={`${inputClass} font-mono`} value={counted} onChange={(e) => setCounted(e.target.value)} />
+            <label className={labelClass} htmlFor="adj-count">Counted quantity ({product.amountUnit})</label>
+            <input id="adj-count" type="number" min={0} step="any" className={`${inputClass} font-mono`} value={counted} onChange={(e) => setCounted(e.target.value)} />
           </div>
         ) : (
           <div>
-            <label className={labelClass} htmlFor="adj-qty">Quantity ({product.unit?.name})</label>
-            <input id="adj-qty" type="number" min={0} step={step} className={`${inputClass} font-mono`} value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <label className={labelClass} htmlFor="adj-qty">Quantity ({product.amountUnit})</label>
+            <input id="adj-qty" type="number" min={0} step="any" className={`${inputClass} font-mono`} value={amount} onChange={(e) => setAmount(e.target.value)} />
           </div>
         )}
-        <div>
-          <label className={labelClass} htmlFor="adj-date">Date</label>
-          <input id="adj-date" type="date" max={addisToday()} className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-        <div>
-          <label className={labelClass} htmlFor="adj-emp">Employee responsible</label>
-          <select id="adj-emp" className={inputClass} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-            <option value="">The person recording it</option>
-            {meta?.employees.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.roleLabel}</option>)}
-          </select>
-        </div>
         <div className="sm:col-span-2">
           <label className={labelClass} htmlFor="adj-reason">Reason</label>
           <input id="adj-reason" className={inputClass} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Bottle broke while cleaning" />
         </div>
       </div>
-      <p className="text-[11px] text-[var(--text-muted)]">On record: {qty(product.quantity)} → after: {qty(Math.max(0, product.quantity + (Number.isFinite(change) ? change : 0)))} {product.unit?.name}. Saved in the stock history; nothing is overwritten.</p>
+      <p className="text-[11px] text-[var(--text-muted)]">On record: {qty(product.quantity)} → after: {qty(Math.max(0, product.quantity + (Number.isFinite(change) ? change : 0)))} {product.amountUnit}. Saved in the stock history; nothing is overwritten.</p>
       <ErrorBox message={error} />
       <div className="flex justify-end gap-2">
         <button type="button" className={plainButton} onClick={onCancel}>Cancel</button>
@@ -667,7 +641,7 @@ function AdjustForm({ product, meta, onCancel, onSaved }: { product: Product; me
       {confirming && (
         <ConfirmDialog
           title={`Record: ${label}?`}
-          message={<>{product.name}: <strong>{change > 0 ? '+' : ''}{qty(change)}</strong> ({qty(product.quantity)} → {qty(product.quantity + change)}) on {dateLabel(date)}{employeeName ? `, responsible: ${employeeName}` : ''}. Reason: {reason.trim()}</>}
+          message={<>{product.name}: <strong>{change > 0 ? '+' : ''}{qty(change)}</strong> ({qty(product.quantity)} → {qty(product.quantity + change)}). Reason: {reason.trim()}</>}
           confirmLabel="Record"
           busy={saving}
           onConfirm={save}
@@ -675,48 +649,5 @@ function AdjustForm({ product, meta, onCancel, onSaved }: { product: Product; me
         />
       )}
     </form>
-  );
-}
-
-function UnitsDialog({ meta, onClose, onChanged }: { meta: StockMeta; onClose: () => void; onChanged: () => void }) {
-  const [unitName, setUnitName] = useState('');
-  const [unitAbbr, setUnitAbbr] = useState('');
-  const [unitDecimals, setUnitDecimals] = useState(false);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const run = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError('');
-    try {
-      await fn();
-      onChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog title="Units of measurement" subtitle="Switched-off units stay on existing products but cannot be chosen for new ones." onClose={onClose} labelledBy="units-title">
-      <ErrorBox message={error} />
-      <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (unitName.trim()) void run(() => stockApi.createUnit({ name: unitName.trim(), abbreviation: unitAbbr.trim() || null, allowsDecimals: unitDecimals }).then(() => { setUnitName(''); setUnitAbbr(''); setUnitDecimals(false); })); }}>
-        <div className="flex gap-2">
-          <input className={inputClass} placeholder="New unit, e.g. Tubes" value={unitName} maxLength={50} onChange={(e) => setUnitName(e.target.value)} aria-label="New unit name" />
-          <input className={`${inputClass} w-24`} placeholder="Short" value={unitAbbr} maxLength={16} onChange={(e) => setUnitAbbr(e.target.value)} aria-label="Abbreviation" />
-          <button type="submit" className={goldButton} disabled={busy || !unitName.trim()}><Plus className="w-4 h-4" /> Add</button>
-        </div>
-        <label className="inline-flex items-center gap-1.5 text-xs"><input type="checkbox" checked={unitDecimals} onChange={(e) => setUnitDecimals(e.target.checked)} /> Allows decimal quantities (like kg or liters)</label>
-      </form>
-      <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
-        {meta.units.map((u) => (
-          <li key={u.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-            <span className={u.isActive ? '' : 'text-[var(--text-muted)] line-through'}>{u.name}{u.abbreviation ? ` (${u.abbreviation})` : ''}{u.allowsDecimals ? ' · decimals' : ''} <span className="text-[var(--text-muted)]">· {u.products}</span></span>
-            <button type="button" className="text-[11px] font-semibold text-[var(--gold-text)]" disabled={busy} onClick={() => void run(() => stockApi.updateUnit(u.id, { isActive: !u.isActive }))}>{u.isActive ? 'Switch off' : 'Switch on'}</button>
-          </li>
-        ))}
-      </ul>
-    </Dialog>
   );
 }

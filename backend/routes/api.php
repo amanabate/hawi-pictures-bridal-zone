@@ -65,11 +65,8 @@ Route::prefix('admin')->group(function () {
             Route::delete('push/subscriptions', [Admin\PushSubscriptionController::class, 'destroy']);
             Route::post('push/test', [Admin\PushSubscriptionController::class, 'test'])->middleware('throttle:public-forms');
 
-            // Employees report stock they used (waits for the owner's approval) and see their own reports.
-            Route::get('me/stock/products', [Admin\StockTransactionController::class, 'myProducts']);
-            Route::get('me/stock/reasons', [Admin\StockTransactionController::class, 'myReasons']);
-            Route::get('me/stock/usages', [Admin\StockTransactionController::class, 'myUsages']);
-            Route::post('me/stock/usages', [Admin\StockTransactionController::class, 'reportUsage']);
+            // My Stock: products this employee received and returned (their own records only).
+            Route::get('me/stock', [Admin\StockTransactionController::class, 'myStock']);
         });
 
         // Front desk (owner and receptionist): customers, bookings, calendar, customer payments, assignments.
@@ -107,35 +104,33 @@ Route::prefix('admin')->group(function () {
 
         // Stock Management: the owner and stock managers (never bookings, customers, payments, Finance or payroll).
         Route::middleware('role:owner,stock_manager')->group(function () {
-                Route::prefix('stock')->group(function () {
-                    Route::get('overview', [Admin\StockController::class, 'overview']);
-                    Route::get('meta', [Admin\StockController::class, 'meta']);
-                    Route::get('bookings', [Admin\StockController::class, 'bookings']);
+            Route::prefix('stock')->group(function () {
+                Route::get('overview', [Admin\StockController::class, 'overview']);
+                Route::get('meta', [Admin\StockController::class, 'meta']);
+                Route::get('bookings', [Admin\StockController::class, 'bookings']);
                 Route::get('customers', [Admin\StockController::class, 'customers']);
                 Route::get('customers/{customer}/usage', [Admin\StockController::class, 'customerUsage'])->whereNumber('customer');
-                Route::post('usage-reasons', [Admin\StockController::class, 'storeReason']);
-                Route::patch('usage-reasons/{reason}', [Admin\StockController::class, 'updateReason'])->whereNumber('reason');
-                    Route::get('categories', [Admin\StockController::class, 'categories']);
-                    Route::post('categories', [Admin\StockController::class, 'storeCategory']);
-                    Route::patch('categories/{category}', [Admin\StockController::class, 'updateCategory'])->whereNumber('category');
-                    Route::post('units', [Admin\StockController::class, 'storeUnit']);
-                    Route::patch('units/{unit}', [Admin\StockController::class, 'updateUnit'])->whereNumber('unit');
-                    Route::get('products', [Admin\StockController::class, 'products']);
-                    Route::post('products', [Admin\StockController::class, 'storeProduct']);
-                    Route::get('products/{product}', [Admin\StockController::class, 'showProduct'])->whereNumber('product');
-                    Route::patch('products/{product}', [Admin\StockController::class, 'updateProduct'])->whereNumber('product');
-                    Route::post('products/{product}/adjust', [Admin\StockController::class, 'adjust'])->whereNumber('product');
-                    Route::get('movements', [Admin\StockController::class, 'movements']);
-                    Route::post('movements/{movement}/reverse', [Admin\StockController::class, 'reverse'])->whereNumber('movement');
-                    Route::get('reports', [Admin\StockController::class, 'report']);
-                    Route::get('purchases', [Admin\StockTransactionController::class, 'purchases']);
-                    Route::post('purchases', [Admin\StockTransactionController::class, 'storePurchase']);
-                    Route::get('purchases/{purchase}', [Admin\StockTransactionController::class, 'showPurchase'])->whereNumber('purchase');
-                    Route::get('usages', [Admin\StockTransactionController::class, 'usages']);
-                    Route::post('usages', [Admin\StockTransactionController::class, 'storeUsage']);
-                    Route::post('usages/{usage}/approve', [Admin\StockTransactionController::class, 'approveUsage'])->whereNumber('usage');
-                    Route::post('usages/{usage}/reject', [Admin\StockTransactionController::class, 'rejectUsage'])->whereNumber('usage');
-                });
+                Route::get('categories', [Admin\StockController::class, 'categories']);
+                Route::post('categories', [Admin\StockController::class, 'storeCategory']);
+                Route::patch('categories/{category}', [Admin\StockController::class, 'updateCategory'])->whereNumber('category');
+                Route::get('products', [Admin\StockController::class, 'products']);
+                Route::post('products', [Admin\StockController::class, 'storeProduct']);
+                Route::get('products/{product}', [Admin\StockController::class, 'showProduct'])->whereNumber('product');
+                Route::patch('products/{product}', [Admin\StockController::class, 'updateProduct'])->whereNumber('product');
+                Route::post('products/{product}/adjust', [Admin\StockController::class, 'adjust'])->whereNumber('product');
+                Route::get('purchases', [Admin\StockTransactionController::class, 'purchases']);
+                Route::post('purchases', [Admin\StockTransactionController::class, 'storePurchase']);
+                Route::get('purchases/{purchase}', [Admin\StockTransactionController::class, 'showPurchase'])->whereNumber('purchase');
+                Route::patch('purchases/{purchase}', [Admin\StockTransactionController::class, 'updatePurchase'])->whereNumber('purchase');
+                Route::get('distributions', [Admin\StockTransactionController::class, 'distributions']);
+                Route::post('distributions', [Admin\StockTransactionController::class, 'distribute']);
+                Route::get('returns', [Admin\StockTransactionController::class, 'returns']);
+                Route::post('returns', [Admin\StockTransactionController::class, 'storeReturn']);
+                Route::get('holdings', [Admin\StockTransactionController::class, 'holdings']);
+                Route::get('movements', [Admin\StockController::class, 'movements']);
+                Route::post('movements/{movement}/reverse', [Admin\StockController::class, 'reverse'])->whereNumber('movement');
+                Route::get('reports', [Admin\StockController::class, 'report']);
+            });
         });
 
         Route::middleware('role:owner')->group(function () {
@@ -154,9 +149,8 @@ Route::prefix('admin')->group(function () {
             Route::post('announcements', [Admin\NotificationController::class, 'announce']);
             Route::put('staff-permissions', [Admin\StaffPermissionController::class, 'update']);
 
-            // Stock alert configuration stays with the owner: studio-wide levels and each product's level.
+            // Stock Settings (low-stock level) stay with the owner.
             Route::put('stock/settings', [Admin\StockController::class, 'updateSettings']);
-            Route::put('stock/products/{product}/alert-threshold', [Admin\StockController::class, 'setThreshold'])->whereNumber('product');
 
 
             // My Employees: employees, invitations and salaries

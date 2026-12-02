@@ -5,14 +5,16 @@ import { Movement, MOVEMENT_LABEL, MovementType, qty, StockMeta, stockApi } from
 import { birr, dateLabel } from '@/lib/employees';
 import { cardClass, Dialog, ErrorBox, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
 import { EmptyState } from '../portal/parts';
-import { MovementPill, QtyChange } from './parts';
+import { MovementPill } from './parts';
+
+const HISTORY_TYPES: MovementType[] = ['initial', 'purchase', 'distribution', 'employee_return', 'damaged', 'wasted', 'lost', 'adjustment', 'reversal'];
 
 /**
  * Every stock movement, newest first, with the balance before and after, who was responsible and who
  * recorded it. Mistakes are undone with a reversal; nothing is edited or deleted.
  */
 export default function HistoryTab({ meta, onToast, onOpenProduct }: { meta: StockMeta | null; onToast: (m: string) => void; onOpenProduct: (id: number) => void }) {
-  const [filters, setFilters] = useState({ type: '', categoryId: '', employeeId: '', userId: '', from: '', to: '' });
+  const [filters, setFilters] = useState({ type: '', employeeId: '', from: '', to: '' });
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -41,40 +43,26 @@ export default function HistoryTab({ meta, onToast, onOpenProduct }: { meta: Sto
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 items-end">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 items-end">
         <div className="col-span-2">
           <label className={labelClass} htmlFor="hi-search">Search</label>
           <div className="relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
-            <input id="hi-search" className={`${inputClass} pl-9`} placeholder="Product, bride, employee, booking, reason" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input id="hi-search" className={`${inputClass} pl-9`} placeholder="Product, employee or customer" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
         </div>
         <div>
           <label className={labelClass} htmlFor="hi-type">Type</label>
           <select id="hi-type" className={inputClass} value={filters.type} onChange={set('type')}>
             <option value="">All</option>
-            {(Object.keys(MOVEMENT_LABEL) as MovementType[]).map((t) => <option key={t} value={t}>{MOVEMENT_LABEL[t]}</option>)}
+            {HISTORY_TYPES.map((t) => <option key={t} value={t}>{MOVEMENT_LABEL[t]}</option>)}
           </select>
         </div>
         <div>
-          <label className={labelClass} htmlFor="hi-cat">Category</label>
-          <select id="hi-cat" className={inputClass} value={filters.categoryId} onChange={set('categoryId')}>
-            <option value="">All</option>
-            {meta?.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className={labelClass} htmlFor="hi-emp">Employee responsible</label>
+          <label className={labelClass} htmlFor="hi-emp">Employee</label>
           <select id="hi-emp" className={inputClass} value={filters.employeeId} onChange={set('employeeId')}>
             <option value="">All</option>
             {meta?.employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className={labelClass} htmlFor="hi-user">Recorded by</label>
-          <select id="hi-user" className={inputClass} value={filters.userId} onChange={set('userId')}>
-            <option value="">Anyone</option>
-            {meta?.recorders.map((u) => <option key={u.id} value={u.id}>{u.name} · {u.roleLabel}</option>)}
           </select>
         </div>
         <div>
@@ -94,35 +82,34 @@ export default function HistoryTab({ meta, onToast, onOpenProduct }: { meta: Sto
             <table className="w-full text-xs">
               <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider">
                 <tr>
-                  <th className="text-left py-2.5 px-3">Date & time</th>
+                  <th className="text-left py-2.5 px-3">Date</th>
                   <th className="text-left py-2.5 px-3">Product</th>
                   <th className="text-left py-2.5 px-3">Type</th>
-                  <th className="text-right py-2.5 px-3">Change</th>
-                  <th className="text-right py-2.5 px-3">Before</th>
-                  <th className="text-right py-2.5 px-3">After</th>
-                  <th className="text-left py-2.5 px-3">Employee responsible</th>
+                  <th className="text-right py-2.5 px-3">Qty in</th>
+                  <th className="text-right py-2.5 px-3">Qty out</th>
+                  <th className="text-left py-2.5 px-3">Employee</th>
                   <th className="text-left py-2.5 px-3">Recorded by</th>
-                  <th className="text-left py-2.5 px-3">Bride / customer</th>
-                  <th className="text-left py-2.5 px-3">Description</th>
-                  <th className="py-2.5 px-3" />
+                  <th className="text-right py-2.5 px-3">Remaining in store</th>
+                  <th className="py-2.5 px-3"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {rows.map((m) => (
                   <tr key={m.id}>
-                    <td className="py-2.5 px-3 whitespace-nowrap">{dateLabel(m.movementDate)}<div className="text-[var(--text-muted)]">recorded {time(m.createdAt)}</div></td>
-                    <td className="py-2.5 px-3"><button type="button" className="font-semibold hover:text-[var(--gold-text)] text-left" onClick={() => onOpenProduct(m.product.id)}>{m.product.name}</button><div className="text-[var(--text-muted)]">{m.category}</div></td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">{dateLabel(m.movementDate)}<div className="text-[var(--text-muted)]">{time(m.createdAt)}</div></td>
+                    <td className="py-2.5 px-3">
+                      <button type="button" className="font-semibold hover:text-[var(--gold-text)] text-left" onClick={() => onOpenProduct(m.product.id)}>{m.product.name}</button>
+                      {(m.customer || m.booking) && <div className="text-[var(--text-muted)]">for {m.customer?.name ?? m.booking?.customerName}{m.booking ? ` · ${m.booking.code}` : ''}</div>}
+                    </td>
                     <td className="py-2.5 px-3"><MovementPill type={m.type} />{m.reversed && <div className="text-[10px] text-[var(--text-muted)] mt-0.5">reversed</div>}</td>
-                    <td className="py-2.5 px-3 text-right"><QtyChange value={m.quantityChange} /></td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums">{qty(m.quantityBefore)}</td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold">{qty(m.quantityAfter)} <span className="font-sans font-normal text-[var(--text-muted)]">{m.product.amountUnit}</span></td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">{m.quantityChange > 0 ? `+${qty(m.quantityChange)}` : ''}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-red-600 dark:text-red-400">{m.quantityChange < 0 ? `−${qty(-m.quantityChange)}` : ''}</td>
                     <td className="py-2.5 px-3">{m.employee ?? '—'}</td>
                     <td className="py-2.5 px-3">{m.user ?? '—'}</td>
-                    <td className="py-2.5 px-3">{m.customer?.name ?? (m.booking ? m.booking.customerName : '—')}{m.booking && <div className="font-mono text-[var(--text-muted)]">{m.booking.code}</div>}</td>
-                    <td className="py-2.5 px-3 text-[var(--text-muted)] max-w-64">{m.description}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold">{qty(m.quantityAfter)} <span className="font-sans font-normal text-[var(--text-muted)]">{m.product.unit}</span></td>
                     <td className="py-2.5 px-3 text-right">
-                      {!m.reversed && !['initial', 'reversal'].includes(m.type) && (
-                        <button type="button" className={plainButton} onClick={() => setReversing(m)} title="Undo with an opposite movement"><Undo2 className="w-3.5 h-3.5" /> Reverse</button>
+                      {!m.reversed && !['initial', 'reversal', 'distribution', 'employee_return'].includes(m.type) && m.sourceType !== 'stock_purchase_correction' && (
+                        <button type="button" className={plainButton} onClick={() => setReversing(m)} title="Undo a mistake with an opposite entry"><Undo2 className="w-3.5 h-3.5" /> Undo</button>
                       )}
                     </td>
                   </tr>
@@ -174,7 +161,7 @@ function ReverseDialog({ m, onClose, onDone }: { m: Movement; onClose: () => voi
     }
   };
   return (
-    <Dialog title="Reverse this movement?" subtitle={`${MOVEMENT_LABEL[m.type]} of ${qty(Math.abs(m.quantityChange))} ${m.product.amountUnit ?? ''} ${m.product.name} on ${dateLabel(m.movementDate)}`} onClose={onClose} labelledBy="reverse-title">
+    <Dialog title="Undo this entry?" subtitle={`${MOVEMENT_LABEL[m.type]} of ${qty(Math.abs(m.quantityChange))} ${m.product.unit ?? ''} ${m.product.name} on ${dateLabel(m.movementDate)}`} onClose={onClose} labelledBy="reverse-title">
       <form onSubmit={submit} className="space-y-3">
         <p className="text-xs">An opposite movement of <strong>{m.quantityChange > 0 ? '−' : '+'}{qty(Math.abs(m.quantityChange))}</strong> is added; the original stays in the history.
           {m.type === 'purchase' && m.unitCost ? ` The cost (${birr(Math.abs(m.quantityChange) * m.unitCost)}) is also taken back out of Finance expenses.` : ''}</p>
@@ -183,7 +170,7 @@ function ReverseDialog({ m, onClose, onDone }: { m: Movement; onClose: () => voi
         <ErrorBox message={error} />
         <div className="flex justify-end gap-2">
           <button type="button" className={plainButton} onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50" disabled={busy}>{busy ? 'Saving…' : 'Reverse'}</button>
+          <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50" disabled={busy}>{busy ? 'Saving…' : 'Undo'}</button>
         </div>
       </form>
     </Dialog>

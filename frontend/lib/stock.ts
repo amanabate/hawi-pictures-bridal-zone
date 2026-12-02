@@ -5,16 +5,16 @@
 import { apiRequest, apiRequestRaw, getAdminToken } from '@/lib/api-client';
 
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
-export type MovementType = 'initial' | 'purchase' | 'usage' | 'return' | 'damaged' | 'wasted' | 'lost' | 'expired' | 'adjustment' | 'reversal';
-export type ReasonMovementType = 'usage' | 'damaged' | 'wasted' | 'lost' | 'expired';
-export type UsageStatus = 'pending' | 'approved' | 'rejected';
+export type MovementType = 'initial' | 'purchase' | 'distribution' | 'employee_return' | 'usage' | 'return' | 'damaged' | 'wasted' | 'lost' | 'expired' | 'adjustment' | 'reversal';
 
 export const STOCK_STATUS_LABEL: Record<StockStatus, string> = { in_stock: 'In stock', low_stock: 'Low stock', out_of_stock: 'Out of stock' };
 export const MOVEMENT_LABEL: Record<MovementType, string> = {
   initial: 'Opening stock',
   purchase: 'Purchase',
-  usage: 'Usage',
-  return: 'Returned',
+  distribution: 'Given to employee',
+  employee_return: 'Returned by employee',
+  usage: 'Usage (old)',
+  return: 'Returned to seller',
   damaged: 'Damaged',
   wasted: 'Wasted',
   lost: 'Lost',
@@ -35,14 +35,11 @@ export interface Category {
   /** Stock on hand × latest cost, active products. */
   value: number;
 }
-export interface Unit { id: number; name: string; abbreviation: string | null; allowsDecimals: boolean; isActive: boolean; products: number }
-
 export interface StockMeta {
   categories: Category[];
-  units: Unit[];
+  /** Unit suggestions for the product form (the unit is typed freely). */
+  units: string[];
   employees: Array<{ id: number; name: string; roleLabel: string }>;
-  /** Usage reasons, managed in Stock Usage (switched-off ones stay for old records). */
-  reasons: UsageReason[];
   /** Owner and stock managers: who records stock (history filter). */
   recorders: Array<{ id: number; name: string; roleLabel: string }>;
   expiryAlertDays: number;
@@ -50,36 +47,15 @@ export interface StockMeta {
   lowStockThreshold: number;
 }
 
-export interface UsageReason {
-  id: number;
-  name: string;
-  movementType: ReasonMovementType;
-  /** Service reasons (makeup, hair, photography): the employee and the bride/customer are required. */
-  requiresCustomer: boolean;
-  isActive: boolean;
-}
-
 export interface CustomerOption { id: number; name: string; phone: string; bookings: number; lastEventDate: string | null }
 export interface BookingOption { id: string; code: string; customerId: number | null; customerName: string; packageName: string; eventDate: string; status: string }
 
-export const REASON_TYPE_LABEL: Record<ReasonMovementType, string> = {
-  usage: 'Used for work',
-  damaged: 'Damaged',
-  wasted: 'Wasted',
-  lost: 'Lost',
-  expired: 'Expired'
-};
-
-/** Stock corrections (Products → product → Stock correction). */
-export const ADJUSTMENTS: Array<{ value: string; label: string; hint: string }> = [
-  { value: 'increase', label: 'Positive adjustment', hint: 'Add stock that was found or not recorded' },
-  { value: 'decrease', label: 'Negative adjustment', hint: 'Take out stock that is not on the shelf' },
-  { value: 'count', label: 'Physical count correction', hint: 'Set the stock to what was counted' },
+/** Stock adjustments (Products → Adjust). Store stock never goes below zero. */
+export const ADJUSTMENTS: Array<{ value: 'damaged' | 'wasted' | 'lost' | 'count'; label: string; hint: string }> = [
   { value: 'damaged', label: 'Damaged', hint: 'Broken or spoiled' },
   { value: 'wasted', label: 'Wasted', hint: 'Spilled or thrown away' },
   { value: 'lost', label: 'Lost', hint: 'Missing' },
-  { value: 'expired', label: 'Expired', hint: 'Past its date' },
-  { value: 'return', label: 'Returned to the seller', hint: 'Sent back' }
+  { value: 'count', label: 'Physical count correction', hint: 'Set the stock to what was counted on the shelf' }
 ];
 
 export interface Product {
@@ -105,7 +81,7 @@ export interface Product {
 export interface Movement {
   id: number;
   type: MovementType;
-  product: { id: number; name: string | null; amountUnit: string | null };
+  product: { id: number; name: string | null; unit: string | null };
   category: string | null;
   /** The day it happened (can be earlier than when it was recorded). */
   movementDate: string | null;
@@ -142,24 +118,50 @@ export interface Purchase {
   items: Array<{ id: number; productId: number; productName: string | null; unit: string | null; quantity: number; unitCost: number; lineTotal: number; batchNumber: string | null; expiryDate: string | null }>;
 }
 
-export interface Usage {
+/** Products given to an employee (they hold them until used or returned). */
+export interface Distribution {
   id: number;
-  product: { id: number; name: string | null; amountUnit: string | null };
+  product: { id: number; name: string | null; unit: string | null };
   quantity: number;
   employee: { id: number; name: string; roleLabel: string | null } | null;
   booking: { id: string; code: string; customerName: string } | null;
   customer: { id: number; name: string | null } | null;
-  reason: { id: number; name: string; movementType: ReasonMovementType } | null;
-  reasonLabel: string;
   usageDate: string;
   notes: string | null;
-  status: UsageStatus;
   value?: number | null;
+  /** Who gave it out. */
   reportedBy: string | null;
-  reviewedBy: string | null;
-  reviewedAt: string | null;
-  rejectionReason: string | null;
   createdAt: string | null;
+}
+
+export interface StockReturn {
+  id: number;
+  product: { id: number; name: string | null; unit: string | null };
+  employee: { id: number; name: string };
+  quantity: number;
+  reason: string | null;
+  date: string;
+  recordedBy: string | null;
+  createdAt: string | null;
+}
+
+/** What one employee holds of one product: received − returned. */
+export interface Holding {
+  employeeId: number;
+  employeeName: string | null;
+  productId: number;
+  productName: string | null;
+  unit: string | null;
+  received: number;
+  returned: number;
+  held: number;
+  lastGiven: string | null;
+}
+
+/** The signed-in employee's own stock (no prices, nobody else's). */
+export interface MyStock {
+  holdings: Array<{ productId: number; product: string | null; unit: string | null; received: number; returned: number; held: number; lastGiven: string | null; customer: string | null; booking: string | null }>;
+  history: Array<{ type: 'received' | 'returned'; date: string; at: string | null; product: string | null; unit: string | null; quantity: number; customer: string | null; booking: string | null; note: string | null }>;
 }
 
 export interface StockAlertItem {
@@ -171,46 +173,26 @@ export interface StockAlertItem {
 }
 
 export interface StockOverview {
-  month: string;
-  expiryAlertDays: number;
   totalProducts: number;
-  inactiveProducts: number;
   totalQuantity: number;
-  inventoryValue: number;
   lowStock: number;
-  lowStockThreshold: number;
   outOfStock: number;
-  expiring: number;
-  purchasesThisMonth: { total: number; count: number };
-  consumptionThisMonth: { value: number; count: number };
-  pendingUsageReports: number;
-  alerts: StockAlertItem[];
-  recentMovements: Movement[];
+  lowStockThreshold: number;
+  lowProducts: Array<{ id: number; name: string; quantity: number; unit: string | null; stockStatus: StockStatus }>;
+  recentPurchases: Movement[];
+  recentDistributions: Movement[];
 }
 
-export type ReportType = 'inventory' | 'by_category' | 'low_stock' | 'out_of_stock' | 'purchases' | 'usage' | 'damaged_wasted' | 'adjustments' | 'employee_usage' | 'customer_usage' | 'expiring' | 'valuation';
+export type ReportType = 'inventory' | 'purchases' | 'distributions' | 'employee_stock' | 'returns' | 'damaged_wasted';
 
-export const REPORTS: Array<{ type: ReportType; label: string; filters: Array<'product' | 'category' | 'employee' | 'customer' | 'dates'> }> = [
+export const REPORTS: Array<{ type: ReportType; label: string; filters: Array<'product' | 'category' | 'employee' | 'dates'> }> = [
   { type: 'inventory', label: 'Current inventory', filters: ['product', 'category'] },
-  { type: 'by_category', label: 'Products by category', filters: ['category'] },
-  { type: 'low_stock', label: 'Low stock', filters: ['category'] },
-  { type: 'out_of_stock', label: 'Out of stock', filters: ['category'] },
-  { type: 'purchases', label: 'Purchases', filters: ['product', 'category', 'dates'] },
-  { type: 'usage', label: 'Usage / consumption', filters: ['product', 'category', 'employee', 'customer', 'dates'] },
-  { type: 'customer_usage', label: 'Usage by bride / customer', filters: ['customer', 'product', 'category', 'employee', 'dates'] },
-  { type: 'damaged_wasted', label: 'Damaged & wasted', filters: ['product', 'category', 'employee', 'dates'] },
-  { type: 'adjustments', label: 'Stock adjustments', filters: ['product', 'category', 'employee', 'dates'] },
-  { type: 'employee_usage', label: 'Employee usage', filters: ['employee', 'category', 'dates'] },
-  { type: 'expiring', label: 'Expiring products', filters: ['category'] },
-  { type: 'valuation', label: 'Inventory valuation', filters: ['category'] }
+  { type: 'purchases', label: 'Purchase history', filters: ['product', 'category', 'dates'] },
+  { type: 'distributions', label: 'Employee distribution history', filters: ['employee', 'product', 'dates'] },
+  { type: 'employee_stock', label: 'Employee current stock', filters: ['employee', 'product'] },
+  { type: 'returns', label: 'Returned products', filters: ['employee', 'product', 'dates'] },
+  { type: 'damaged_wasted', label: 'Damaged / lost products', filters: ['product', 'category', 'dates'] }
 ];
-
-export interface CustomerUsage {
-  customer: { id: number; name: string; phone: string };
-  totals: { lines: number; value: number; byProduct: Array<{ product: string | null; category: string | null; unit: string | null; quantity: number; value: number }> };
-  usages: Usage[];
-  pending: number;
-}
 
 export interface Report {
   type: ReportType;
@@ -231,8 +213,6 @@ export const stockApi = {
   categories: () => apiRequest<Category[]>('/api/admin/stock/categories'),
   createCategory: (body: { name: string; description?: string | null }) => apiRequest<Category>('/api/admin/stock/categories', { method: 'POST', body }),
   updateCategory: (id: number, body: Record<string, unknown>) => apiRequest<Category>(`/api/admin/stock/categories/${id}`, { method: 'PATCH', body }),
-  createUnit: (body: { name: string; abbreviation?: string | null; allowsDecimals?: boolean }) => apiRequest('/api/admin/stock/units', { method: 'POST', body }),
-  updateUnit: (id: number, body: Record<string, unknown>) => apiRequest(`/api/admin/stock/units/${id}`, { method: 'PATCH', body }),
   products: (params: Record<string, string | number | null | undefined>) =>
     apiRequestRaw<{ data: Product[]; meta: { page: number; perPage: number; total: number; lastPage: number } }>(`/api/admin/stock/products?${q(params)}`),
   product: (id: number) => apiRequest<ProductDetail>(`/api/admin/stock/products/${id}`),
@@ -245,21 +225,23 @@ export const stockApi = {
   purchases: (params: Record<string, string | number | null | undefined>) =>
     apiRequestRaw<{ data: Purchase[]; meta: { page: number; total: number; hasMore: boolean; sum: number } }>(`/api/admin/stock/purchases?${q(params)}`),
   createPurchase: (body: Record<string, unknown>) => apiRequest<Purchase>('/api/admin/stock/purchases', { method: 'POST', body }),
-  usages: (params: Record<string, string | number | null | undefined>) =>
-    apiRequestRaw<{ data: Usage[]; meta: { page: number; total: number; hasMore: boolean; pending: number } }>(`/api/admin/stock/usages?${q(params)}`),
-  createUsage: (body: Record<string, unknown>) => apiRequest<Usage[]>('/api/admin/stock/usages', { method: 'POST', body }),
-  approveUsage: (id: number) => apiRequest<Usage>(`/api/admin/stock/usages/${id}/approve`, { method: 'POST' }),
-  rejectUsage: (id: number, reason: string) => apiRequest<Usage>(`/api/admin/stock/usages/${id}/reject`, { method: 'POST', body: { reason } }),
-  createReason: (body: { name: string; movementType: ReasonMovementType; requiresCustomer?: boolean }) => apiRequest<UsageReason>('/api/admin/stock/usage-reasons', { method: 'POST', body }),
-  updateReason: (id: number, body: Partial<{ name: string; movementType: ReasonMovementType; requiresCustomer: boolean; isActive: boolean }>) =>
-    apiRequest<UsageReason>(`/api/admin/stock/usage-reasons/${id}`, { method: 'PATCH', body }),
+  /** Fix a wrong quantity or price (stock and the Finance expense follow; the history shows the fix). */
+  updatePurchase: (id: number, body: { quantity: number; unitCost: number; reason?: string | null; itemId?: number }) =>
+    apiRequest<Purchase>(`/api/admin/stock/purchases/${id}`, { method: 'PATCH', body }),
+  distributions: (params: Record<string, string | number | null | undefined>) =>
+    apiRequestRaw<{ data: Distribution[]; meta: { page: number; perPage: number; total: number; lastPage: number } }>(`/api/admin/stock/distributions?${q(params)}`),
+  distribute: (body: { employeeId: number; productId: number; quantity: number; customerId?: number | null; bookingId?: string | null; notes?: string | null; requestId: string }) =>
+    apiRequest<Distribution>('/api/admin/stock/distributions', { method: 'POST', body }),
+  returns: (params: Record<string, string | number | null | undefined>) =>
+    apiRequestRaw<{ data: StockReturn[]; meta: { page: number; perPage: number; total: number; lastPage: number } }>(`/api/admin/stock/returns?${q(params)}`),
+  createReturn: (body: { employeeId: number; productId: number; quantity: number; reason?: string | null; requestId: string }) =>
+    apiRequest<StockReturn>('/api/admin/stock/returns', { method: 'POST', body }),
+  /** What employees hold now (only what they still have). */
+  holdings: (employeeId?: number | null) => apiRequest<Holding[]>(`/api/admin/stock/holdings?${q({ employeeId })}`),
   /** Bookings for the usage form: code, customer and date only. */
   bookings: (search: string, customerId?: number | null) => apiRequest<BookingOption[]>(`/api/admin/stock/bookings?${q({ search, customerId })}`),
   /** Registered brides/customers (name and phone). */
   customers: (search: string) => apiRequest<CustomerOption[]>(`/api/admin/stock/customers?${q({ search })}`),
-  customerUsage: (id: number) => apiRequest<CustomerUsage>(`/api/admin/stock/customers/${id}/usage`),
-  /** Owner: a product's own low-stock level (null = studio-wide). */
-  setThreshold: (id: number, threshold: number | null) => apiRequest<Product>(`/api/admin/stock/products/${id}/alert-threshold`, { method: 'PUT', body: { threshold } }),
   report: (params: Record<string, string | number | null | undefined>) => apiRequest<Report>(`/api/admin/stock/reports?${q(params)}`),
   /** CSV download with the session token (a plain link cannot send it). */
   async downloadReportCsv(params: Record<string, string | number | null | undefined>, filename: string) {
@@ -274,12 +256,9 @@ export const stockApi = {
   }
 };
 
-/** Employee side: report products used (approved by the owner), see own reports. No prices, no stock levels. */
+/** Employee side: My Stock (what they were given and returned). Read-only. */
 export const myStockApi = {
-  products: () => apiRequest<Array<{ id: number; name: string; category: string | null; unit: string | null; allowsDecimals: boolean }>>('/api/admin/me/stock/products'),
-  usages: () => apiRequest<Usage[]>('/api/admin/me/stock/usages'),
-  reasons: () => apiRequest<Array<{ id: number; name: string; movementType: ReasonMovementType; requiresCustomer: boolean }>>('/api/admin/me/stock/reasons'),
-  report: (body: Record<string, unknown>) => apiRequest<Usage[]>('/api/admin/me/stock/usages', { method: 'POST', body })
+  get: () => apiRequest<MyStock>('/api/admin/me/stock')
 };
 
 export const qty = (n: number | null | undefined) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }));

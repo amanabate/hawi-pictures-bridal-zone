@@ -6,7 +6,6 @@ use App\Models\Employee;
 use App\Models\Expense;
 use App\Models\Product;
 use App\Models\ProductCategory;
-use App\Models\StockUnit;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -14,11 +13,6 @@ use Tests\TestCase;
 /** Stock Manager: a job like the others (created or invited), running Stock Management and nothing else. */
 class StockManagerTest extends TestCase
 {
-    private function reason(string $name): int
-    {
-        return \App\Models\StockUsageReason::where('name', $name)->value('id');
-    }
-
     private function stockManager(string $phone = '0911777001', string $name = 'Lidya Kebede'): Employee
     {
         $this->actAsOwner();
@@ -74,8 +68,7 @@ class StockManagerTest extends TestCase
         $this->patchJson("/api/admin/stock/categories/$cat", ['description' => 'Polish and glue'])->assertOk();
 
         // products
-        $pieces = StockUnit::where('name', 'Pieces')->value('id');
-        $p = $this->postJson('/api/admin/stock/products', ['name' => 'Nail glue', 'categoryId' => $cat, 'unitId' => $pieces, 'purchasePrice' => 150, 'initialQuantity' => 10])
+        $p = $this->postJson('/api/admin/stock/products', ['name' => 'Nail glue', 'categoryId' => $cat, 'amountUnit' => 'Pieces', 'purchasePrice' => 150, 'initialQuantity' => 10])
             ->assertCreated()->json('data');
         $this->patchJson("/api/admin/stock/products/{$p['id']}", ['purchasePrice' => 160])->assertOk()->assertJsonPath('data.purchasePrice', 160);
 
@@ -84,19 +77,25 @@ class StockManagerTest extends TestCase
             ->assertCreated()->assertJsonPath('data.recordedBy', 'Lidya Kebede');
         $this->assertSame(1, Expense::count());
 
-        // usage, corrections, history, reports, alert settings
-        $this->postJson('/api/admin/stock/usages', ['usageDate' => '2026-11-20', 'reasonId' => $this->reason('General Salon Usage'), 'items' => [['productId' => $p['id'], 'quantity' => 3]]])->assertCreated();
+        // distribution, corrections, history, reports, alert settings
+        $this->actAsOwner();
+        $artist = Employee::findOrFail($this->postJson('/api/admin/employees', [
+            'fullName' => 'Hana Desta', 'phone' => '0911777009', 'role' => 'makeup_artist', 'monthlySalary' => 6000, 'startDate' => '2026-11-01',
+            'password' => 'secret-123', 'password_confirmation' => 'secret-123',
+        ])->json('data.id'));
+        $this->actAs($lidya);
+        $this->postJson('/api/admin/stock/distributions', ['employeeId' => $artist->id, 'productId' => $p['id'], 'quantity' => 3])->assertCreated()
+            ->assertJsonPath('data.reportedBy', 'Lidya Kebede');
         $this->postJson("/api/admin/stock/products/{$p['id']}/adjust", ['type' => 'damaged', 'quantity' => 1, 'reason' => 'Broken bottle'])->assertCreated();
         $this->assertSame(11.0, Product::find($p['id'])->quantity);
         $this->getJson('/api/admin/stock/overview')->assertOk()->assertJsonPath('data.totalProducts', 1);
         $this->getJson("/api/admin/stock/movements?productId={$p['id']}")->assertOk()->assertJsonCount(4, 'data');
         $this->getJson('/api/admin/stock/reports?type=inventory')->assertOk()->assertJsonPath('data.rows.0.name', 'Nail glue');
-        $this->get('/api/admin/stock/reports?type=usage&export=csv')->assertOk();
-        // alert configuration is the owner's
+        $this->get('/api/admin/stock/reports?type=distributions&export=csv')->assertOk();
+        // the low-stock level (Stock Settings) is the owner's
         $this->assertApiError($this->putJson('/api/admin/stock/settings', ['lowStockThreshold' => 12]), 403, 'FORBIDDEN');
-        $this->assertApiError($this->putJson("/api/admin/stock/products/{$p['id']}/alert-threshold", ['threshold' => 12]), 403, 'FORBIDDEN');
         $this->actAsOwner();
-        $this->putJson("/api/admin/stock/products/{$p['id']}/alert-threshold", ['threshold' => 12])->assertOk()->assertJsonPath('data.alertLevel', 12);
+        $this->putJson('/api/admin/stock/settings', ['lowStockThreshold' => 12])->assertOk()->assertJsonPath('data.lowStockThreshold', 12);
         $this->getJson('/api/admin/stock/overview')->assertJsonPath('data.lowStock', 1);
     }
 
@@ -110,9 +109,9 @@ class StockManagerTest extends TestCase
         ])->json('data.id'));
 
         $this->actAs($lidya);
-        $p = $this->postJson('/api/admin/stock/products', ['name' => 'Toner', 'categoryId' => ProductCategory::value('id'), 'unitId' => StockUnit::where('name', 'Bottles')->value('id'), 'purchasePrice' => 200, 'initialQuantity' => 7])
+        $p = $this->postJson('/api/admin/stock/products', ['name' => 'Toner', 'categoryId' => ProductCategory::value('id'), 'amountUnit' => 'Bottles', 'purchasePrice' => 200, 'initialQuantity' => 7])
             ->assertCreated()->json('data');
-        $use = fn ($q) => $this->postJson('/api/admin/stock/usages', ['usageDate' => '2026-11-20', 'reasonId' => $this->reason('General Salon Usage'), 'items' => [['productId' => $p['id'], 'quantity' => $q]]])->assertCreated();
+        $use = fn ($q) => $this->postJson('/api/admin/stock/distributions', ['employeeId' => $cleaner->id, 'productId' => $p['id'], 'quantity' => $q])->assertCreated();
         $use(3); // 4 left → low (level 5)
         $use(4); // 0 left → out of stock
 
@@ -127,14 +126,11 @@ class StockManagerTest extends TestCase
         $this->assertContains('stock_out_of_stock', $kinds);
         $this->assertContains('stock_low_stock', $kinds);
 
-        // employee usage reports go to the stock team for review, and they can approve them
-        $this->actAsOwner();
-        $this->postJson('/api/admin/stock/purchases', ['purchaseDate' => '2026-11-20', 'items' => [['productId' => $p['id'], 'quantity' => 10, 'unitCost' => 200]]])->assertCreated();
+        // the cleaner sees what they received (My Stock) but cannot give out or change stock
         $this->actAs($cleaner);
-        $usage = $this->postJson('/api/admin/me/stock/usages', ['usageDate' => '2026-11-20', 'reasonId' => $this->reason('Cleaning'), 'items' => [['productId' => $p['id'], 'quantity' => 1]]])->assertCreated()->json('data.0.id');
-        $this->assertContains('stock_usage_reported', $lidya->user->notifications()->pluck('type')->all());
-        $this->actAs($lidya);
-        $this->postJson("/api/admin/stock/usages/$usage/approve")->assertOk()->assertJsonPath('data.reviewedBy', 'Lidya Kebede');
+        $this->getJson('/api/admin/me/stock')->assertOk()->assertJsonPath('data.holdings.0.held', 7);
+        $this->postJson('/api/admin/stock/distributions', ['employeeId' => $cleaner->id, 'productId' => $p['id'], 'quantity' => 1])->assertStatus(403);
+        $this->postJson('/api/admin/stock/returns', ['employeeId' => $cleaner->id, 'productId' => $p['id'], 'quantity' => 1])->assertStatus(403);
     }
 
     public function test_stock_manager_cannot_reach_anything_else(): void

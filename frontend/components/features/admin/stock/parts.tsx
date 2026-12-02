@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, CircleSlash, Search } from 'lucide-react';
-import { MOVEMENT_LABEL, MovementType, Product, STOCK_STATUS_LABEL, StockStatus, stockApi, UsageStatus } from '@/lib/stock';
+import { MOVEMENT_LABEL, MovementType, Product, STOCK_STATUS_LABEL, StockStatus, stockApi } from '@/lib/stock';
 import { inputClass } from '../employees/ui';
 
 /** Shared pieces of the Stock Management pages. Status is always written out, never colour alone. */
@@ -21,24 +21,15 @@ export function StockPill({ status }: { status: StockStatus }) {
 }
 
 export function MovementPill({ type }: { type: MovementType }) {
-  const inbound = type === 'purchase' || type === 'initial';
+  const inbound = type === 'purchase' || type === 'initial' || type === 'employee_return';
   const cls = inbound
     ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
     : type === 'adjustment' || type === 'reversal'
       ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30'
-      : type === 'usage'
+      : type === 'usage' || type === 'distribution'
         ? 'bg-[var(--card-subtle)] text-[var(--text)] border-[var(--border)]'
         : 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/30';
   return <span className={`inline-flex px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${cls}`}>{MOVEMENT_LABEL[type]}</span>;
-}
-
-export function UsageStatusPill({ status }: { status: UsageStatus }) {
-  const cls = {
-    pending: 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30',
-    approved: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
-    rejected: 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/30'
-  }[status];
-  return <span className={`inline-flex px-2 py-0.5 rounded-full border text-[10px] font-bold capitalize ${cls}`}>{status === 'pending' ? 'Waiting approval' : status}</span>;
 }
 
 /** Signed quantity change: +12 / −3 (green in, red out, with the sign written). */
@@ -90,7 +81,7 @@ export function ProductPicker({ value, onChange, placeholder = 'Search product n
       <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-xs sm:text-sm">
         <span className="min-w-0 truncate">
           <span className="font-semibold">{value.name}</span> <span className="text-[var(--text-muted)]">· {value.category?.name}</span>
-          <span className="text-[var(--text-muted)]"> · {value.quantity.toLocaleString('en-US')} {value.unit?.abbreviation ?? value.unit?.name} in stock</span>
+          <span className="text-[var(--text-muted)]"> · {value.quantity.toLocaleString('en-US')} {value.amountUnit} in store</span>
         </span>
         <button type="button" className="text-[11px] font-semibold text-[var(--gold-text)] shrink-0" onClick={() => onChange(null)}>Change</button>
       </div>
@@ -134,7 +125,7 @@ export function ProductPicker({ value, onChange, placeholder = 'Search product n
                   }}
                 >
                   <span className="min-w-0 truncate"><span className="font-semibold">{p.name}</span> <span className="text-[var(--text-muted)]">· {p.category?.name}</span></span>
-                  <span className="text-[var(--text-muted)] shrink-0">{p.quantity.toLocaleString('en-US')} {p.unit?.abbreviation ?? p.amountUnit}</span>
+                  <span className="text-[var(--text-muted)] shrink-0">{p.quantity.toLocaleString('en-US')} {p.amountUnit}</span>
                 </button>
               </li>
             ))

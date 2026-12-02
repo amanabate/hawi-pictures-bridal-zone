@@ -85,6 +85,7 @@ import CustomersView from './portal/CustomersView';
 import CalendarView from './portal/CalendarView';
 import NotificationsView from './portal/NotificationsView';
 import MySalaryView from './portal/MySalaryView';
+import MyStockView from './portal/MyStockView';
 import AssignmentsTracker from './portal/AssignmentsTracker';
 import ProfilePanel from './portal/ProfilePanel';
 import StaffPermissionsSettings from './portal/StaffPermissionsSettings';
@@ -113,6 +114,7 @@ type NavTab =
   | 'Stock Management'
   | 'Notifications'
   | 'My Salary'
+  | 'My Stock'
   | 'Settings'
   | 'Profile';
 
@@ -604,7 +606,7 @@ function StudioDashboard() {
   }, [bookings, statusFilter, searchQuery]);
 
   // Sidebar: one list per role.
-  //   Receptionist: Dashboard · Customers · Bookings · Calendar · Payments · Notifications · My Salary
+  //   Receptionist: Dashboard · Customers · Bookings · Calendar · Payments · My Stock · Notifications · My Salary
   //   Owner: everything, including Assignments, Finance & Reports, My Employees and Settings.
   const bookingsBadge = pendingCount > 0 ? pendingCount : notNotifiedCount > 0 ? `${notNotifiedCount} unnotified` : undefined;
   const notificationsItem = { id: 'Notifications' as NavTab, label: 'Notifications', icon: Bell, badge: unreadNotifications > 0 ? unreadNotifications : undefined };
@@ -630,6 +632,7 @@ function StudioDashboard() {
         { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: bookingsBadge },
         { id: 'Calendar', label: 'Calendar', icon: CalendarIcon },
         { id: 'Payments', label: 'Payments', icon: Banknote },
+        { id: 'My Stock', label: 'My Stock', icon: Boxes },
         notificationsItem,
         { id: 'My Salary', label: 'My Salary', icon: Wallet }
       ];
@@ -1548,6 +1551,7 @@ function StudioDashboard() {
         {activeTab === 'Notifications' && <NotificationsView canAnnounce={isOwner} onOpenBooking={(id) => void openBookingById(id)} />}
 
         {activeTab === 'My Salary' && <MySalaryView />}
+        {activeTab === 'My Stock' && !isOwner && <MyStockView />}
 
         {activeTab === 'Assignments' && isOwner && <AssignmentsTracker onOpenBooking={(id) => void openBookingById(id)} />}
 

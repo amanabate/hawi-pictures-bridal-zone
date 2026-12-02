@@ -102,11 +102,11 @@ cleaners get `staff`. Stock managers and staff use the employee portal.
 | Sidebar | Pages |
 |---|---|
 | Owner | Dashboard, Bookings, Calendar, Customers, Assignments, Finance & Reports, Packages, Gallery, Activity Log, My Employees, Stock Management, Notifications, Settings |
-| Receptionist | Dashboard, Customers, Bookings, Calendar, Payments, Notifications, My Salary |
-| Camera Man | Dashboard, My Assigned, Notifications, My Salary |
-| Makeup Artist | Dashboard, My Bookings, Notifications, My Salary |
-| Cleaner | Dashboard, Notifications, My Salary |
-| Stock Manager | Dashboard (with the stock overview), Categories, Products, Stock Purchases, Stock Usage, Stock History, Reports, Notifications, My Salary |
+| Receptionist | Dashboard, Customers, Bookings, Calendar, Payments, My Stock, Notifications, My Salary |
+| Camera Man | Dashboard, My Assigned, My Stock, Notifications, My Salary |
+| Makeup Artist | Dashboard, My Bookings, My Stock, Notifications, My Salary |
+| Cleaner | Dashboard, My Stock, Notifications, My Salary |
+| Stock Manager | Dashboard (with the stock overview), Categories, Products, Stock Purchases, Stock Distribution, Stock Returns, Stock History, Reports, Notifications, My Salary |
 
 Everyone reaches Profile & Password from the card at the bottom of the sidebar.
 
@@ -121,9 +121,9 @@ Everyone reaches Profile & Password from the card at the bottom of the sidebar.
 | Own salary (read-only) | | ✓ | ✓ | ✓ | ✓ |
 | Own notifications | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Send announcements / work instructions | ✓ | | | |  |
-| Stock Management (categories & products, purchases, usage, usage reasons, corrections, history, reports) | ✓ | | | | ✓ |
-| Stock alert levels (studio-wide and per product) | ✓ | | | | view only |
-| Report products used (waits for approval by the owner or a stock manager) | | ✓ | ✓ | ✓ |  |
+| Stock Management (categories & products, purchases, distribution to employees, returns, adjustments, history, reports) | ✓ | | | | ✓ |
+| Low-stock alert level (Stock Settings) | ✓ | | | | view only |
+| My Stock: products given to me, returned, held now (read-only, no prices) | | ✓ | ✓ | ✓ |  |
 | Delete bookings, packages, gallery, Finance & Reports, Activity Log, My Employees, salaries | ✓ | | | |  |
 | Change studio phone numbers and deposit accounts (Settings) | ✓ | | | |  |
 
@@ -162,17 +162,19 @@ Admin (send `Authorization: Bearer <token>`):
 | GET | `/api/admin/me/dashboard`, `/api/admin/me/salary?month=YYYY-MM`, `/api/admin/me/assignments`; PATCH `/api/admin/me/assignments/{id}` (`status`: in_progress / completed, `note`) — own data only |
 | GET, POST | `/api/admin/notifications`, `…/unread-count`, `…/{id}/read`, `…/read-all` (own); POST `/api/admin/announcements` (owner) |
 | GET, PUT | `/api/admin/staff-permissions` (PUT owner) |
-| GET | `/api/admin/stock/overview`, `/api/admin/stock/meta` — owner and stock managers (all `/api/admin/stock/*` routes except the two alert routes below) |
-| PUT | `/api/admin/stock/settings` (`lowStockThreshold`, 0 = off; `expiryAlertDays`), `/api/admin/stock/products/{id}/alert-threshold` (`threshold`, null = studio-wide) — owner only |
-| GET, POST, PATCH | `/api/admin/stock/categories[/{id}]` (with product count, out of stock, value), POST/PATCH `/api/admin/stock/units[/{id}]` |
-| GET, POST, PATCH | `/api/admin/stock/products[/{id}]` (new product: `name`, `categoryId`, `unitId`, `purchasePrice`, `initialQuantity`, `description`; filters `search`, `categoryId`, `stockStatus`, `status`); POST `/api/admin/stock/products/{id}/adjust` (`type`: increase / decrease / count / damaged / wasted / lost / expired / return; `quantity` or `countedQuantity`; `reason`, `date`, `employeeId`) |
-| GET, POST | `/api/admin/stock/purchases[/{id}]` (several products per invoice, batch and expiry per line, `requestId` against double submits) |
-| GET, POST | `/api/admin/stock/usages` (`reasonId`, `employeeId`, `customerId`, `bookingId`; list filter `customerId`); POST `…/{id}/approve`, `…/{id}/reject` |
-| GET | `/api/admin/stock/customers?search=` (registered brides/customers), `/api/admin/stock/customers/{id}/usage` (every product recorded for that customer, with totals) |
-| POST, PATCH | `/api/admin/stock/usage-reasons[/{id}]` (`name`, `movementType`: usage / damaged / wasted / lost / expired, `requiresCustomer`, `isActive`); GET `/api/admin/stock/bookings?search=&customerId=` (code, customer, date only) |
-| GET | `/api/admin/stock/movements` (`search`, `type`, `categoryId`, `productId`, `employeeId`, `customerId`, `userId` = recorded by, `from`, `to`, `page`, `perPage` 25/50/100); POST `/api/admin/stock/movements/{id}/reverse` |
-| GET | `/api/admin/stock/reports?type=inventory\|by_category\|low_stock\|out_of_stock\|purchases\|usage\|damaged_wasted\|adjustments\|employee_usage\|customer_usage\|expiring\|valuation` (`productId`, `categoryId`, `employeeId`, `customerId`, `from`, `to`, `export=csv`) |
-| GET, POST | `/api/admin/me/stock/products`, `/api/admin/me/stock/reasons`, `/api/admin/me/stock/usages` (employees: report own usage, see own reports) |
+| GET | `/api/admin/stock/overview` (total products, available stock, low, out of stock, recent purchases and distributions), `/api/admin/stock/meta` — owner and stock managers (all `/api/admin/stock/*` routes except settings) |
+| PUT | `/api/admin/stock/settings` (`lowStockThreshold`, 0 = off) — owner only |
+| GET, POST, PATCH | `/api/admin/stock/categories[/{id}]` |
+| GET, POST, PATCH | `/api/admin/stock/products[/{id}]` (new product: `name`, `categoryId`, `amountUnit` (free text), optional `description`; price and stock come from purchases); POST `/api/admin/stock/products/{id}/adjust` (`type`: damaged / wasted / lost / count; `quantity` or `countedQuantity`; `reason`) |
+| GET, POST | `/api/admin/stock/purchases` (`items: [{productId, quantity, unitCost}]`; date defaults to today; `requestId` against double submits) |
+| PATCH | `/api/admin/stock/purchases/{id}` (`quantity`, `unitCost`, optional `reason`): correct a wrong purchase |
+| GET, POST | `/api/admin/stock/distributions` (`employeeId`, `productId`, `quantity`; optional `customerId`, `bookingId`, `notes`, `requestId`) |
+| GET, POST | `/api/admin/stock/returns` (`employeeId`, `productId`, `quantity`, optional `reason`, `requestId`; never more than the employee holds) |
+| GET | `/api/admin/stock/holdings?employeeId=` (what each employee holds: received − returned) |
+| GET | `/api/admin/stock/customers?search=`, `/api/admin/stock/bookings?search=&customerId=` (pickers for the distribution form) |
+| GET | `/api/admin/stock/movements` (`search`, `type`, `productId`, `employeeId`, `from`, `to`, `page`); POST `/api/admin/stock/movements/{id}/reverse` (not for distributions or returns) |
+| GET | `/api/admin/stock/reports?type=inventory\|purchases\|distributions\|employee_stock\|returns\|damaged_wasted` (`productId`, `categoryId`, `employeeId`, `from`, `to`, `export=csv`) |
+| GET | `/api/admin/me/stock` (every role: own holdings and history, no prices) |
 | GET | `/api/admin/bookings/{id}/screenshot` (15-minute signed link) |
 | POST | `/api/admin/bookings/expire`, `/api/admin/bookings/reset-demo` |
 | GET, POST, PATCH | `/api/admin/packages`; PATCH, DELETE `/api/admin/packages/{id}` |
@@ -227,22 +229,29 @@ Admin (send `Authorization: Bearer <token>`):
   registered first). Updating contact details updates the customer's bookings too.
 - Stock: a product's quantity changes only together with an insert-only stock movement (before, change, after,
   who, why), inside a transaction that locks the product row, so parallel operations cannot produce a wrong or
-  negative quantity (the database also refuses negative stock). Mistakes are corrected with an adjustment or a
-  reversal, never by editing history. Purchases raise stock, keep the latest unit cost and write exactly one
-  Finance expense; usage, damage and expiry lower stock and count as consumption (not a second expense).
-  Every movement keeps the day it happened, the employee responsible, who recorded it and (for usage) the
-  related booking and bride/customer. Usage reasons are managed in the database and say whether stock was used,
-  damaged, wasted, lost or expired, and whether they are a service: for a service reason (Makeup Service, Hair
-  Service, Photography by default) the employee who used the products and the bride/customer are required, chosen
-  from existing records by ID (choosing a booking brings its customer; a booking must belong to that customer).
-  Usage keeps the employee's and customer's names as they were, so renaming someone never rewrites history.
-  Employees reporting their own usage can name only bookings they are assigned to. Corrections (increase, decrease, physical count, damaged, wasted, lost, expired, returned) need
-  a reason and a date. Employee usage reports wait for approval (owner or stock manager) before stock changes.
-  Low stock (the owner sets a studio-wide level, default 5 units, 0 = off, and optionally a level per product),
-  out-of-stock, expiring (configurable days ahead, checked daily at 07:00) and expired alerts notify the owner and
-  every stock manager once per condition.
-  Products live in categories (Stock Management → Categories → open one → New Product): name, unit, purchase
-  price, initial quantity, optional description; one name per category. Expiry comes from purchase batches.
+  negative quantity (the database also refuses negative stock). Nothing is edited or deleted; mistakes are undone
+  with an opposite entry.
+  Store stock = purchases + employee returns + physical counts − distributions − damaged/wasted/lost.
+  An employee holds = what they were given − what they returned (both counted from the records).
+  - Two separate steps. First create categories; then register products (inside a category, or from Products →
+    New Product, choosing the category in the form): name, unit
+    (typed freely, e.g. Bottles) and an optional description. No price or quantity at registration; the product
+    starts at 0 (stock already on the shelf is entered once with Adjust → Physical count, no Finance expense).
+  - New Purchase: product, quantity, purchase price. The date is today, stock goes up, the price is kept with that
+    purchase (the product shows the latest one), and Finance gets exactly one expense.
+  - Stock Distribution: employee, product, quantity (customer/bride, booking and notes optional). Store stock goes
+    down at once and the employee sees it in My Stock. There is no approval step.
+  - Stock Returns: employee, product, quantity, optional reason. Store stock goes up; it can never be more than the
+    employee holds.
+  - Adjust (Products → Adjust): damaged, wasted, lost or a physical count, with a reason.
+  - Mistakes: categories and products have Edit (name, category, unit, description). A purchase with a wrong
+    quantity or price has Edit (Stock Purchases): the purchase and its Finance expense get the right figures and the
+    stock difference is added to the history as a correction (the original entry stays). It is refused if the stock
+    it would remove was already given out.
+  - Each form sends a `requestId`, so a double click saves once. Dates are set to today automatically.
+  - Low stock (the owner sets one level in Stock Settings, default 5, 0 = off) and out-of-stock alerts notify the
+    owner and every stock manager once per condition.
+  Older "usage" records (from the previous approval workflow) stay in the history and reports.
 - Finance shows expenses (stock purchases) apart from revenue, plus inventory value and monthly consumption.
 - The activity log is append-only.
 

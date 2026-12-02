@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { BarChart3, Bell, Boxes, Camera, ClipboardList, FolderOpen, History, LayoutDashboard, LogOut, Menu, ShoppingCart, Sparkles, UserCheck, Wallet, X } from 'lucide-react';
+import { BarChart3, Bell, Boxes, Camera, FolderOpen, History, LayoutDashboard, LogOut, Menu, Package, Send, ShoppingCart, Sparkles, Undo2, UserCheck, Wallet, X } from 'lucide-react';
 import { useAdminAuth } from '@/lib/admin-auth-context';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
@@ -11,30 +11,32 @@ import EmployeeDashboard from './EmployeeDashboard';
 import MyAssignmentsView from './MyAssignmentsView';
 import NotificationsView from './NotificationsView';
 import MySalaryView from './MySalaryView';
+import MyStockView from './MyStockView';
 import MobileTabBar from './MobileTabBar';
 import ProfilePanel from './ProfilePanel';
 import StockManagementView, { StockTab } from '../stock/StockManagementView';
 import OverviewTab from '../stock/OverviewTab';
 
 type StockSection = Exclude<StockTab, 'overview'>;
-type Tab = 'dashboard' | 'work' | 'notifications' | 'salary' | 'profile' | `stock:${StockSection}`;
+type Tab = 'dashboard' | 'work' | 'mystock' | 'notifications' | 'salary' | 'profile' | `stock:${StockSection}`;
 
 const STOCK_ITEMS: Array<{ section: StockSection; label: string; icon: React.ElementType }> = [
   { section: 'categories', label: 'Categories', icon: FolderOpen },
   { section: 'products', label: 'Products', icon: Boxes },
   { section: 'purchases', label: 'Stock Purchases', icon: ShoppingCart },
-  { section: 'usage', label: 'Stock Usage', icon: ClipboardList },
+  { section: 'distribution', label: 'Stock Distribution', icon: Send },
+  { section: 'returns', label: 'Stock Returns', icon: Undo2 },
   { section: 'history', label: 'Stock History', icon: History },
   { section: 'reports', label: 'Reports', icon: BarChart3 }
 ];
 
 /**
  * Portal for employee logins (camera man, makeup artist, cleaner, stock manager). The sidebar follows the job:
- *   Camera Man:    Dashboard · My Assigned · Notifications · My Salary
- *   Makeup Artist: Dashboard · My Bookings · Notifications · My Salary
- *   Cleaner:       Dashboard · Notifications · My Salary
- *   Stock Manager: Dashboard · Categories · Products · Stock Purchases · Stock Usage · Stock History · Reports ·
- *                  Notifications · My Salary
+ *   Camera Man:    Dashboard · My Assigned · My Stock · Notifications · My Salary
+ *   Makeup Artist: Dashboard · My Bookings · My Stock · Notifications · My Salary
+ *   Cleaner:       Dashboard · My Stock · Notifications · My Salary
+ *   Stock Manager: Dashboard · Categories · Products · Stock Purchases · Stock Distribution · Stock Returns ·
+ *                  Stock History · Reports · Notifications · My Salary
  * The API enforces the same limits; hiding links is only the visible half.
  */
 export default function EmployeePortal() {
@@ -54,12 +56,12 @@ export default function EmployeePortal() {
   const items: Array<{ id: Tab; label: string; icon: React.ElementType; badge?: number }> = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     ...(workLabel ? [{ id: 'work' as Tab, label: workLabel, icon: job === 'makeup_artist' ? Sparkles : Camera }] : []),
-    ...(isStockManager ? STOCK_ITEMS.map((s) => ({ id: `stock:${s.section}` as Tab, label: s.label, icon: s.icon })) : []),
+    ...(isStockManager ? STOCK_ITEMS.map((s) => ({ id: `stock:${s.section}` as Tab, label: s.label, icon: s.icon })) : [{ id: 'mystock' as Tab, label: 'My Stock', icon: Package }]),
     { id: 'notifications', label: 'Notifications', icon: Bell, badge: unread || undefined },
     { id: 'salary', label: 'My Salary', icon: Wallet }
   ];
   // Phones: the pages used most; the rest are under "More".
-  const mobileIds: Tab[] = isStockManager ? ['dashboard', 'stock:products', 'stock:usage', 'notifications'] : items.map((i) => i.id);
+  const mobileIds: Tab[] = isStockManager ? ['dashboard', 'stock:products', 'stock:distribution', 'notifications'] : items.map((i) => i.id).filter((id) => id !== 'salary' || items.length <= 5);
   const stockSection = tab.startsWith('stock:') ? (tab.slice(6) as StockSection) : null;
   const goStock = (t: StockTab, productId?: number) => {
     setFocusProduct(productId ?? null);
@@ -104,7 +106,7 @@ export default function EmployeePortal() {
       announceUnreadChanged();
     }
     if (n.kind.startsWith('salary')) go('salary');
-    else if (n.kind.startsWith('stock_') && isStockManager) go(n.kind === 'stock_usage_reported' ? 'stock:usage' : 'stock:products');
+    else if (n.kind.startsWith('stock_') && isStockManager) go('stock:products');
     else if (n.bookingId && workLabel) go('work');
     else go('notifications');
   };
@@ -222,6 +224,7 @@ export default function EmployeePortal() {
               }}
             />
           )}
+          {tab === 'mystock' && !isStockManager && <MyStockView />}
           {tab === 'salary' && <MySalaryView />}
           {tab === 'profile' && user && (
             <ProfilePanel

@@ -9,7 +9,7 @@ use LogicException;
 /** Insert-only stock history. Mistakes are corrected with an adjustment or reversal, never by editing. */
 class StockMovement extends Model
 {
-    public const TYPES = ['initial', 'purchase', 'usage', 'return', 'damaged', 'wasted', 'lost', 'expired', 'adjustment', 'reversal'];
+    public const TYPES = ['initial', 'purchase', 'usage', 'distribution', 'employee_return', 'return', 'damaged', 'wasted', 'lost', 'expired', 'adjustment', 'reversal'];
 
     public const UPDATED_AT = null;
 

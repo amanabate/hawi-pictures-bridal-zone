@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -11,6 +12,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // Already applied under its earlier file name (2026_12_01_000000_…): nothing to do.
+        if (Schema::hasColumn('products', 'amount_unit')) {
+            return;
+        }
         Schema::table('products', function (Blueprint $table) {
             // Add the new amount_unit column
             $table->string('amount_unit', 50)->after('category_id');

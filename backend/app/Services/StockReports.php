@@ -9,6 +9,7 @@ use App\Models\StockAlert;
 use App\Models\StockMovement;
 use App\Models\StockPurchase;
 use App\Models\StockPurchaseItem;
+use App\Models\StockReturn;
 use App\Models\StockUsage;
 use App\Support\StudioClock;
 use Carbon\CarbonImmutable;
@@ -24,10 +25,13 @@ use Illuminate\Support\Collection;
  */
 class StockReports
 {
-    public const TYPES = ['inventory', 'by_category', 'low_stock', 'out_of_stock', 'purchases', 'usage', 'damaged_wasted', 'adjustments', 'employee_usage', 'customer_usage', 'expiring', 'valuation'];
+    public const TYPES = ['inventory', 'distributions', 'employee_stock', 'returns', 'by_category', 'low_stock', 'out_of_stock', 'purchases', 'usage', 'damaged_wasted', 'adjustments', 'employee_usage', 'customer_usage', 'expiring', 'valuation'];
 
     public const TITLES = [
         'inventory' => 'Current inventory',
+        'distributions' => 'Employee distribution history',
+        'employee_stock' => 'Employee current stock',
+        'returns' => 'Returned products',
         'by_category' => 'Products by category',
         'damaged_wasted' => 'Damaged, wasted and lost stock',
         'adjustments' => 'Stock adjustments',
@@ -42,7 +46,7 @@ class StockReports
     ];
 
     /** Movement types that take stock off the shelf for good (consumption). */
-    public const CONSUMPTION_TYPES = ['usage', 'damaged', 'wasted', 'lost', 'expired'];
+    public const CONSUMPTION_TYPES = ['usage', 'distribution', 'damaged', 'wasted', 'lost', 'expired'];
 
     /** Losses: stock that left without being used for work. */
     public const LOSS_TYPES = ['damaged', 'wasted', 'lost', 'expired'];
@@ -52,37 +56,27 @@ class StockReports
 
     public function __construct(private readonly StockService $stock) {}
 
+    /**
+     * The stock dashboard: how many products, how much is on the shelf, what is low or out, and the latest
+     * purchases and distributions.
+     */
     public function overview(): array
     {
-        $monthStart = StudioClock::now()->startOfMonth();
         $active = Product::where('status', 'active');
-        $consumption = $this->consumptionBetween($monthStart, StudioClock::now()->addSecond());
-        $days = $this->stock->expiryAlertDays();
-        $limit = CarbonImmutable::parse(StudioClock::today())->addDays($days)->toDateString();
 
         return [
-            'month' => $monthStart->format('Y-m'),
-            'expiryAlertDays' => $days,
-            'lowStockThreshold' => $this->stock->lowStockThreshold(),
-            'lowStock' => (clone $active)->stockStatus('low_stock')->count(),
             'totalProducts' => (clone $active)->count(),
-            'inactiveProducts' => Product::where('status', 'inactive')->count(),
             'totalQuantity' => round((float) (clone $active)->sum('quantity'), 3),
-            'inventoryValue' => round((float) (clone $active)->selectRaw('SUM(quantity * purchase_price) AS v')->value('v'), 2),
+            'lowStock' => (clone $active)->stockStatus('low_stock')->count(),
             'outOfStock' => (clone $active)->stockStatus('out_of_stock')->count(),
-            'expiring' => (clone $active)->where('quantity', '>', 0)->whereNotNull('expiry_date')->where('expiry_date', '<=', $limit)->count(),
-            'purchasesThisMonth' => [
-                'total' => round((float) StockPurchase::where('purchase_date', '>=', $monthStart->toDateString())->sum('total_cost'), 2),
-                'count' => StockPurchase::where('purchase_date', '>=', $monthStart->toDateString())->count(),
-            ],
-            'consumptionThisMonth' => $consumption,
-            'pendingUsageReports' => StockUsage::where('status', 'pending')->count(),
-            'alerts' => StockAlert::with('product.unit')->whereNull('resolved_at')->latest()->limit(20)->get()
-                ->map(fn (StockAlert $a) => [
-                    'id' => $a->id, 'type' => $a->type, 'message' => $a->message, 'createdAt' => $a->created_at?->toIso8601ZuluString(),
-                    'product' => ['id' => $a->product_id, 'name' => $a->product?->name],
-                ])->values(),
-            'recentMovements' => StockMovement::with(['product.unit', 'product.category', 'user', 'employee', 'booking'])->latest('id')->limit(10)->get()->map(fn ($m) => self::movement($m))->values(),
+            'lowStockThreshold' => $this->stock->lowStockThreshold(),
+            'lowProducts' => (clone $active)->where(fn ($q) => $q->stockStatus('low_stock')->orWhere('quantity', '<=', 0))
+                ->orderBy('quantity')->limit(10)->get()
+                ->map(fn (Product $p) => ['id' => $p->id, 'name' => $p->name, 'quantity' => $p->quantity, 'unit' => $p->amount_unit, 'stockStatus' => $p->stockStatus()])->values(),
+            'recentPurchases' => StockMovement::with(['product.category', 'user', 'employee', 'booking', 'customer'])->where('type', 'purchase')
+                ->latest('id')->limit(6)->get()->map(fn ($m) => self::movement($m))->values(),
+            'recentDistributions' => StockMovement::with(['product.category', 'user', 'employee', 'booking', 'customer'])->where('type', 'distribution')
+                ->latest('id')->limit(6)->get()->map(fn ($m) => self::movement($m))->values(),
         ];
     }
 
@@ -98,9 +92,16 @@ class StockReports
             ->whereIn('source_id', StockMovement::whereIn('type', self::CONSUMPTION_TYPES)->select('id'))
             ->get(['quantity_change', 'unit_cost']);
 
-        $value = $rows->sum(fn ($m) => -$m->quantity_change * (float) $m->unit_cost) - $reversed->sum(fn ($m) => $m->quantity_change * (float) $m->unit_cost);
+        // Products employees handed back were not used up.
+        $back = StockMovement::where('type', 'employee_return')
+            ->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc())
+            ->get(['quantity_change', 'unit_cost']);
 
-        return ['value' => round($value, 2), 'count' => $rows->count() - $reversed->count()];
+        $value = $rows->sum(fn ($m) => -$m->quantity_change * (float) $m->unit_cost)
+            - $reversed->sum(fn ($m) => $m->quantity_change * (float) $m->unit_cost)
+            - $back->sum(fn ($m) => $m->quantity_change * (float) $m->unit_cost);
+
+        return ['value' => round(max(0, $value), 2), 'count' => $rows->count() - $reversed->count()];
     }
 
     /**
@@ -115,6 +116,9 @@ class StockReports
 
         return ['type' => $type, 'title' => self::TITLES[$type], 'filters' => $f] + match ($type) {
             'inventory', 'low_stock', 'out_of_stock' => $this->inventory($f, $type),
+            'distributions' => $this->distributions($f),
+            'employee_stock' => $this->employeeStock($f),
+            'returns' => $this->returns($f),
             'by_category' => $this->byCategory($f),
             'damaged_wasted' => $this->movementReport($f, self::LOSS_TYPES),
             'adjustments' => $this->movementReport($f, self::ADJUSTMENT_TYPES),
@@ -201,7 +205,7 @@ class StockReports
 
     private function purchases(array $f): array
     {
-        $rows = StockPurchaseItem::with(['purchase.creator', 'product.category', 'product.unit'])
+        $rows = StockPurchaseItem::with(['purchase.creator', 'product.category', 'product'])
             ->whereHas('purchase', fn ($q) => $q
                 ->when($f['from'] ?? null, fn ($q, $d) => $q->where('purchase_date', '>=', $d))
                 ->when($f['to'] ?? null, fn ($q, $d) => $q->where('purchase_date', '<=', $d)))
@@ -226,7 +230,7 @@ class StockReports
 
     private function usageQuery(array $f)
     {
-        return StockUsage::with(['product.category', 'product.unit', 'employee', 'booking', 'customer', 'reason', 'reporter', 'approver'])
+        return StockUsage::with(['product.category', 'employee', 'booking', 'customer', 'reason', 'reporter', 'approver'])
             ->where('status', 'approved')
             ->when($f['from'] ?? null, fn ($q, $d) => $q->where('usage_date', '>=', $d))
             ->when($f['to'] ?? null, fn ($q, $d) => $q->where('usage_date', '<=', $d))
@@ -263,7 +267,7 @@ class StockReports
         $rows = $usages->groupBy('employee_id')->map(function (Collection $g) use ($pending) {
             $e = $g->first()->employee;
             $name = $g->first()->employee_name ?? $e?->full_name;
-            $byProduct = $g->groupBy('product_id')->map(fn ($p) => $this->stock->fmt($p->sum('quantity')).' '.($p->first()->product->unit?->abbreviation ?? '').' '.$p->first()->product->name)->implode('; ');
+            $byProduct = $g->groupBy('product_id')->map(fn ($p) => $this->stock->fmt($p->sum('quantity')).' '.($p->first()->product->amount_unit ?? '').' '.$p->first()->product->name)->implode('; ');
 
             return [
                 'employee' => $name, 'role' => $e?->roleLabel(), 'reports' => $g->count(), 'products' => $byProduct,
@@ -281,6 +285,68 @@ class StockReports
         ];
     }
 
+    /** Every distribution to an employee: who received what, for which customer, and who gave it. */
+    private function distributions(array $f): array
+    {
+        $rows = StockUsage::with(['product.category', 'booking', 'reporter'])
+            ->where('kind', 'distribution')->where('status', 'approved')
+            ->when($f['from'] ?? null, fn ($q, $d) => $q->where('usage_date', '>=', $d))
+            ->when($f['to'] ?? null, fn ($q, $d) => $q->where('usage_date', '<=', $d))
+            ->when($f['productId'] ?? null, fn ($q, $id) => $q->where('product_id', $id))
+            ->when($f['employeeId'] ?? null, fn ($q, $id) => $q->where('employee_id', $id))
+            ->when($f['categoryId'] ?? null, fn ($q, $id) => $q->whereHas('product', fn ($p) => $p->where('category_id', $id)))
+            ->orderByDesc('usage_date')->orderByDesc('id')->get()
+            ->map(fn (StockUsage $u) => [
+                'date' => $u->usage_date->toDateString(), 'employee' => $u->employee_name, 'product' => $u->product->name, 'quantity' => $u->quantity,
+                'unit' => $u->product->amount_unit, 'customer' => $u->customer_name, 'booking' => $u->booking?->booking_code, 'givenBy' => $u->reporter?->name, 'notes' => $u->notes,
+            ])->values();
+
+        return [
+            'columns' => $this->cols(['date' => 'Date', 'employee' => 'Employee', 'product' => 'Product', 'quantity' => 'Qty:n', 'unit' => 'Unit',
+                'customer' => 'Customer / bride', 'booking' => 'Booking', 'givenBy' => 'Given by', 'notes' => 'Notes']),
+            'rows' => $rows,
+            'totals' => ['lines' => $rows->count()],
+        ];
+    }
+
+    /** What each employee holds now: received − returned, per product. */
+    private function employeeStock(array $f): array
+    {
+        $rows = $this->stock->holdings(isset($f['employeeId']) ? (int) $f['employeeId'] : null)
+            ->when($f['productId'] ?? null, fn ($c, $id) => $c->where('productId', (int) $id))
+            ->map(fn ($h) => ['employee' => $h['employeeName'], 'product' => $h['productName'], 'unit' => $h['unit'],
+                'received' => $h['received'], 'returned' => $h['returned'], 'held' => $h['held'], 'lastGiven' => $h['lastGiven']])->values();
+
+        return [
+            'columns' => $this->cols(['employee' => 'Employee', 'product' => 'Product', 'unit' => 'Unit', 'received' => 'Received:n', 'returned' => 'Returned:n',
+                'held' => 'Holds now:n', 'lastGiven' => 'Last given']),
+            'rows' => $rows,
+            'totals' => ['lines' => $rows->count()],
+        ];
+    }
+
+    /** Every return from an employee back to the store. */
+    private function returns(array $f): array
+    {
+        $rows = StockReturn::with(['recorder'])
+            ->when($f['from'] ?? null, fn ($q, $d) => $q->where('return_date', '>=', $d))
+            ->when($f['to'] ?? null, fn ($q, $d) => $q->where('return_date', '<=', $d))
+            ->when($f['productId'] ?? null, fn ($q, $id) => $q->where('product_id', $id))
+            ->when($f['employeeId'] ?? null, fn ($q, $id) => $q->where('employee_id', $id))
+            ->when($f['categoryId'] ?? null, fn ($q, $id) => $q->whereHas('product', fn ($p) => $p->where('category_id', $id)))
+            ->orderByDesc('return_date')->orderByDesc('id')->get()
+            ->map(fn (StockReturn $r) => [
+                'date' => $r->return_date->toDateString(), 'employee' => $r->employee_name, 'product' => $r->product->name, 'quantity' => $r->quantity,
+                'unit' => $r->product->amount_unit, 'reason' => $r->reason, 'recordedBy' => $r->recorder?->name,
+            ])->values();
+
+        return [
+            'columns' => $this->cols(['date' => 'Date', 'employee' => 'Employee', 'product' => 'Product', 'quantity' => 'Qty:n', 'unit' => 'Unit', 'reason' => 'Reason', 'recordedBy' => 'Recorded by']),
+            'rows' => $rows,
+            'totals' => ['lines' => $rows->count()],
+        ];
+    }
+
     /** What each bride/customer received: products, quantities, who did the work, and the value at cost. */
     private function customerUsage(array $f): array
     {
@@ -291,7 +357,7 @@ class StockReports
                 'customer' => $first->customer?->full_name ?? $first->customer_name,
                 'phone' => $first->customer?->phone,
                 'lines' => $g->count(),
-                'products' => $g->groupBy('product_id')->map(fn ($p) => $this->stock->fmt($p->sum('quantity')).' '.($p->first()->product->unit?->abbreviation ?? '').' '.$p->first()->product->name)->implode('; '),
+                'products' => $g->groupBy('product_id')->map(fn ($p) => $this->stock->fmt($p->sum('quantity')).' '.($p->first()->product->amount_unit ?? '').' '.$p->first()->product->name)->implode('; '),
                 'employees' => $g->map(fn ($u) => $u->employee_name)->filter()->unique()->implode(', '),
                 'bookings' => $g->map(fn ($u) => $u->booking?->booking_code)->filter()->unique()->implode(', '),
                 'value' => round($g->sum(fn ($u) => $u->quantity * (float) $u->unit_cost), 2),
@@ -332,7 +398,7 @@ class StockReports
     /** Stock movements of the given types (losses, or all hand-made corrections), with who and why. */
     private function movementReport(array $f, array $types): array
     {
-        $rows = StockMovement::with(['product.category', 'product.unit', 'user', 'employee'])
+        $rows = StockMovement::with(['product.category', 'user', 'employee'])
             ->whereIn('type', $types)
             ->when($f['from'] ?? null, fn ($q, $d) => $q->where('movement_date', '>=', $d))
             ->when($f['to'] ?? null, fn ($q, $d) => $q->where('movement_date', '<=', $d))
@@ -342,7 +408,7 @@ class StockReports
             ->orderByDesc('movement_date')->orderByDesc('id')->get()
             ->map(fn (StockMovement $m) => [
                 'date' => $m->movement_date?->toDateString(), 'product' => $m->product?->name, 'category' => $m->product?->category?->name,
-                'type' => ucfirst($m->type), 'change' => $m->quantity_change, 'unit' => $m->product?->unit?->name,
+                'type' => ucfirst($m->type), 'change' => $m->quantity_change, 'unit' => $m->product?->amount_unit,
                 'before' => $m->quantity_before, 'after' => $m->quantity_after,
                 'value' => round(abs($m->quantity_change) * (float) $m->unit_cost, 2) * ($m->quantity_change < 0 ? -1 : 1),
                 'employee' => $m->employee_name ?? $m->employee?->full_name, 'recordedBy' => $m->user?->name, 'description' => $m->description,
@@ -371,7 +437,7 @@ class StockReports
         return [
             'id' => $m->id,
             'type' => $m->type,
-            'product' => ['id' => $m->product_id, 'name' => $m->product?->name, 'unit' => $m->product?->unit?->name],
+            'product' => ['id' => $m->product_id, 'name' => $m->product?->name, 'unit' => $m->product?->amount_unit],
             'category' => $m->product?->category?->name,
             'movementDate' => $m->movement_date?->toDateString(),
             'booking' => $m->booking ? ['id' => $m->booking->id, 'code' => $m->booking->booking_code, 'customerName' => $m->booking->customer_name] : null,

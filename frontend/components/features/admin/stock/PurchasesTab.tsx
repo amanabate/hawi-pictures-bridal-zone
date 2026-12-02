@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, ShoppingCart, Trash2 } from 'lucide-react';
+import { Pencil, Plus, ShoppingCart } from 'lucide-react';
 import { notifyDataChanged } from '@/lib/api-client';
-import { usePaymentMethods } from '@/lib/studio-contact';
-import { addisToday, newRequestId, Product, Purchase, qty, StockMeta, stockApi } from '@/lib/stock';
+import { newRequestId, Product, Purchase, qty, StockMeta, stockApi } from '@/lib/stock';
 import { birr, dateLabel } from '@/lib/employees';
-import { cardClass, ConfirmDialog, Dialog, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
+import { cardClass, Dialog, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
 import { EmptyState } from '../portal/parts';
 import { ProductPicker } from './parts';
 
@@ -19,7 +18,7 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [recording, setRecording] = useState(false);
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [editing, setEditing] = useState<Purchase | null>(null);
 
   useEffect(() => {
     const t = window.setTimeout(() => { setQuery(search.trim()); setPage(1); }, 300);
@@ -41,7 +40,7 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
       <div className="flex flex-wrap items-end gap-2">
         <div>
           <label className={labelClass} htmlFor="pu-search">Search</label>
-          <input id="pu-search" className={inputClass} placeholder="Invoice or product" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input id="pu-search" className={inputClass} placeholder="Product name" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <div>
           <label className={labelClass} htmlFor="pu-from">From</label>
@@ -52,28 +51,34 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
           <input id="pu-to" type="date" className={inputClass} value={to} onChange={(e) => { setTo(e.target.value); resetPage(); }} />
         </div>
         <span className="flex-1" />
-        <button type="button" className={goldButton} onClick={() => setRecording(true)} disabled={!meta}><Plus className="w-4 h-4" /> Record purchase</button>
+        <button type="button" className={goldButton} onClick={() => setRecording(true)} disabled={!meta}><Plus className="w-4 h-4" /> New Purchase</button>
       </div>
       {meta2 && <p className="text-xs text-[var(--text-muted)]">{meta2.total} purchase{meta2.total === 1 ? '' : 's'} · {birr(meta2.sum)} in total</p>}
 
       <ErrorBox message={error} />
       <div className={`${cardClass} overflow-hidden`}>
         {!rows ? <Spinner /> : rows.length === 0 ? (
-          <EmptyState icon={ShoppingCart} title="No purchases recorded" hint="Record a purchase to add stock. One invoice can hold several products." />
+          <EmptyState icon={ShoppingCart} title="No purchases recorded" hint="Use New Purchase to add stock: choose the product, quantity and price." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider">
-                <tr><th className="text-left py-2.5 px-4">Date</th><th className="text-left py-2.5 px-4">Invoice</th><th className="text-left py-2.5 px-4">Products</th><th className="text-right py-2.5 px-4">Total</th><th className="text-left py-2.5 px-4">Recorded by</th></tr>
+                <tr><th className="text-left py-2.5 px-4">Date</th><th className="text-left py-2.5 px-4">Product</th><th className="text-right py-2.5 px-4">Quantity</th><th className="text-right py-2.5 px-4">Price each</th><th className="text-right py-2.5 px-4">Total</th><th className="text-left py-2.5 px-4">Recorded by</th><th className="py-2.5 px-4"><span className="sr-only">Actions</span></th></tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {rows.map((p) => (
-                  <tr key={p.id} className="hover:bg-[var(--card-subtle)] cursor-pointer" onClick={() => setOpenId(p.id)}>
+                  <tr key={p.id}>
                     <td className="py-2.5 px-4 whitespace-nowrap">{dateLabel(p.purchaseDate)}</td>
-                    <td className="py-2.5 px-4 font-mono">{p.reference ?? '—'}</td>
-                    <td className="py-2.5 px-4">{p.items.map((i) => `${qty(i.quantity)} × ${i.productName}`).join(', ')}</td>
+                    <td className="py-2.5 px-4 font-semibold">{p.items.map((i) => i.productName).join(', ')}</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums">{p.items.map((i) => `${qty(i.quantity)} ${i.unit ?? ''}`).join(', ')}</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums">{p.items.length === 1 ? birr(p.items[0].unitCost) : '—'}</td>
                     <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{birr(p.totalCost)}</td>
-                    <td className="py-2.5 px-4">{p.recordedBy}</td>
+                    <td className="py-2.5 px-4">{p.recordedBy}<div className="text-[10px] text-[var(--text-muted)]">{dateLabel(p.recordedAt, true)}</div></td>
+                    <td className="py-2.5 px-4 text-right">
+                      {p.items.length === 1 && (
+                        <button type="button" className={plainButton} onClick={() => setEditing(p)} aria-label={`Edit purchase of ${p.items[0].productName}`}><Pencil className="w-3.5 h-3.5" /> Edit</button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -83,183 +88,140 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
         {meta2?.hasMore && <div className="p-3 text-center border-t border-[var(--border)]"><button type="button" className={plainButton} onClick={() => setPage((p) => p + 1)}>Load more</button></div>}
       </div>
 
-      {recording && meta && (
-        <PurchaseForm onClose={() => setRecording(false)} onSaved={(p) => {
-          setRecording(false);
+      {editing && (
+        <EditPurchaseForm purchase={editing} onClose={() => setEditing(null)} onSaved={(p) => {
+          setEditing(null);
+          setRows(null);
           setPage(1);
           setReloadKey((k) => k + 1);
           notifyDataChanged();
-          onToast(`Purchase recorded: ${birr(p.totalCost)}. Stock and Finance expenses are updated.`);
+          onToast(`Purchase corrected: ${qty(p.items[0]?.quantity)} ${p.items[0]?.unit ?? ''} ${p.items[0]?.productName} at ${birr(p.items[0]?.unitCost ?? 0)} each. Stock and Finance are updated.`);
         }} />
       )}
-      {openId !== null && rows && <PurchaseDetail p={rows.find((r) => r.id === openId)!} onClose={() => setOpenId(null)} />}
+      {recording && meta && (
+        <PurchaseForm onClose={() => setRecording(false)} onSaved={(p) => {
+          setRecording(false);
+          setRows(null);
+          setPage(1);
+          setReloadKey((k) => k + 1);
+          notifyDataChanged();
+          onToast(`Purchase saved: ${qty(p.items[0]?.quantity)} ${p.items[0]?.productName} for ${birr(p.totalCost)}. Stock and Finance are updated.`);
+        }} />
+      )}
     </div>
   );
 }
 
-function PurchaseDetail({ p, onClose }: { p: Purchase; onClose: () => void }) {
-  return (
-    <Dialog title={`Purchase${p.reference ? ` ${p.reference}` : ''}`} subtitle={`${dateLabel(p.purchaseDate)} · recorded by ${p.recordedBy} ${dateLabel(p.recordedAt, true)}`} onClose={onClose} labelledBy="purchase-detail-title" wide>
-      <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
-        <table className="w-full text-xs">
-          <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider">
-            <tr><th className="text-left py-2 px-3">Product</th><th className="text-right py-2 px-3">Qty</th><th className="text-right py-2 px-3">Unit cost</th><th className="text-right py-2 px-3">Total</th><th className="text-left py-2 px-3">Batch</th><th className="text-left py-2 px-3">Expiry</th></tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--border)]">
-            {p.items.map((i) => (
-              <tr key={i.id}>
-                <td className="py-2 px-3 font-semibold">{i.productName}</td>
-                <td className="py-2 px-3 text-right font-mono">{qty(i.quantity)} {i.unit}</td>
-                <td className="py-2 px-3 text-right font-mono">{birr(i.unitCost)}</td>
-                <td className="py-2 px-3 text-right font-mono">{birr(i.lineTotal)}</td>
-                <td className="py-2 px-3">{i.batchNumber ?? '—'}</td>
-                <td className="py-2 px-3">{i.expiryDate ? dateLabel(i.expiryDate) : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot><tr className="border-t border-[var(--border)] font-bold"><td className="py-2 px-3" colSpan={3}>Total</td><td className="py-2 px-3 text-right font-mono">{birr(p.totalCost)}</td><td colSpan={2} /></tr></tfoot>
-        </table>
-      </div>
-      {p.paymentMethod && <p className="text-xs">Paid by: <span className="capitalize">{p.paymentMethod}</span></p>}
-      {p.notes && <p className="text-xs text-[var(--text-muted)] whitespace-pre-line">{p.notes}</p>}
-      <p className="text-[11px] text-[var(--text-muted)]">To correct a mistake, reverse the purchase line in Stock History; the purchase stays on record.</p>
-    </Dialog>
-  );
-}
-
-interface Line { key: string; product: Product | null; quantity: string; unitCost: string; batchNumber: string; expiryDate: string }
-const emptyLine = (): Line => ({ key: Math.random().toString(36).slice(2), product: null, quantity: '', unitCost: '', batchNumber: '', expiryDate: '' });
-
+/** New Purchase: product, quantity, price. The date is today; the user is recorded; Finance gets one expense. */
 function PurchaseForm({ onClose, onSaved }: { onClose: () => void; onSaved: (p: Purchase) => void }) {
-  const accounts = usePaymentMethods();
   const [requestId] = useState(newRequestId);
-  const [date, setDate] = useState(addisToday());
-  const [reference, setReference] = useState('');
-  const [method, setMethod] = useState('cash');
-  const [notes, setNotes] = useState('');
-  const [lines, setLines] = useState<Line[]>([emptyLine()]);
-  const [confirming, setConfirming] = useState(false);
+  const [product, setProduct] = useState<Product | null>(null);
+  const [quantity, setQuantity] = useState('');
+  const [price, setPrice] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const total = Math.round((Number(quantity) || 0) * (Number(price) || 0) * 100) / 100;
 
-  const lineTotal = (l: Line) => Math.round((Number(l.quantity) || 0) * (Number(l.unitCost) || 0) * 100) / 100;
-  const total = lines.reduce((s, l) => s + lineTotal(l), 0);
-  const update = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-
-  const check = (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (date > addisToday()) return setError('The purchase date cannot be in the future.');
-    const filled = lines.filter((l) => l.product);
-    if (filled.length === 0) return setError('Add at least one product.');
-    if (new Set(filled.map((l) => l.product!.id)).size !== filled.length) return setError('Each product can appear once; add the quantities together.');
-    for (const l of filled) {
-      if (!(Number(l.quantity) > 0)) return setError(`Enter the quantity for ${l.product!.name}.`);
-      if (!l.product!.unit?.allowsDecimals && !Number.isInteger(Number(l.quantity))) return setError(`${l.product!.unit?.name} of ${l.product!.name} are counted in whole numbers.`);
-      if (l.unitCost === '' || Number(l.unitCost) < 0) return setError(`Enter the unit price for ${l.product!.name}.`);
-    }
-    setConfirming(true);
-  };
-
-  const save = async () => {
+    if (!product) return setError('Choose the product.');
+    if (!(Number(quantity) > 0)) return setError('Enter the quantity bought.');
+    if (price === '' || Number(price) < 0) return setError('Enter the price for each (0 or more).');
     setSaving(true);
     try {
-      const saved = await stockApi.createPurchase({
-        purchaseDate: date, reference: reference.trim() || null, paymentMethod: method, notes: notes.trim() || null, requestId,
-        items: lines.filter((l) => l.product).map((l) => ({ productId: l.product!.id, quantity: Number(l.quantity), unitCost: Number(l.unitCost), batchNumber: l.batchNumber.trim() || null, expiryDate: l.expiryDate || null }))
-      });
-      onSaved(saved);
+      onSaved(await stockApi.createPurchase({ requestId, items: [{ productId: product.id, quantity: Number(quantity), unitCost: Number(price) }] }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not record the purchase.');
-      setConfirming(false);
+      setError(err instanceof Error ? err.message : 'Could not save the purchase.');
       setSaving(false);
     }
   };
 
   return (
-    <Dialog title="Record stock purchase" subtitle="Stock goes up for each product, and the total is recorded once as a Finance expense." onClose={onClose} labelledBy="purchase-form-title" wide>
-      <form onSubmit={check} className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className={labelClass} htmlFor="pf-date">Purchase date</label>
-            <input id="pf-date" type="date" max={addisToday()} className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="pf-ref">Invoice / reference</label>
-            <input id="pf-ref" className={`${inputClass} font-mono`} maxLength={80} value={reference} onChange={(e) => setReference(e.target.value)} />
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="pf-method">Paid by</label>
-            <select id="pf-method" className={inputClass} value={method} onChange={(e) => setMethod(e.target.value)}>
-              <option value="cash">Cash</option>
-              {accounts.map((a) => <option key={a.provider} value={a.provider}>{a.name}</option>)}
-              <option value="credit">On credit (not yet paid)</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          {lines.map((l, n) => (
-            <div key={l.key} className="p-3 rounded-xl border border-[var(--border)] bg-[var(--card-subtle)] grid grid-cols-2 sm:grid-cols-12 gap-2 items-end">
-              <div className="col-span-2 sm:col-span-4">
-                <label className={labelClass}>Product {n + 1}</label>
-                <ProductPicker value={l.product} onChange={(p) => update(l.key, { product: p, unitCost: p && l.unitCost === '' ? String(p.purchasePrice) : l.unitCost })} />
-              </div>
-              <div className="sm:col-span-2">
-                <label className={labelClass} htmlFor={`q-${l.key}`}>Quantity{l.product?.unit ? ` (${l.product.unit.abbreviation ?? l.product.unit.name})` : ''}</label>
-                <input id={`q-${l.key}`} type="number" min={0} step={l.product?.unit?.allowsDecimals ? '0.001' : '1'} className={`${inputClass} font-mono`} value={l.quantity} onChange={(e) => update(l.key, { quantity: e.target.value })} />
-              </div>
-              <div className="sm:col-span-2">
-                <label className={labelClass} htmlFor={`c-${l.key}`}>Unit price</label>
-                <input id={`c-${l.key}`} type="number" min={0} step="0.01" className={`${inputClass} font-mono`} value={l.unitCost} onChange={(e) => update(l.key, { unitCost: e.target.value })} />
-              </div>
-              <div className="sm:col-span-1">
-                <label className={labelClass} htmlFor={`b-${l.key}`}>Batch</label>
-                <input id={`b-${l.key}`} className={inputClass} maxLength={60} value={l.batchNumber} onChange={(e) => update(l.key, { batchNumber: e.target.value })} />
-              </div>
-              <div className="sm:col-span-2">
-                <label className={labelClass} htmlFor={`e-${l.key}`}>Expiry</label>
-                <input id={`e-${l.key}`} type="date" className={inputClass} value={l.expiryDate} onChange={(e) => update(l.key, { expiryDate: e.target.value })} />
-              </div>
-              <div className="sm:col-span-1 flex items-center justify-between gap-1 pb-2">
-                <span className="font-mono text-[11px] tabular-nums">{birr(lineTotal(l))}</span>
-                {lines.length > 1 && (
-                  <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Remove product ${n + 1}`} className="p-1 text-[var(--text-muted)] hover:text-red-600">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-          <button type="button" className={plainButton} onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus className="w-4 h-4" /> Add another product</button>
-        </div>
-
+    <Dialog title="New Purchase" subtitle="Stock goes up, and the cost is recorded once in Finance. Today's date is used." onClose={onClose} labelledBy="purchase-form-title">
+      <form onSubmit={save} className="space-y-3">
         <div>
-          <label className={labelClass} htmlFor="pf-notes">Notes (optional)</label>
-          <textarea id="pf-notes" className={`${inputClass} min-h-14`} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <span className={labelClass}>Product</span>
+          <ProductPicker value={product} autoFocus onChange={(p) => { setProduct(p); setPrice(p && p.purchasePrice > 0 ? String(p.purchasePrice) : ''); }} />
         </div>
-        <ErrorBox message={error} />
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-bold">Total: <span className="font-mono">{birr(total)}</span></span>
-          <div className="flex gap-2">
-            <button type="button" className={plainButton} onClick={onClose} disabled={saving}>Cancel</button>
-            <button type="submit" className={goldButton} disabled={saving}>Review purchase</button>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={labelClass} htmlFor="pf-qty">Quantity{product ? ` (${product.amountUnit})` : ''}</label>
+            <input id="pf-qty" type="number" min={0} step="any" inputMode="decimal" className={`${inputClass} font-mono`} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
           </div>
+          <div>
+            <label className={labelClass} htmlFor="pf-price">Purchase price each (Birr)</label>
+            <input id="pf-price" type="number" min={0} step="0.01" inputMode="decimal" className={`${inputClass} font-mono`} value={price} onChange={(e) => setPrice(e.target.value)} />
+          </div>
+        </div>
+        {product && product.purchasePrice > 0 && <p className="text-[11px] text-[var(--text-muted)]">Last purchase price: {birr(product.purchasePrice)}. Change it if the price is different this time; earlier purchases keep their own price.</p>}
+        {product && Number(quantity) > 0 && (
+          <p className="text-xs text-[var(--text-muted)]">Total <strong className="text-[var(--text)] font-mono">{birr(total)}</strong> · stock {qty(product.quantity)} → <strong className="text-[var(--text)]">{qty(product.quantity + Number(quantity))}</strong> {product.amountUnit}</p>
+        )}
+        <ErrorBox message={error} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className={plainButton} onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="submit" className={goldButton} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </form>
-      {confirming && (
-        <ConfirmDialog
-          title="Record this purchase?"
-          message={<>
-            <p>{lines.filter((l) => l.product).map((l) => `${qty(Number(l.quantity))} × ${l.product!.name}`).join(', ')}</p>
-            <p>Total <strong>{birr(total)}</strong> on {dateLabel(date)}.</p>
-          </>}
-          confirmLabel="Record purchase"
-          busy={saving}
-          onConfirm={save}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
+    </Dialog>
+  );
+}
+
+/** Fix a wrong quantity or price. The difference goes into Stock History as a correction; Finance is updated. */
+function EditPurchaseForm({ purchase, onClose, onSaved }: { purchase: Purchase; onClose: () => void; onSaved: (p: Purchase) => void }) {
+  const item = purchase.items[0];
+  const [quantity, setQuantity] = useState(String(item.quantity));
+  const [price, setPrice] = useState(String(item.unitCost));
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const total = Math.round((Number(quantity) || 0) * (Number(price) || 0) * 100) / 100;
+  const diff = (Number(quantity) || 0) - item.quantity;
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!(Number(quantity) > 0)) return setError('Enter the correct quantity.');
+    if (price === '' || Number(price) < 0) return setError('Enter the correct price (0 or more).');
+    if (Number(quantity) === item.quantity && Number(price) === item.unitCost) return setError('Nothing changed.');
+    setSaving(true);
+    try {
+      onSaved(await stockApi.updatePurchase(purchase.id, { quantity: Number(quantity), unitCost: Number(price), reason: reason.trim() || null }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog title={`Edit purchase: ${item.productName}`} subtitle={`Bought ${dateLabel(purchase.purchaseDate)} · recorded by ${purchase.recordedBy}`} onClose={onClose} labelledBy="edit-purchase-title">
+      <form onSubmit={save} className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={labelClass} htmlFor="ep-qty">Correct quantity ({item.unit})</label>
+            <input id="ep-qty" type="number" min={0} step="any" inputMode="decimal" className={`${inputClass} font-mono`} value={quantity} onChange={(e) => setQuantity(e.target.value)} autoFocus />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="ep-price">Correct price each (Birr)</label>
+            <input id="ep-price" type="number" min={0} step="0.01" inputMode="decimal" className={`${inputClass} font-mono`} value={price} onChange={(e) => setPrice(e.target.value)} />
+          </div>
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="ep-reason">Reason (optional)</label>
+          <input id="ep-reason" className={inputClass} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Typing mistake" />
+        </div>
+        <p className="text-xs text-[var(--text-muted)]">
+          Was {qty(item.quantity)} × {birr(item.unitCost)} = {birr(item.lineTotal)}. Now <strong className="text-[var(--text)]">{birr(total)}</strong>
+          {diff !== 0 && Number.isFinite(diff) && <> · stock {diff > 0 ? '+' : '−'}{qty(Math.abs(diff))} {item.unit}</>}.
+          The change is saved in Stock History; the original entry is kept.
+        </p>
+        <ErrorBox message={error} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className={plainButton} onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="submit" className={goldButton} disabled={saving}>{saving ? 'Saving…' : 'Save correction'}</button>
+        </div>
+      </form>
     </Dialog>
   );
 }

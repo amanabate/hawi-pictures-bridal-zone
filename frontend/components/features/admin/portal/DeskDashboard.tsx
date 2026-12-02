@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, CalendarCheck, CalendarClock, Clock, CheckCircle2, PackageMinus, Users, Wallet } from 'lucide-react';
-import ReportStockUsageDialog from './ReportStockUsageDialog';
+import { Bell, CalendarCheck, CalendarClock, Clock, CheckCircle2, Users, Wallet } from 'lucide-react';
 import { DATA_CHANGED_EVENT } from '@/lib/api-client';
 import { DeskBookingBrief, eventDateLabel, meApi, MyDashboard, PERIOD_SHORT, StudioNotification } from '@/lib/portal';
 import { birr, dateLabel } from '@/lib/employees';
@@ -10,7 +9,7 @@ import { BookingStatusPill, EmptyState, NotificationItem, PageHeader, StatCard }
 type DeskTab = 'Customers' | 'Bookings' | 'Calendar' | 'Payments' | 'Notifications';
 
 /** Receptionist dashboard: customers, today's and upcoming bookings, and the customer-payment picture. */
-export default function DeskDashboard({ name, onNavigate, onOpenBooking, onOpenNotification, onToast }: {
+export default function DeskDashboard({ name, onNavigate, onOpenBooking, onOpenNotification }: {
   name: string;
   onNavigate: (tab: DeskTab) => void;
   onOpenBooking: (bookingId: string) => void;
@@ -18,7 +17,6 @@ export default function DeskDashboard({ name, onNavigate, onOpenBooking, onOpenN
   onToast?: (message: string) => void;
 }) {
   const [data, setData] = useState<MyDashboard | null>(null);
-  const [reporting, setReporting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -52,9 +50,7 @@ export default function DeskDashboard({ name, onNavigate, onOpenBooking, onOpenN
       <PageHeader
         title={`Welcome, ${name.split(' ')[0]}`}
         subtitle={new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-        actions={data.employee ? <button type="button" className={plainButton} onClick={() => setReporting(true)}><PackageMinus className="w-4 h-4" /> Report products used</button> : undefined}
       />
-      {reporting && <ReportStockUsageDialog job="receptionist" onClose={() => setReporting(false)} onSent={(m) => { setReporting(false); onToast?.(m); }} />}
 
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
         <StatCard label="Customers" value={d.totalCustomers} icon={Users} onClick={() => onNavigate('Customers')} />
