@@ -206,6 +206,7 @@ class SalaryService
                 'role' => $employee->role,
                 'roleLabel' => $employee->roleLabel(),
                 'status' => $employee->status,
+                'startDate' => $employee->start_date->toDateString(),
             ],
             'record' => $record ? ['salaryMonthId' => $record->id] + $this->figures($record) : null,
             'transactions' => $record ? $record->transactions->sortBy([['transaction_date', 'asc'], ['created_at', 'asc']])->values()

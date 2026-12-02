@@ -98,7 +98,7 @@ export interface SalaryTransaction {
 
 export interface EmployeeSalaryMonth {
   month: string;
-  employee: { id: number; employeeCode: string; fullName: string; role: EmployeeRole; roleLabel: string; status: EmploymentStatus };
+  employee: { id: number; employeeCode: string; fullName: string; role: EmployeeRole; roleLabel: string; status: EmploymentStatus; startDate: string };
   record: (SalaryFigures & { salaryMonthId: number }) | null;
   transactions: SalaryTransaction[];
   outstandingMonths: Array<SalaryFigures & { month: string; salaryMonthId: number }>;

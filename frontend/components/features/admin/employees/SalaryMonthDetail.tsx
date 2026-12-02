@@ -171,14 +171,32 @@ export default function SalaryMonthDetail({
 
   // Check if the salary month is in the future
   const isFutureMonth = today ? month > today.substring(0, 7) : false;
+  
+  // Check if the month is before employee's start date
+  const employeeStartMonth = detail?.employee.startDate.substring(0, 7);
+  const isBeforeStartDate = employeeStartMonth ? month <= employeeStartMonth : false;
+  const isPreviousDisabled = employeeStartMonth ? shiftMonth(month, -1) < employeeStartMonth : false;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <button type="button" onClick={() => go(shiftMonth(month, -1))} aria-label="Previous month" className={plainButton}><ChevronLeft className="w-4 h-4" /></button>
+        <button 
+          type="button" 
+          onClick={() => go(shiftMonth(month, -1))} 
+          disabled={isPreviousDisabled}
+          aria-label="Previous month" 
+          className={`${plainButton} disabled:opacity-30 disabled:cursor-not-allowed`}
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
         <div className="text-center">
           <div className="font-serif text-lg font-bold">{monthLabel(month)}</div>
           {detail && <div className="text-[11px] text-[var(--text-muted)]">{detail.employee.fullName} · {detail.employee.employeeCode} · {detail.employee.roleLabel}</div>}
+          {detail && isBeforeStartDate && (
+            <div className="text-[10px] text-amber-600 dark:text-amber-400 mt-1">
+              Employee started in {monthLabel(detail.employee.startDate.substring(0, 7))}
+            </div>
+          )}
         </div>
         <button type="button" onClick={() => go(shiftMonth(month, 1))} aria-label="Next month" className={plainButton}><ChevronRight className="w-4 h-4" /></button>
       </div>
