@@ -241,6 +241,24 @@ class SalaryService
         $amount = round((float) $data['amount'], 2);
         $description = trim((string) ($data['description'] ?? ''));
 
+        // Prevent payments for future months (only current and past months allowed)
+        $now = StudioClock::now();
+        $currentMonth = $now->startOfMonth();
+        $salaryMonth = $record->month->startOfMonth();
+        
+        if ($salaryMonth->greaterThan($currentMonth)) {
+            throw new ApiException(
+                'FUTURE_MONTH_PAYMENT',
+                sprintf(
+                    'Cannot record payments for future months. %s is ahead of the current month (%s).',
+                    $record->month->format('F Y'),
+                    $now->format('F Y')
+                ),
+                400,
+                'errors.invalid_action'
+            );
+        }
+
         if ($type === 'adjustment') {
             if ($amount == 0.0) {
                 throw new ApiException('INVALID_AMOUNT', 'An adjustment cannot be zero.', 400, 'validation.invalid_amount');

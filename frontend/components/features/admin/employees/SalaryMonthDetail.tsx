@@ -145,6 +145,7 @@ export default function SalaryMonthDetail({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [recording, setRecording] = useState(false);
+  const { today } = useServerDate();
 
   const fetchDetail = useCallback(
     () =>
@@ -167,6 +168,9 @@ export default function SalaryMonthDetail({
     setMonth(m);
   };
   const r = detail?.record;
+
+  // Check if the salary month is in the future
+  const isFutureMonth = today ? month > today.substring(0, 7) : false;
 
   return (
     <div className="space-y-4">
@@ -208,10 +212,16 @@ export default function SalaryMonthDetail({
                   <SalaryStatusPill status={r.status} />
                   <span className="text-[var(--text-muted)]">Payable {birr(r.payable)} · of which withdrawn (advances + withdrawals) {birr(r.withdrawn)}</span>
                 </span>
-                {/* also offered when fully paid: an authorized adjustment may still be needed */}
-                <button type="button" onClick={() => setRecording(true)} className={goldButton}>
-                  <Plus className="w-3.5 h-3.5" /> Record payment / withdrawal
-                </button>
+                {/* Disable payment for future months - only current and past months allowed */}
+                {isFutureMonth ? (
+                  <span className="px-3 py-2 text-xs text-[var(--text-muted)] bg-[var(--card-subtle)] border border-[var(--border)] rounded-xl">
+                    Cannot record payments for future months
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => setRecording(true)} className={goldButton}>
+                    <Plus className="w-3.5 h-3.5" /> Record payment / withdrawal
+                  </button>
+                )}
               </div>
             </>
           )}
