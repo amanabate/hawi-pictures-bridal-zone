@@ -81,7 +81,7 @@ export interface Product {
 export interface Movement {
   id: number;
   type: MovementType;
-  product: { id: number; name: string | null; unit: string | null };
+  product: { id: number; name: string | null; amountUnit: string | null };
   category: string | null;
   /** The day it happened (can be earlier than when it was recorded). */
   movementDate: string | null;
@@ -115,13 +115,13 @@ export interface Purchase {
   notes: string | null;
   recordedBy: string | null;
   recordedAt: string | null;
-  items: Array<{ id: number; productId: number; productName: string | null; unit: string | null; quantity: number; unitCost: number; lineTotal: number; batchNumber: string | null; expiryDate: string | null }>;
+  items: Array<{ id: number; productId: number; productName: string | null; amountUnit: string | null; quantity: number; unitCost: number; lineTotal: number; batchNumber: string | null; expiryDate: string | null }>;
 }
 
 /** Products given to an employee (they hold them until used or returned). */
 export interface Distribution {
   id: number;
-  product: { id: number; name: string | null; unit: string | null };
+  product: { id: number; name: string | null; amountUnit: string | null };
   quantity: number;
   employee: { id: number; name: string; roleLabel: string | null } | null;
   booking: { id: string; code: string; customerName: string } | null;
@@ -136,7 +136,7 @@ export interface Distribution {
 
 export interface StockReturn {
   id: number;
-  product: { id: number; name: string | null; unit: string | null };
+  product: { id: number; name: string | null; amountUnit: string | null };
   employee: { id: number; name: string };
   quantity: number;
   reason: string | null;
@@ -151,7 +151,7 @@ export interface Holding {
   employeeName: string | null;
   productId: number;
   productName: string | null;
-  unit: string | null;
+  amountUnit: string | null;
   received: number;
   returned: number;
   held: number;
@@ -160,8 +160,8 @@ export interface Holding {
 
 /** The signed-in employee's own stock (no prices, nobody else's). */
 export interface MyStock {
-  holdings: Array<{ productId: number; product: string | null; unit: string | null; received: number; returned: number; held: number; lastGiven: string | null; customer: string | null; booking: string | null }>;
-  history: Array<{ type: 'received' | 'returned'; date: string; at: string | null; product: string | null; unit: string | null; quantity: number; customer: string | null; booking: string | null; note: string | null }>;
+  holdings: Array<{ productId: number; product: string | null; amountUnit: string | null; received: number; returned: number; held: number; lastGiven: string | null; customer: string | null; booking: string | null }>;
+  history: Array<{ type: 'received' | 'returned'; date: string; at: string | null; product: string | null; amountUnit: string | null; quantity: number; customer: string | null; booking: string | null; note: string | null }>;
 }
 
 export interface StockAlertItem {
@@ -178,7 +178,7 @@ export interface StockOverview {
   lowStock: number;
   outOfStock: number;
   lowStockThreshold: number;
-  lowProducts: Array<{ id: number; name: string; quantity: number; unit: string | null; stockStatus: StockStatus }>;
+  lowProducts: Array<{ id: number; name: string; quantity: number; amountUnit: string | null; stockStatus: StockStatus }>;
   recentPurchases: Movement[];
   recentDistributions: Movement[];
 }

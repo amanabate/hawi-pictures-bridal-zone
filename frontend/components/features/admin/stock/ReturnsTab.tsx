@@ -62,7 +62,7 @@ export default function ReturnsTab({ meta, onToast }: { meta: StockMeta | null; 
                       <td className="py-2.5 px-4 whitespace-nowrap">{dateLabel(r.date)}</td>
                       <td className="py-2.5 px-4 font-semibold">{r.employee.name}</td>
                       <td className="py-2.5 px-4">{r.product.name}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{qty(r.quantity)} <span className="font-sans font-normal text-[var(--text-muted)]">{r.product.unit}</span></td>
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{qty(r.quantity)} <span className="font-sans font-normal text-[var(--text-muted)]">{r.product.amountUnit}</span></td>
                       <td className="py-2.5 px-4 text-[var(--text-muted)]">{r.reason ?? '—'}</td>
                       <td className="py-2.5 px-4">{r.recordedBy ?? '—'}</td>
                     </tr>
@@ -96,7 +96,7 @@ export default function ReturnsTab({ meta, onToast }: { meta: StockMeta | null; 
                       <td className="py-2.5 px-4">{h.productName}</td>
                       <td className="py-2.5 px-4 text-right font-mono tabular-nums">{qty(h.received)}</td>
                       <td className="py-2.5 px-4 text-right font-mono tabular-nums">{qty(h.returned)}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{qty(h.held)} <span className="font-sans font-normal text-[var(--text-muted)]">{h.unit}</span></td>
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{qty(h.held)} <span className="font-sans font-normal text-[var(--text-muted)]">{h.amountUnit}</span></td>
                       <td className="py-2.5 px-4 whitespace-nowrap">{dateLabel(h.lastGiven)}</td>
                       <td className="py-2.5 px-4 text-right"><button type="button" className={plainButton} onClick={() => setRecording({ employeeId: h.employeeId, productId: h.productId })}><Undo2 className="w-3.5 h-3.5" /> Return</button></td>
                     </tr>
@@ -114,7 +114,7 @@ export default function ReturnsTab({ meta, onToast }: { meta: StockMeta | null; 
           setPage(1);
           setReloadKey((k) => k + 1);
           notifyDataChanged();
-          onToast(`${r.employee.name} returned ${qty(r.quantity)} ${r.product.unit ?? ''} ${r.product.name}. It is back in the store.`);
+          onToast(`${r.employee.name} returned ${qty(r.quantity)} ${r.product.amountUnit ?? ''} ${r.product.name}. It is back in the store.`);
         }} />
       )}
     </div>
@@ -151,7 +151,7 @@ function ReturnForm({ meta, initial, onClose, onSaved }: { meta: StockMeta; init
     if (!chosen) return setError('Choose the product they are returning.');
     const n = Number(quantity);
     if (!(n > 0)) return setError('Enter the quantity.');
-    if (n > chosen.held) return setError(`They hold only ${qty(chosen.held)} ${chosen.unit ?? ''} of ${chosen.productName}.`);
+    if (n > chosen.held) return setError(`They hold only ${qty(chosen.held)} ${chosen.amountUnit ?? ''} of ${chosen.productName}.`);
     setSaving(true);
     try {
       onSaved(await stockApi.createReturn({ requestId, employeeId: Number(employeeId), productId: chosen.productId, quantity: n, reason: reason.trim() || null }));
@@ -180,7 +180,7 @@ function ReturnForm({ meta, initial, onClose, onSaved }: { meta: StockMeta; init
                 <label className={labelClass} htmlFor="rt-product">Product</label>
                 <select id="rt-product" className={inputClass} value={productId} onChange={(e) => setProductId(e.target.value)}>
                   <option value="">Choose…</option>
-                  {holdings.map((h) => <option key={h.productId} value={h.productId}>{h.productName} · holds {qty(h.held)} {h.unit ?? ''}</option>)}
+                  {holdings.map((h) => <option key={h.productId} value={h.productId}>{h.productName} · holds {qty(h.held)} {h.amountUnit ?? ''}</option>)}
                 </select>
               </div>
               <div>

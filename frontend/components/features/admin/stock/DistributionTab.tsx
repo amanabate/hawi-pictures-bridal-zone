@@ -77,7 +77,7 @@ export default function DistributionTab({ meta, onToast }: { meta: StockMeta | n
                     <td className="py-2.5 px-4 whitespace-nowrap">{dateLabel(d.usageDate)}</td>
                     <td className="py-2.5 px-4 font-semibold">{d.employee?.name ?? '—'}<div className="font-normal text-[var(--text-muted)]">{d.employee?.roleLabel}</div></td>
                     <td className="py-2.5 px-4">{d.product.name}{d.notes && <div className="text-[var(--text-muted)] max-w-56 truncate" title={d.notes}>{d.notes}</div>}</td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{qty(d.quantity)} <span className="font-sans font-normal text-[var(--text-muted)]">{d.product.unit}</span></td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{qty(d.quantity)} <span className="font-sans font-normal text-[var(--text-muted)]">{d.product.amountUnit}</span></td>
                     <td className="py-2.5 px-4">{d.customer?.name ?? d.booking?.customerName ?? '—'}{d.booking && <div className="font-mono text-[var(--text-muted)]">{d.booking.code}</div>}</td>
                     <td className="py-2.5 px-4">{d.reportedBy ?? '—'}</td>
                   </tr>
@@ -101,7 +101,7 @@ export default function DistributionTab({ meta, onToast }: { meta: StockMeta | n
           setPage(1);
           setReloadKey((k) => k + 1);
           notifyDataChanged();
-          onToast(`${qty(d.quantity)} ${d.product.unit ?? ''} ${d.product.name} given to ${d.employee?.name}.`);
+          onToast(`${qty(d.quantity)} ${d.product.amountUnit ?? ''} ${d.product.name} given to ${d.employee?.name}.`);
         }} />
       )}
     </div>

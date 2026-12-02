@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Boxes, FolderOpen, Pencil, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Boxes, FolderOpen, Pencil, Plus, Search, SlidersHorizontal, LayoutGrid, Table as TableIcon } from 'lucide-react';
 import { notifyDataChanged } from '@/lib/api-client';
 import { ADJUSTMENTS, Category, Product, ProductDetail, qty, StockMeta, StockStatus, stockApi } from '@/lib/stock';
 import { birr, dateLabel } from '@/lib/employees';
@@ -182,6 +182,7 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
   const [reloadKey, setReloadKey] = useState(0);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [adjustingProduct, setAdjustingProduct] = useState<Product | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
@@ -241,12 +242,96 @@ function CategoryProducts({ category, categories, meta, onBack, onEditCategory, 
           <option value="inactive">Deactivated</option>
           <option value="all">All</option>
         </select>
+        <div className="flex gap-1 p-1 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
+          <button 
+            type="button" 
+            onClick={() => setViewMode('cards')} 
+            className={`px-2.5 py-1.5 rounded-lg transition-colors ${viewMode === 'cards' ? 'bg-[var(--gold)] text-black' : 'text-[var(--text-muted)] hover:text-[var(--text)]'}`}
+            aria-label="Card view"
+            title="Card view"
+          >
+            <LayoutGrid className="w-4 h-4" />
+          </button>
+          <button 
+            type="button" 
+            onClick={() => setViewMode('table')} 
+            className={`px-2.5 py-1.5 rounded-lg transition-colors ${viewMode === 'table' ? 'bg-[var(--gold)] text-black' : 'text-[var(--text-muted)] hover:text-[var(--text)]'}`}
+            aria-label="Table view"
+            title="Table view"
+          >
+            <TableIcon className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       <ErrorBox message={error} />
       <div className={`${cardClass} overflow-hidden`}>
         {!data ? <Spinner /> : data.rows.length === 0 ? (
           <EmptyState icon={Boxes} title={query || stockStatus ? 'No product matches' : 'No products in this category yet'} hint={category ? 'Use New Product to register the first one.' : 'Use New Product to register one (choose its category in the form).'} />
+        ) : viewMode === 'cards' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-4">
+            {data.rows.map((p) => (
+              <div 
+                key={p.id} 
+                className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 hover:border-[var(--gold)] transition-colors cursor-pointer"
+                onClick={() => setOpenId(p.id)}
+              >
+                <div className="flex items-start justify-between mb-3">
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-semibold text-sm text-[var(--text)] truncate">{p.name}</h3>
+                    {p.status === 'inactive' && <span className="text-[10px] font-bold text-[var(--text-muted)]">(deactivated)</span>}
+                    {!category && p.category && (
+                      <p className="text-xs text-[var(--text-muted)] mt-0.5">{p.category.name}</p>
+                    )}
+                  </div>
+                  <StockPill status={p.stockStatus} />
+                </div>
+                
+                {p.description && (
+                  <p className="text-xs text-[var(--text-muted)] mb-3 line-clamp-2">{p.description}</p>
+                )}
+                
+                <div className="space-y-2 mb-3">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-[var(--text-muted)]">In Stock</span>
+                    <span className="font-mono font-semibold text-sm tabular-nums">
+                      {qty(p.quantity)} <span className="font-sans font-normal text-[var(--text-muted)]">{p.amountUnit}</span>
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-[var(--text-muted)]">Last Price</span>
+                    <span className="font-mono text-sm tabular-nums">{p.purchasePrice > 0 ? birr(p.purchasePrice) : '—'}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-[var(--text-muted)]">Total Value</span>
+                    <span className="font-mono font-semibold text-sm tabular-nums">{birr(p.value)}</span>
+                  </div>
+                </div>
+                
+                <div className="flex gap-2 pt-3 border-t border-[var(--border)]">
+                  <button 
+                    type="button" 
+                    className={`${plainButton} flex-1`}
+                    onClick={(e) => { e.stopPropagation(); setEditingProduct(p); }} 
+                    disabled={!meta} 
+                    aria-label={`Edit ${p.name}`}
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> Edit
+                  </button>
+                  {p.status === 'active' && (
+                    <button 
+                      type="button" 
+                      className={`${plainButton} flex-1`}
+                      onClick={(e) => { e.stopPropagation(); setAdjustingProduct(p); }} 
+                      aria-label={`Adjust ${p.name}`}
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" /> Adjust
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">

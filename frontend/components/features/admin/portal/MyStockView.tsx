@@ -54,7 +54,7 @@ export default function MyStockView() {
                     <td className="py-2.5 px-4 font-semibold">{h.product}</td>
                     <td className="py-2.5 px-4 text-right font-mono tabular-nums">{qty(h.received)}</td>
                     <td className="py-2.5 px-4 text-right font-mono tabular-nums">{qty(h.returned)}</td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-bold text-[var(--text)]">{qty(h.held)} <span className="font-sans font-normal text-[var(--text-muted)]">{h.unit}</span></td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-bold text-[var(--text)]">{qty(h.held)} <span className="font-sans font-normal text-[var(--text-muted)]">{h.amountUnit}</span></td>
                     <td className="py-2.5 px-4 whitespace-nowrap">{dateLabel(h.lastGiven)}</td>
                     <td className="py-2.5 px-4">{h.customer ?? '—'}{h.booking && <div className="font-mono text-[var(--text-muted)]">{h.booking}</div>}</td>
                   </tr>
@@ -80,7 +80,7 @@ export default function MyStockView() {
                   : <ArrowUpRight className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" aria-hidden="true" />}
                 <div className="flex-1 min-w-0">
                   <p className="text-[var(--text)]">
-                    <strong>{r.type === 'received' ? 'Received' : 'Returned'}</strong> {qty(r.quantity)} {r.unit} {r.product}
+                    <strong>{r.type === 'received' ? 'Received' : 'Returned'}</strong> {qty(r.quantity)} {r.amountUnit} {r.product}
                     {r.customer && <> for <strong>{r.customer}</strong></>}
                     {r.booking && <span className="font-mono text-[var(--text-muted)]"> · {r.booking}</span>}
                   </p>

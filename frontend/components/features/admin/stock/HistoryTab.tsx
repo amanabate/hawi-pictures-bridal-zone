@@ -106,7 +106,7 @@ export default function HistoryTab({ meta, onToast, onOpenProduct }: { meta: Sto
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums text-red-600 dark:text-red-400">{m.quantityChange < 0 ? `−${qty(-m.quantityChange)}` : ''}</td>
                     <td className="py-2.5 px-3">{m.employee ?? '—'}</td>
                     <td className="py-2.5 px-3">{m.user ?? '—'}</td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold">{qty(m.quantityAfter)} <span className="font-sans font-normal text-[var(--text-muted)]">{m.product.unit}</span></td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold">{qty(m.quantityAfter)} <span className="font-sans font-normal text-[var(--text-muted)]">{m.product.amountUnit}</span></td>
                     <td className="py-2.5 px-3 text-right">
                       {!m.reversed && !['initial', 'reversal', 'distribution', 'employee_return'].includes(m.type) && m.sourceType !== 'stock_purchase_correction' && (
                         <button type="button" className={plainButton} onClick={() => setReversing(m)} title="Undo a mistake with an opposite entry"><Undo2 className="w-3.5 h-3.5" /> Undo</button>
@@ -161,7 +161,7 @@ function ReverseDialog({ m, onClose, onDone }: { m: Movement; onClose: () => voi
     }
   };
   return (
-    <Dialog title="Undo this entry?" subtitle={`${MOVEMENT_LABEL[m.type]} of ${qty(Math.abs(m.quantityChange))} ${m.product.unit ?? ''} ${m.product.name} on ${dateLabel(m.movementDate)}`} onClose={onClose} labelledBy="reverse-title">
+    <Dialog title="Undo this entry?" subtitle={`${MOVEMENT_LABEL[m.type]} of ${qty(Math.abs(m.quantityChange))} ${m.product.amountUnit ?? ''} ${m.product.name} on ${dateLabel(m.movementDate)}`} onClose={onClose} labelledBy="reverse-title">
       <form onSubmit={submit} className="space-y-3">
         <p className="text-xs">An opposite movement of <strong>{m.quantityChange > 0 ? '−' : '+'}{qty(Math.abs(m.quantityChange))}</strong> is added; the original stays in the history.
           {m.type === 'purchase' && m.unitCost ? ` The cost (${birr(Math.abs(m.quantityChange) * m.unitCost)}) is also taken back out of Finance expenses.` : ''}</p>

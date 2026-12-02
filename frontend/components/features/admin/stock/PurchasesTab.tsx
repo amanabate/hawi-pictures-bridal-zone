@@ -70,7 +70,7 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
                   <tr key={p.id}>
                     <td className="py-2.5 px-4 whitespace-nowrap">{dateLabel(p.purchaseDate)}</td>
                     <td className="py-2.5 px-4 font-semibold">{p.items.map((i) => i.productName).join(', ')}</td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums">{p.items.map((i) => `${qty(i.quantity)} ${i.unit ?? ''}`).join(', ')}</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums">{p.items.map((i) => `${qty(i.quantity)} ${i.amountUnit ?? ''}`).join(', ')}</td>
                     <td className="py-2.5 px-4 text-right font-mono tabular-nums">{p.items.length === 1 ? birr(p.items[0].unitCost) : '—'}</td>
                     <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{birr(p.totalCost)}</td>
                     <td className="py-2.5 px-4">{p.recordedBy}<div className="text-[10px] text-[var(--text-muted)]">{dateLabel(p.recordedAt, true)}</div></td>
@@ -95,7 +95,7 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
           setPage(1);
           setReloadKey((k) => k + 1);
           notifyDataChanged();
-          onToast(`Purchase corrected: ${qty(p.items[0]?.quantity)} ${p.items[0]?.unit ?? ''} ${p.items[0]?.productName} at ${birr(p.items[0]?.unitCost ?? 0)} each. Stock and Finance are updated.`);
+          onToast(`Purchase corrected: ${qty(p.items[0]?.quantity)} ${p.items[0]?.amountUnit ?? ''} ${p.items[0]?.productName} at ${birr(p.items[0]?.unitCost ?? 0)} each. Stock and Finance are updated.`);
         }} />
       )}
       {recording && meta && (
@@ -199,7 +199,7 @@ function EditPurchaseForm({ purchase, onClose, onSaved }: { purchase: Purchase; 
       <form onSubmit={save} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className={labelClass} htmlFor="ep-qty">Correct quantity ({item.unit})</label>
+            <label className={labelClass} htmlFor="ep-qty">Correct quantity ({item.amountUnit})</label>
             <input id="ep-qty" type="number" min={0} step="any" inputMode="decimal" className={`${inputClass} font-mono`} value={quantity} onChange={(e) => setQuantity(e.target.value)} autoFocus />
           </div>
           <div>
@@ -213,7 +213,7 @@ function EditPurchaseForm({ purchase, onClose, onSaved }: { purchase: Purchase; 
         </div>
         <p className="text-xs text-[var(--text-muted)]">
           Was {qty(item.quantity)} × {birr(item.unitCost)} = {birr(item.lineTotal)}. Now <strong className="text-[var(--text)]">{birr(total)}</strong>
-          {diff !== 0 && Number.isFinite(diff) && <> · stock {diff > 0 ? '+' : '−'}{qty(Math.abs(diff))} {item.unit}</>}.
+          {diff !== 0 && Number.isFinite(diff) && <> · stock {diff > 0 ? '+' : '−'}{qty(Math.abs(diff))} {item.amountUnit}</>}.
           The change is saved in Stock History; the original entry is kept.
         </p>
         <ErrorBox message={error} />

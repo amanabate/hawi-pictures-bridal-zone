@@ -41,7 +41,7 @@ export default function OverviewTab({ onNavigate, onOpenProduct }: { onNavigate:
               <li key={p.id}>
                 <button type="button" onClick={() => onOpenProduct(p.id)} className="flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--border)] text-xs hover:border-[var(--gold)]/50">
                   <span className="font-semibold text-[var(--text)]">{p.name}</span>
-                  <span className="font-mono tabular-nums">{qty(p.quantity)} {p.unit}</span>
+                  <span className="font-mono tabular-nums">{qty(p.quantity)} {p.amountUnit}</span>
                   <StockPill status={p.stockStatus} />
                 </button>
               </li>
@@ -77,7 +77,7 @@ function RecentList({ title, icon, rows, empty, who, onAll, onOpenProduct }: {
             <li key={m.id} className="px-4 py-2.5 flex items-center gap-3">
               <span className="text-[var(--text-muted)] w-24 shrink-0">{dateLabel(m.movementDate ?? m.createdAt)}</span>
               <button type="button" className="font-semibold text-[var(--text)] hover:text-[var(--gold-text)] text-left flex-1 min-w-0 truncate" onClick={() => onOpenProduct(m.product.id)}>{m.product.name}</button>
-              <span className="font-mono tabular-nums">{qty(Math.abs(m.quantityChange))} {m.product.unit}</span>
+              <span className="font-mono tabular-nums">{qty(Math.abs(m.quantityChange))} {m.product.amountUnit}</span>
               <span className="text-[var(--text-muted)] w-28 truncate text-right">{who(m) ?? '—'}</span>
             </li>
           ))}
