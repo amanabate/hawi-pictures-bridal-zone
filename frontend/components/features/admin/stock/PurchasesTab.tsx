@@ -82,6 +82,13 @@ export default function PurchasesTab({ meta, onToast }: { meta: StockMeta | null
                   </tr>
                 ))}
               </tbody>
+              <tfoot className="bg-[var(--card-subtle)] border-t-2 border-[var(--border)]">
+                <tr>
+                  <td colSpan={4} className="py-2.5 px-4 font-bold text-[var(--text)]">Total ({meta2?.total ?? rows.length} purchase{(meta2?.total ?? rows.length) === 1 ? '' : 's'})</td>
+                  <td className="py-2.5 px-4 text-right font-mono font-bold text-[var(--text)]">{birr(rows.reduce((sum, p) => sum + p.totalCost, 0))}</td>
+                  <td colSpan={2}></td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}

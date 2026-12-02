@@ -696,6 +696,14 @@ function ProductDetailDialog({ id, meta, onClose, onChanged }: { id: number; met
                         </tr>
                       ))}
                     </tbody>
+                    <tfoot className="bg-[var(--card-subtle)] border-t-2 border-[var(--border)]">
+                      <tr>
+                        <td className="py-2.5 px-3 font-bold text-[var(--text)]">Total</td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold">{qty(p.purchases.reduce((sum, i) => sum + i.quantity, 0))}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-[var(--text-muted)]">—</td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-[var(--text)]">{birr(p.purchases.reduce((sum, i) => sum + i.total, 0))}</td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               )}
