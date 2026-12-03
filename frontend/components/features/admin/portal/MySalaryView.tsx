@@ -40,7 +40,7 @@ export default function MySalaryView() {
   if (data === undefined) return <Spinner />;
   if (data === null) {
     return (
-      <div className="max-w-3xl mx-auto space-y-5">
+      <div className="space-y-5">
         <PageHeader title="My Salary" />
         <div className={cardClass}>
           <EmptyState icon={Wallet} title="No salary record is linked to this login" hint="Salary records belong to employee profiles. Ask the studio owner to add you in My Employees." />
@@ -55,7 +55,7 @@ export default function MySalaryView() {
   const canNext = data.month < data.currentMonth;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5">
+    <div className="space-y-5">
       <PageHeader
         title="My Salary"
         subtitle={`${data.employee.fullName} · ${data.employee.employeeCode} · ${data.employee.roleLabel}`}

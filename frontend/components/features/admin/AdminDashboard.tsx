@@ -75,7 +75,7 @@ import PackagesManager from './PackagesManager';
 import GalleryManager from './GalleryManager';
 import ActivityLogView from './ActivityLogView';
 import StudioContactSettings from './StudioContactSettings';
-import ScheduleSettings from './ScheduleSettings';
+import MyProfileSettings from './MyProfileSettings';
 import AdminBookingForm from './AdminBookingForm';
 import FinanceView from './FinanceView';
 import EmployeesView from './employees/EmployeesView';
@@ -167,6 +167,8 @@ function StudioDashboard() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [adminNoteInput, setAdminNoteInput] = useState('');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'profile' | 'system'>('profile');
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   // The signed-in role decides the sidebar (the API enforces the same limits).
@@ -610,6 +612,7 @@ function StudioDashboard() {
   //   Owner: everything, including Assignments, Finance & Reports, My Employees and Settings.
   const bookingsBadge = pendingCount > 0 ? pendingCount : notNotifiedCount > 0 ? `${notNotifiedCount} unnotified` : undefined;
   const notificationsItem = { id: 'Notifications' as NavTab, label: 'Notifications', icon: Bell, badge: unreadNotifications > 0 ? unreadNotifications : undefined };
+  const activityLogItem = { id: 'Activity Log' as NavTab, label: t('admin.nav.activityLog'), icon: History, badge: activityLogs.length > 0 ? activityLogs.length : undefined };
   const sidebarItems: Array<{ id: NavTab; label: string; icon: React.ElementType; badge?: number | string }> = isOwner
     ? [
         { id: 'Dashboard', label: t('admin.nav.dashboard'), icon: LayoutDashboard },
@@ -620,10 +623,10 @@ function StudioDashboard() {
         { id: 'Finance', label: 'Finance & Reports', icon: Banknote },
         { id: 'Packages', label: t('admin.nav.packages'), icon: Package, badge: packagesTrashCount > 0 ? `${packagesTrashCount} in trash` : undefined },
         { id: 'Gallery', label: t('admin.nav.gallery'), icon: ImageIcon, badge: galleryTrashCount > 0 ? `${galleryTrashCount} in trash` : undefined },
-        { id: 'Activity Log', label: t('admin.nav.activityLog'), icon: History, badge: activityLogs.length > 0 ? activityLogs.length : undefined },
         { id: 'My Employees', label: t('admin.nav.employees'), icon: UserCog },
         { id: 'Stock Management', label: 'Stock Management', icon: Boxes },
         notificationsItem,
+        activityLogItem,
         { id: 'Settings', label: t('admin.nav.settings'), icon: Settings }
       ]
     : [
@@ -634,7 +637,8 @@ function StudioDashboard() {
         { id: 'Payments', label: 'Payments', icon: Banknote },
         { id: 'My Stock', label: 'My Stock', icon: Boxes },
         notificationsItem,
-        { id: 'My Salary', label: 'My Salary', icon: Wallet }
+        { id: 'My Salary', label: 'My Salary', icon: Wallet },
+        { id: 'Settings', label: t('admin.nav.settings'), icon: Settings }
       ];
 
   // Phones: bottom bar with the pages each role opens most; everything else is under "More".
@@ -983,17 +987,75 @@ function StudioDashboard() {
                 <LanguageSwitcher />
                 <ThemeToggle />
               </div>
-              {user?.role !== 'Staff' && (
+
+              {/* Profile Menu Dropdown - Desktop only */}
+              <div className="hidden md:block relative">
                 <button
                   type="button"
-                  onClick={() => setShowBookingForm(true)}
-                  title="Register a booking for a walk-in or phone client"
-                  className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all"
+                  onClick={() => setShowProfileMenu(!showProfileMenu)}
+                  title={user?.name}
+                  className="w-9 h-9 rounded-full bg-gradient-to-br from-[var(--gold)] to-[#AA771C] flex items-center justify-center text-white font-bold text-sm hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all border-2 border-[var(--surface)]"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span className="hidden sm:inline">New Booking</span>
+                  {user?.name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'U'}
                 </button>
-              )}
+
+                {/* Dropdown Menu */}
+                {showProfileMenu && (
+                  <>
+                    {/* Backdrop */}
+                    <div 
+                      className="fixed inset-0 z-40" 
+                      onClick={() => setShowProfileMenu(false)}
+                    />
+                    
+                    {/* Menu */}
+                    <div className="absolute right-0 top-full mt-2 w-56 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-lg z-50 overflow-hidden">
+                      {/* User Info Header */}
+                      <div className="px-4 py-3 border-b border-[var(--border)] bg-[var(--card-subtle)]">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--gold)] to-[#AA771C] flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+                            {user?.name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'U'}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-sm font-semibold text-[var(--text)] truncate">{user?.name}</div>
+                            <div className="text-[10px] text-[var(--text-muted)] truncate">{currentRole}</div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Menu Items */}
+                      <div className="py-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveTab('Settings');
+                            setSettingsTab('profile');
+                            setShowProfileMenu(false);
+                          }}
+                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-[var(--text)] hover:bg-[var(--card-subtle)] transition-colors"
+                        >
+                          <UserCog className="w-4 h-4 text-[var(--text-muted)]" />
+                          <span>My Profile</span>
+                        </button>
+
+                        <div className="my-1 border-t border-[var(--border)]" />
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowProfileMenu(false);
+                            logout();
+                          }}
+                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors"
+                        >
+                          <LogOut className="w-4 h-4" />
+                          <span>Logout</span>
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -1399,15 +1461,30 @@ function StudioDashboard() {
                 </p>
               </div>
 
-              <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
-                  type="text"
-                  placeholder={t('admin.table.searchPlaceholder')}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-xs text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
-                />
+              <div className="flex items-center gap-3">
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    type="text"
+                    placeholder={t('admin.table.searchPlaceholder')}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-xs text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
+                  />
+                </div>
+
+                {/* New Booking Button */}
+                {user?.role !== 'Staff' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowBookingForm(true)}
+                    title="Register a booking for a walk-in or phone client"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>New Booking</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1599,26 +1676,67 @@ function StudioDashboard() {
           />
         )}
 
-        {/* ==================== 8. SETTINGS VIEW (Admin Only) ==================== */}
+        {/* ==================== 8. SETTINGS VIEW (All Users) ==================== */}
         {activeTab === 'Settings' && (
-          <div className="space-y-6 max-w-4xl mx-auto">
-            <div className="pb-6 border-b border-[var(--border)]">
-              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
-                Studio & System Settings
-              </h1>
-              <p className="text-xs text-[var(--text-muted)] mt-1">
-                Manage booking days, the studio's phone numbers, deposit accounts and notifications.
-              </p>
+          <div className="space-y-6">
+            {/* Top Tab Navigation */}
+            <div className="border-b border-[var(--border)]">
+              <div className="flex gap-1" role="tablist" aria-label="Settings sections">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={settingsTab === 'profile'}
+                  onClick={() => setSettingsTab('profile')}
+                  className={`px-4 py-3 font-semibold text-sm relative ${
+                    settingsTab === 'profile'
+                      ? 'text-[var(--gold-text)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  My Profile
+                  {settingsTab === 'profile' && (
+                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--gold)]" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={settingsTab === 'system'}
+                  onClick={() => setSettingsTab('system')}
+                  className={`px-4 py-3 font-semibold text-sm relative ${
+                    settingsTab === 'system'
+                      ? 'text-[var(--gold-text)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  System Settings
+                  {settingsTab === 'system' && (
+                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--gold)]" />
+                  )}
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-6">
-              {/* Booking days: daily limit and closed days (customer calendar reads them) */}
-              <ScheduleSettings
-                canEditLimit={user?.role === 'Studio Owner'}
-                canCloseDays={user?.role === 'Studio Owner' || user?.role === 'Receptionist'}
+            {/* My Profile Tab */}
+            {settingsTab === 'profile' && user && (
+              <MyProfileSettings
+                user={{
+                  name: user.name,
+                  username: user.username,
+                  role: user.role,
+                  employeeRoleLabel: user.employeeRoleLabel,
+                  employeeCode: user.employeeCode,
+                  phone: user.phone,
+                  email: user.email
+                }}
+                currentRole={currentRole}
               />
+            )}
 
-              {/* Phone numbers & deposit accounts (owner edits; the public site reads them) */}
+            {/* System Settings Tab */}
+            {settingsTab === 'system' && (
+              <div className="space-y-6">
+              {/* Phone numbers (owner edits; the public site reads them) */}
               <StudioContactSettings canEdit={user?.role === 'Studio Owner'} />
 
               {/* What receptionists may do with customer money */}
@@ -1762,7 +1880,8 @@ function StudioDashboard() {
                   <span>{checkingUpdate ? 'Checking...' : 'Check for updates'}</span>
                 </button>
               </div>
-            </div>
+              </div>
+            )}
           </div>
         )}
         

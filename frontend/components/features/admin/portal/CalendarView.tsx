@@ -4,6 +4,8 @@ import type { Booking } from '@/lib/storage';
 import { PERIOD_SHORT } from '@/lib/portal';
 import { cardClass, plainButton } from '../employees/ui';
 import { EmptyState, PageHeader } from './parts';
+import ScheduleSettings from '../ScheduleSettings';
+import { useAdminAuth } from '@/lib/admin-auth-context';
 
 type Mode = 'day' | 'week' | 'month';
 
@@ -22,8 +24,12 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const startOfWeek = (d: Date) => addDays(d, -((d.getDay() + 6) % 7)); // Monday
 
+type CalendarTab = 'events' | 'booking-days';
+
 /** Calendar of bookings: daily, weekly and monthly, with status indicators. Opens a booking on click. */
 export default function CalendarView({ bookings, onOpenBooking }: { bookings: Booking[]; onOpenBooking: (b: Booking) => void }) {
+  const { user } = useAdminAuth();
+  const [calendarTab, setCalendarTab] = useState<CalendarTab>('events');
   const [mode, setMode] = useState<Mode>('month');
   const [cursor, setCursor] = useState(() => new Date());
   const [showClosed, setShowClosed] = useState(false);
@@ -158,7 +164,58 @@ export default function CalendarView({ bookings, onOpenBooking }: { bookings: Bo
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
-      <PageHeader title="Calendar" subtitle="Appointments by day, week and month" />
+      {/* Top Tab Navigation */}
+      <div className="border-b border-[var(--border)]">
+        <div className="flex gap-1" role="tablist" aria-label="Calendar sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={calendarTab === 'events'}
+            onClick={() => setCalendarTab('events')}
+            className={`px-4 py-3 font-semibold text-sm relative ${
+              calendarTab === 'events'
+                ? 'text-[var(--gold-text)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Calendar Events
+            {calendarTab === 'events' && (
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--gold)]" />
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={calendarTab === 'booking-days'}
+            onClick={() => setCalendarTab('booking-days')}
+            className={`px-4 py-3 font-semibold text-sm relative ${
+              calendarTab === 'booking-days'
+                ? 'text-[var(--gold-text)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Booking Days
+            {calendarTab === 'booking-days' && (
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--gold)]" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Booking Days Tab Content */}
+      {calendarTab === 'booking-days' && (
+        <div>
+          <ScheduleSettings
+            canEditLimit={user?.role === 'Studio Owner'}
+            canCloseDays={user?.role === 'Studio Owner' || user?.role === 'Receptionist'}
+          />
+        </div>
+      )}
+
+      {/* Calendar Events Tab Content */}
+      {calendarTab === 'events' && (
+        <>
+          <PageHeader title="Calendar" subtitle="Appointments by day, week and month" />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex gap-1 p-1 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]" role="tablist" aria-label="Calendar view">
@@ -201,6 +258,8 @@ export default function CalendarView({ bookings, onOpenBooking }: { bookings: Bo
           )}
         </aside>
       </div>
+        </>
+      )}
     </div>
   );
 }

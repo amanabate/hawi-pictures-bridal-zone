@@ -50,7 +50,7 @@ export default function CustomersView({ onNewBooking, onOpenBooking }: {
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5">
+    <div className="space-y-5">
       <PageHeader
         title="Customers"
         subtitle={meta ? `${meta.total} customer${meta.total === 1 ? '' : 's'}` : 'Brides, grooms and booking representatives'}

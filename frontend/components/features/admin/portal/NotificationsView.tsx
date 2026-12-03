@@ -76,7 +76,7 @@ export default function NotificationsView({ canAnnounce = false, onOpenBooking, 
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-5">
+    <div className="space-y-5">
       <PageHeader
         title="Notifications"
         subtitle={meta ? `${meta.unread} unread` : 'Assignments, booking changes, reminders and announcements'}

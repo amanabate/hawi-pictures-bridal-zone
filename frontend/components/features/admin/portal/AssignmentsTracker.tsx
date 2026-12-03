@@ -54,7 +54,7 @@ export default function AssignmentsTracker({ onOpenBooking }: { onOpenBooking: (
   const person = data?.employees.find((e) => e.employeeId === employeeId);
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5">
+    <div className="space-y-5">
       <PageHeader title="Assignments" subtitle="Camera men and makeup artists: assigned work, progress and completion" />
       <ErrorBox message={error} />
       {!data ? (

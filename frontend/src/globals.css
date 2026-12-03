@@ -117,10 +117,40 @@
   animation: cursorBlink 0.85s infinite cubic-bezier(0.4, 0, 0.6, 1);
 }
 
+/* Slow bounce animation for Install App button */
+@keyframes bounce-slow {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.animate-bounce-slow {
+  animation: bounce-slow 2s ease-in-out infinite;
+}
+
 /* Stock reports → Print / Save as PDF: only the report is printed. */
 @media print {
   body:has(.stock-report) * { visibility: hidden; }
   body:has(.stock-report) .stock-report,
   body:has(.stock-report) .stock-report * { visibility: visible; }
   body:has(.stock-report) .stock-report { position: absolute; inset: 0 auto auto 0; width: 100%; }
+}
+
+/* 3D Perspective for Coverflow Carousel */
+.perspective-1000 {
+  perspective: 1000px;
+  perspective-origin: center;
+}
+
+@layer utilities {
+  .preserve-3d {
+    transform-style: preserve-3d;
+  }
+  
+  .backface-hidden {
+    backface-visibility: hidden;
+  }
 }

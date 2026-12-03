@@ -41,12 +41,22 @@ export default function PWAInstallButton({ variant = 'footer', className = '' }:
           className ||
           (variant === 'footer'
             ? 'px-4 py-2 rounded-xl text-xs font-bold text-black bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-105 transition-all flex items-center gap-2 shadow-sm'
-            : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--gold)] hover:bg-[var(--card-subtle)] border border-[var(--gold)]/30 transition-all flex items-center gap-1.5')
+            : variant === 'navbar'
+            ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[var(--text)] bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] rounded-full transition-colors whitespace-nowrap'
+            : 'w-full px-4 py-3 rounded-xl text-base font-bold text-black bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-105 transition-all flex items-center justify-center gap-2 shadow-sm')
         }
         title="Install Hawi Progressive Web App"
       >
-        <Download className="w-3.5 h-3.5 shrink-0" />
-        <span>{buttonLabels[language] || buttonLabels.en}</span>
+        <Download className={
+          variant === 'navbar' 
+            ? 'w-3 h-3 md:w-3.5 md:h-3.5 shrink-0 text-[#141008] md:text-[var(--gold)]' 
+            : variant === 'compact' 
+            ? 'w-4 h-4 shrink-0' 
+            : 'w-3.5 h-3.5 shrink-0'
+        } />
+        <span className={variant === 'navbar' ? '' : ''}>
+          {variant === 'navbar' ? 'Install App' : variant === 'compact' ? 'Install App' : (buttonLabels[language] || buttonLabels.en)}
+        </span>
       </button>
 
       {/* iOS Safari / Manual Installation Modal */}

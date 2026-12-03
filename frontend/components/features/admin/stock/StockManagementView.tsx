@@ -52,7 +52,7 @@ export default function StockManagementView({ tab: controlledTab, onTabChange, f
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5">
+    <div className="space-y-5">
       {toast && (
         <div role="status" className="fixed top-5 right-5 z-[60] bg-[var(--surface)] text-[var(--text)] border-2 border-[var(--gold)] px-4 py-3 rounded-2xl shadow-2xl text-xs font-semibold max-w-sm">{toast}</div>
       )}

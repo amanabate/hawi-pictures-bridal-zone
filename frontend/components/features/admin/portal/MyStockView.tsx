@@ -37,7 +37,7 @@ export default function MyStockView() {
     }`;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
+    <div className="space-y-5">
       {/* Top Navigation Bar */}
       <div className={`${cardClass} overflow-hidden`}>
         <nav className="flex border-b border-[var(--border)]" role="tablist">

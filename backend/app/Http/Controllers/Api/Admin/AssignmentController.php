@@ -33,7 +33,7 @@ class AssignmentController extends Controller
         // Work on cancelled/rejected/expired bookings is not counted as pending or in progress.
         $live = BookingAssignment::query()->whereHas('booking', fn ($q) => $q->whereNotIn('status', ['cancelled', 'rejected', 'expired']));
         $filtered = (clone $live)
-            ->when($data['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
+            ->when($data['status'] ?? null, fn ($q, $s) => $q->where('booking_assignments.status', $s))
             ->when($data['employeeId'] ?? null, fn ($q, $id) => $q->where('employee_id', $id))
             ->when($data['role'] ?? null, fn ($q, $r) => $q->where('role', $r))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q

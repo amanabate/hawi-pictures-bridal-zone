@@ -117,7 +117,7 @@ export const BRAND_INFO: BrandInfo = {
     { title: 'Beauty', desc: 'Bridal salon, hair styling & glam makeup' },
     { title: 'Traditional', desc: 'Habesha cultural gowns & Melse attire' }
   ],
-  closingGreeting: 'Nagaan Duha !',
+  closingGreeting: 'Nagaan Kottaa !',
   phones: ['0988018016', '0914878007']
 };
 

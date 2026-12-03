@@ -215,12 +215,12 @@ export default function AboutSection() {
           </div>
 
           {/* Grid of studio photos */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 lg:gap-6">
             {STUDIO_PHOTOS.map((photo, idx) => (
               <div
                 key={photo.id}
                 onClick={() => handleOpenPhoto(idx)}
-                className="group relative rounded-2xl overflow-hidden bg-[var(--card-subtle)] border border-[var(--border)] shadow-sm hover:shadow-xl hover:border-[var(--gold)]/50 transition-all cursor-pointer aspect-[4/3]"
+                className="group relative rounded-xl sm:rounded-2xl overflow-hidden bg-[var(--card-subtle)] border border-[var(--border)] shadow-sm hover:shadow-xl hover:border-[var(--gold)]/50 transition-all cursor-pointer aspect-[4/3]"
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
@@ -239,16 +239,16 @@ export default function AboutSection() {
                 <div className="absolute inset-0 bg-gradient-to-t from-[#141008]/90 via-[#141008]/20 to-transparent opacity-80 group-hover:opacity-95 transition-opacity" />
 
                 {/* Maximize prompt icon */}
-                <div className="absolute top-3 right-3 w-8 h-8 rounded-full bg-[#141008]/70 backdrop-blur-md flex items-center justify-center text-[var(--gold)] opacity-0 group-hover:opacity-100 transition-opacity">
-                  <Maximize2 className="w-4 h-4" />
+                <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#141008]/70 backdrop-blur-md flex items-center justify-center text-[var(--gold)] opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </div>
 
                 {/* Content at bottom */}
-                <div className="absolute bottom-0 inset-x-0 p-4 text-left space-y-1">
-                  <h4 className="text-sm font-bold text-[#FAF8F5] leading-snug group-hover:text-[var(--gold)] transition-colors">
+                <div className="absolute bottom-0 inset-x-0 p-3 sm:p-4 text-left space-y-0.5 sm:space-y-1">
+                  <h4 className="text-xs sm:text-sm font-bold text-[#FAF8F5] leading-snug group-hover:text-[var(--gold)] transition-colors">
                     {photo.title}
                   </h4>
-                  <p className="text-xs text-[#D8CEBC] line-clamp-2">{photo.caption}</p>
+                  <p className="text-[11px] sm:text-xs text-[#D8CEBC] line-clamp-2">{photo.caption}</p>
                 </div>
               </div>
             ))}
@@ -284,19 +284,19 @@ export default function AboutSection() {
           </div>
 
           {/* 4 Cards with gold icons */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 lg:gap-6">
             {whyChooseUsFeatures.map((feature, idx) => {
               const IconComp = feature.icon;
               return (
                 <div
                   key={idx}
-                  className="group p-6 sm:p-7 rounded-3xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--gold)] hover:-translate-y-1 hover:shadow-xl hover:shadow-[var(--gold)]/5 transition-all flex flex-col justify-between space-y-4"
+                  className="group p-5 sm:p-6 lg:p-7 rounded-2xl sm:rounded-3xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--gold)] hover:-translate-y-1 hover:shadow-xl hover:shadow-[var(--gold)]/5 transition-all flex flex-col justify-between space-y-3 sm:space-y-4"
                 >
-                  <div className="space-y-4">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[var(--card-subtle)] to-[var(--surface)] border border-[var(--border)] group-hover:border-[var(--gold)]/40 flex items-center justify-center transition-colors">
-                      <IconComp className="w-6 h-6 text-[var(--gold)]" />
+                  <div className="space-y-3 sm:space-y-4">
+                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[var(--card-subtle)] to-[var(--surface)] border border-[var(--border)] group-hover:border-[var(--gold)]/40 flex items-center justify-center transition-colors">
+                      <IconComp className="w-5 h-5 sm:w-6 sm:h-6 text-[var(--gold)]" />
                     </div>
-                    <h4 className="font-serif text-lg font-bold text-[var(--text)] group-hover:text-[var(--gold)] transition-colors">
+                    <h4 className="font-serif text-base sm:text-lg font-bold text-[var(--text)] group-hover:text-[var(--gold)] transition-colors">
                       {feature.title}
                     </h4>
                     <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
@@ -318,41 +318,41 @@ export default function AboutSection() {
       {/* =========================================================================
           SECTION 4: CALL TO ACTION BANNER
           ========================================================================= */}
-      <section className="py-16 sm:py-20 bg-gradient-to-b from-[var(--surface)] to-[var(--bg)] border-b border-[var(--border)] transition-colors duration-200">
+      <section className="py-12 sm:py-16 md:py-20 bg-gradient-to-b from-[var(--surface)] to-[var(--bg)] border-b border-[var(--border)] transition-colors duration-200">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="rounded-3xl p-8 sm:p-12 lg:p-14 bg-gradient-to-br from-[#1C160C] via-[#141008] to-[#0D0A05] text-[#FAF8F5] border-2 border-[var(--gold)]/40 shadow-2xl text-center space-y-6 relative overflow-hidden">
+          <div className="rounded-2xl sm:rounded-3xl p-6 sm:p-8 md:p-12 lg:p-14 bg-gradient-to-br from-[#1C160C] via-[#141008] to-[#0D0A05] text-[#FAF8F5] border-2 border-[var(--gold)]/40 shadow-2xl text-center space-y-5 sm:space-y-6 relative overflow-hidden">
             {/* Background luxury glow element */}
             <div className="absolute -top-24 -left-24 w-72 h-72 bg-[var(--gold)]/10 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-24 -right-24 w-72 h-72 bg-[var(--gold)]/10 rounded-full blur-3xl pointer-events-none" />
 
-            <div className="relative z-10 max-w-2xl mx-auto space-y-4">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--gold)]/10 border border-[var(--gold)]/30 text-xs font-bold uppercase tracking-wider text-[var(--gold)]">
+            <div className="relative z-10 max-w-2xl mx-auto space-y-3 sm:space-y-4">
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 sm:px-3 sm:py-1 rounded-full bg-[var(--gold)]/10 border border-[var(--gold)]/30 text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[var(--gold)]">
                 <span>{t('cta.locationTag')}</span>
               </div>
 
-              <h3 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#FAF8F5]">
+              <h3 className="font-serif text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight text-[#FAF8F5]">
                 {t('cta.title')}
               </h3>
 
-              <p className="text-sm sm:text-base text-[#D4C8B8] leading-relaxed">
+              <p className="text-xs sm:text-sm md:text-base text-[#D4C8B8] leading-relaxed">
                 {t('cta.subtitle')}
               </p>
 
               {/* Action Buttons: "Book Now" and "View Packages" */}
-              <div className="pt-4 flex flex-wrap items-center justify-center gap-4">
+              <div className="pt-3 sm:pt-4 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
                 <Link
                   to="/booking"
-                  className="inline-flex items-center gap-2 px-7 py-3 rounded-full text-sm font-bold bg-gradient-to-r from-[var(--gold)] via-[#FCD535] to-[var(--gold-dark)] text-[#141008] hover:brightness-110 shadow-lg hover:shadow-xl transition-all"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 sm:px-7 sm:py-3 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-[var(--gold)] via-[#FCD535] to-[var(--gold-dark)] text-[#141008] hover:brightness-110 shadow-lg hover:shadow-xl transition-all"
                 >
-                  <Calendar className="w-4 h-4 text-[#141008]" />
+                  <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#141008]" />
                   <span>{t('cta.bookNow')}</span>
                 </Link>
 
                 <Link
                   to="/packages"
-                  className="inline-flex items-center gap-2 px-7 py-3 rounded-full text-sm font-bold bg-white/10 hover:bg-white/20 text-[#FAF8F5] border border-white/20 hover:border-[var(--gold)] backdrop-blur-sm transition-all"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 sm:px-7 sm:py-3 rounded-full text-xs sm:text-sm font-bold bg-white/10 hover:bg-white/20 text-[#FAF8F5] border border-white/20 hover:border-[var(--gold)] backdrop-blur-sm transition-all"
                 >
-                  <Layers className="w-4 h-4 text-[var(--gold)]" />
+                  <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[var(--gold)]" />
                   <span>{t('cta.viewPackages')}</span>
                 </Link>
               </div>
@@ -387,56 +387,56 @@ export default function AboutSection() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
             {/* Call Us Cards: the two studio lines (tap to call) */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="lg:col-span-5 space-y-3 sm:space-y-4">
+              <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
                 {t('contact.callUs')} ({t('contact.callUsNote')}):
               </div>
 
               <div className="space-y-3">
                 <a
                   href={`tel:${contactPhones[0].raw}`}
-                  className="flex items-center justify-between p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--gold)] hover:shadow-md transition-all group"
+                  className="flex items-center justify-between p-3.5 sm:p-4 md:p-5 rounded-xl sm:rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--gold)] hover:shadow-md transition-all group"
                   title="Tap to call Photography Studio"
                 >
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-11 h-11 rounded-full bg-[var(--card-subtle)] group-hover:bg-[var(--gold)]/10 text-[var(--gold)] flex items-center justify-center transition-colors">
-                      <Phone className="w-5 h-5 text-[var(--gold)]" />
+                  <div className="flex items-center gap-2.5 sm:gap-3.5">
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[var(--card-subtle)] group-hover:bg-[var(--gold)]/10 text-[var(--gold)] flex items-center justify-center transition-colors">
+                      <Phone className="w-4 h-4 sm:w-5 sm:h-5 text-[var(--gold)]" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-[var(--gold)] uppercase tracking-wider">
+                      <div className="text-[10px] sm:text-xs font-bold text-[var(--gold)] uppercase tracking-wider">
                         {t('contact.mainPhotoLabel')}
                       </div>
-                      <div className="font-mono text-lg font-bold text-[var(--text)] tabular-nums">
+                      <div className="font-mono text-base sm:text-lg font-bold text-[var(--text)] tabular-nums">
                         {contactPhones[0].display}
                       </div>
                     </div>
                   </div>
-                  <span className="text-xs font-bold text-[var(--gold)] bg-[var(--card-subtle)] px-3 py-1.5 rounded-full group-hover:bg-[var(--gold)] group-hover:text-[#141008] transition-colors">
+                  <span className="text-[10px] sm:text-xs font-bold text-[var(--gold)] bg-[var(--card-subtle)] px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full group-hover:bg-[var(--gold)] group-hover:text-[#141008] transition-colors">
                     {t('contact.tapToCall')}
                   </span>
                 </a>
 
                 <a
                   href={`tel:${contactPhones[1].raw}`}
-                  className="flex items-center justify-between p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--gold)] hover:shadow-md transition-all group"
+                  className="flex items-center justify-between p-3.5 sm:p-4 md:p-5 rounded-xl sm:rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--gold)] hover:shadow-md transition-all group"
                   title="Tap to call Bridal Salon & Gowns"
                 >
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-11 h-11 rounded-full bg-[var(--card-subtle)] group-hover:bg-[var(--gold)]/10 text-[var(--gold)] flex items-center justify-center transition-colors">
-                      <Crown className="w-5 h-5 text-[var(--gold)]" />
+                  <div className="flex items-center gap-2.5 sm:gap-3.5">
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[var(--card-subtle)] group-hover:bg-[var(--gold)]/10 text-[var(--gold)] flex items-center justify-center transition-colors">
+                      <Crown className="w-4 h-4 sm:w-5 sm:h-5 text-[var(--gold)]" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-[var(--gold)] uppercase tracking-wider">
+                      <div className="text-[10px] sm:text-xs font-bold text-[var(--gold)] uppercase tracking-wider">
                         {t('contact.bridalSalonLabel')}
                       </div>
-                      <div className="font-mono text-lg font-bold text-[var(--text)] tabular-nums">
+                      <div className="font-mono text-base sm:text-lg font-bold text-[var(--text)] tabular-nums">
                         {contactPhones[1].display}
                       </div>
                     </div>
                   </div>
-                  <span className="text-xs font-bold text-[var(--gold)] bg-[var(--card-subtle)] px-3 py-1.5 rounded-full group-hover:bg-[var(--gold)] group-hover:text-[#141008] transition-colors">
+                  <span className="text-[10px] sm:text-xs font-bold text-[var(--gold)] bg-[var(--card-subtle)] px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full group-hover:bg-[var(--gold)] group-hover:text-[#141008] transition-colors">
                     {t('contact.tapToCall')}
                   </span>
                 </a>

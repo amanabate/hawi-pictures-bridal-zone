@@ -2,9 +2,10 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { useLocation } from 'react-router';
-import { Phone, Calendar, Menu, X, Heart, ChevronDown, LogIn, LayoutDashboard } from 'lucide-react';
+import { Phone, Calendar, Menu, X, Heart, ChevronDown, LogIn, LayoutDashboard, Download } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
+import PWAInstallButton from '@/components/pwa/PWAInstallButton';
 import { useLanguage } from '@/lib/language-context';
 import { useAdminAuth } from '@/lib/admin-auth-context';
 import { useContactPhones } from '@/lib/studio-contact';
@@ -18,55 +19,11 @@ export default function Navbar() {
   const adminLabel = isAuthenticated ? t('nav.admin') : t('nav.login');
   const AdminIcon = isAuthenticated ? LayoutDashboard : LogIn;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showCallDropdown, setShowCallDropdown] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const callButtonRef = useRef<HTMLButtonElement>(null);
-  const callDropdownRef = useRef<HTMLDivElement>(null);
-  const [callDropdownPosition, setCallDropdownPosition] = useState({ top: 0, right: 0 });
 
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  // Update call dropdown position when opened
-  useEffect(() => {
-    if (showCallDropdown && callButtonRef.current) {
-      const rect = callButtonRef.current.getBoundingClientRect();
-      setCallDropdownPosition({
-        top: rect.bottom + 8,
-        right: window.innerWidth - rect.right,
-      });
-    }
-  }, [showCallDropdown]);
-
-  // Close call dropdown when clicking outside or pressing Escape
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        callDropdownRef.current &&
-        !callDropdownRef.current.contains(event.target as Node) &&
-        callButtonRef.current &&
-        !callButtonRef.current.contains(event.target as Node)
-      ) {
-        setShowCallDropdown(false);
-      }
-    }
-
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setShowCallDropdown(false);
-      }
-    }
-
-    if (showCallDropdown) {
-      document.addEventListener('mousedown', handleClickOutside);
-      document.addEventListener('keydown', handleEscape);
-      return () => {
-        document.removeEventListener('mousedown', handleClickOutside);
-        document.removeEventListener('keydown', handleEscape);
-      };
-    }
-  }, [showCallDropdown]);
 
   // Desktop nav shows as many links as fit; the rest go under "More".
   // Label widths differ a lot between languages (Afaan Oromoo labels are longest).
@@ -276,7 +233,7 @@ export default function Navbar() {
             )}
           </nav>
 
-          {/* Zone 3: Actions (Desktop/Tablet - Language Switcher + ThemeToggle + Quick Call + Primary CTA) */}
+          {/* Zone 3: Actions (Desktop/Tablet - Language Switcher + ThemeToggle + Install App) */}
           <div className="hidden md:flex items-center gap-1 flex-shrink-0">
             {/* Language Switcher Pill */}
             <LanguageSwitcher />
@@ -294,87 +251,24 @@ export default function Navbar() {
               <span className="hidden lg:inline">{adminLabel}</span>
             </Link>
 
-            {/* Quick Call Pill - Only show on large screens */}
-            <button
-              ref={callButtonRef}
-              type="button"
-              onClick={() => setShowCallDropdown(!showCallDropdown)}
-              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[var(--text)] bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] rounded-full transition-colors whitespace-nowrap"
-            >
-              <Phone className="w-3.5 h-3.5 text-[var(--gold)]" />
-              <span className="hidden 2xl:inline">{t('common.callUs')}</span>
-            </button>
-
-            {mounted && typeof document !== 'undefined' && showCallDropdown && createPortal(
-              <div
-                ref={callDropdownRef}
-                style={{
-                  position: 'fixed',
-                  top: `${callDropdownPosition.top}px`,
-                  right: `${callDropdownPosition.right}px`,
-                  zIndex: 9999,
-                }}
-                className="w-64 bg-[var(--surface)] rounded-xl shadow-xl border border-[var(--border)] p-3 animate-in fade-in slide-in-from-top-2 duration-200"
-              >
-                <div className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2 px-2">
-                  {t('nav.directStudioLines')}
-                </div>
-                <a
-                  href={`tel:${contactPhones[0].raw}`}
-                  className="flex items-center justify-between p-2 rounded-lg hover:bg-[var(--card-subtle)] transition-colors group"
-                  onClick={() => setShowCallDropdown(false)}
-                >
-                  <div>
-                    <div className="text-xs font-semibold text-[var(--text)] group-hover:text-[var(--gold)]">
-                      {t('nav.callStudio')}
-                    </div>
-                    <div className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
-                      {contactPhones[0].display}
-                    </div>
-                  </div>
-                  <Phone className="w-4 h-4 text-[var(--gold)]" />
-                </a>
-                <a
-                  href={`tel:${contactPhones[1].raw}`}
-                  className="flex items-center justify-between p-2 rounded-lg hover:bg-[var(--card-subtle)] transition-colors group"
-                  onClick={() => setShowCallDropdown(false)}
-                >
-                  <div>
-                    <div className="text-xs font-semibold text-[var(--text)] group-hover:text-[var(--gold)]">
-                      {t('nav.callSalon')}
-                    </div>
-                    <div className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
-                      {contactPhones[1].display}
-                    </div>
-                  </div>
-                  <Phone className="w-4 h-4 text-[var(--gold)]" />
-                </a>
-              </div>,
-              document.body
-            )}
-
-            {/* Book Now Primary CTA */}
-            <Link
-              to="/booking"
-              className="inline-flex items-center gap-1 lg:gap-1.5 px-2.5 lg:px-3 py-1.5 text-[11px] lg:text-xs font-bold text-[#141008] bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-110 shadow-sm rounded-full transition-all hover:shadow-md whitespace-nowrap max-w-[120px] lg:max-w-none"
-              title={t('nav.bookNowNav')}
-            >
-              <Calendar className="w-3 h-3 lg:w-3.5 lg:h-3.5 flex-shrink-0 text-[#141008]" />
-              <span className="truncate">{t('nav.bookShort') || 'Book'}</span>
-            </Link>
+            {/* Install App Button */}
+            <PWAInstallButton variant="navbar" />
           </div>
 
-          {/* Mobile Header Right (LanguageSwitcher + ThemeToggle + Book Now + Hamburger) */}
+          {/* Mobile Header Right (Install App + LanguageSwitcher + ThemeToggle + Hamburger) */}
           <div className="flex md:hidden items-center gap-1 flex-shrink-0">
+            <div className="relative">
+              {/* Animated Glow Effect */}
+              <div className="absolute -inset-0.5 bg-gradient-to-r from-[var(--gold)] via-[var(--gold-dark)] to-[var(--gold)] rounded-lg opacity-40 blur-sm animate-pulse" />
+              
+              {/* Install App Button with Animation */}
+              <PWAInstallButton 
+                variant="navbar" 
+                className="relative inline-flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-bold text-[#141008] bg-gradient-to-r from-[var(--gold)] via-[#FCD535] to-[var(--gold-dark)] rounded-lg shadow-md hover:brightness-110 transition-all animate-bounce-slow whitespace-nowrap" 
+              />
+            </div>
             <LanguageSwitcher compact />
             <ThemeToggle />
-            <Link
-              to="/booking"
-              className="inline-flex items-center px-2 py-1 text-[10px] font-bold text-[#141008] bg-[var(--gold)] rounded-full whitespace-nowrap"
-            >
-              <Calendar className="w-3 h-3 mr-1" />
-              {t('nav.bookShort') || 'Book'}
-            </Link>
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -422,6 +316,36 @@ export default function Navbar() {
               >
                 <AdminIcon className="w-4 h-4 text-[var(--gold)]" />
                 {adminLabel}
+              </Link>
+            </div>
+
+            {/* Install App - Prominent with Animation */}
+            <div className="pt-2 border-t border-[var(--border)]">
+              <div className="relative">
+                {/* Animated Glow Effect */}
+                <div className="absolute -inset-1 bg-gradient-to-r from-[var(--gold)] via-[var(--gold-dark)] to-[var(--gold)] rounded-xl opacity-30 blur animate-pulse" />
+                
+                {/* Install App Button */}
+                <PWAInstallButton 
+                  variant="compact" 
+                  className="relative w-full justify-center px-4 py-3.5 rounded-xl text-base font-bold text-[#141008] bg-gradient-to-r from-[var(--gold)] via-[#FCD535] to-[var(--gold-dark)] hover:brightness-110 shadow-lg transition-all flex items-center gap-2 animate-bounce-slow" 
+                />
+              </div>
+              
+              <p className="text-[10px] text-center text-[var(--text-muted)] mt-2 px-2">
+                {language === 'om' ? 'App Hawi akka bilbila kee irratti fe\'adhuu dandeessu' : language === 'am' ? 'የሃዊ መተግበሪያን በስልክዎ ላይ ይጫኑ' : 'Install Hawi app on your phone for faster access'}
+              </p>
+            </div>
+
+            <div className="pt-3 border-t border-[var(--border)]">
+              {/* Book Now - Prominent in Mobile Menu */}
+              <Link
+                to="/booking"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-base font-bold text-[#141008] bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-110 shadow-md transition-all"
+              >
+                <Calendar className="w-4 h-4 text-[#141008]" />
+                {t('nav.booking')}
               </Link>
             </div>
 
