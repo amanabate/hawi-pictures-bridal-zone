@@ -37,7 +37,7 @@ class AppointmentReminders
         foreach ($bookings as $b) {
             $sent += $this->notifier->send(
                 $this->notifier->assignedUsers($b), 'appointment_reminder', 'Reminder: appointment tomorrow',
-                sprintf('%s · %s%s.', StudioNotifier::bookingLine($b), $b->time_of_day ?: str_replace('_', ' ', $b->period), $b->venue ? ' · '.$b->venue : ''),
+                sprintf('%s · %s.', StudioNotifier::bookingLine($b), $b->time_of_day ?: str_replace('_', ' ', $b->period)),
                 StudioNotifier::bookingExtra($b)
             );
         }

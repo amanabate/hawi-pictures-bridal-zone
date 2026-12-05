@@ -600,7 +600,6 @@ function StudioDashboard() {
         b.phone.toLowerCase().includes(q) ||
         b.bookingCode.toLowerCase().includes(q) ||
         b.packageName.toLowerCase().includes(q) ||
-        b.venue.toLowerCase().includes(q) ||
         (b.telegramUsername && b.telegramUsername.toLowerCase().includes(q));
 
       return matchesStatus && matchesSearch;
@@ -1537,7 +1536,6 @@ function StudioDashboard() {
                       <div className="text-xs text-[var(--text-muted)] space-y-1">
                         <div><strong className="text-[var(--text)]">Package:</strong> {b.packageName} ({b.packagePrice})</div>
                         <div><strong className="text-[var(--text)]">Event Date:</strong> {b.eventDate} · {b.timeOfDay}</div>
-                        <div><strong className="text-[var(--text)]">Venue:</strong> {b.venue || '—'}</div>
                         <div className="flex items-center gap-2">
                           <strong className="text-[var(--text)]">Telegram:</strong>
                           {b.telegramUsername ? (
@@ -2243,7 +2241,6 @@ function StudioDashboard() {
                 </div>
                 <div><strong className="text-[var(--text)]">Event Date:</strong> {selectedBooking.eventDate}</div>
                 <div><strong className="text-[var(--text)]">Time:</strong> {selectedBooking.timeOfDay}</div>
-                <div><strong className="text-[var(--text)]">Venue:</strong> {selectedBooking.venue || '—'}</div>
                 <div className="flex items-center gap-1.5 pt-1">
                   <strong className="text-[var(--text)]">Phone:</strong>
                   <a href={`tel:${selectedBooking.phone}`} className="text-[var(--gold-text)] font-mono font-bold hover:underline">

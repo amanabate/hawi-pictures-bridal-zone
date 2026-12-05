@@ -1030,7 +1030,7 @@ export default function PackagesManager({ onShowToast }: PackagesManagerProps) {
                   <div className="flex gap-2">
                     <input
                       type="text"
-                      placeholder="e.g. 4K Drone footage of venue and ceremony..."
+                      placeholder="e.g. 4K Drone footage of ceremony and outdoor portraits..."
                       value={newFeatureText}
                       onChange={(e) => setNewFeatureText(e.target.value)}
                       onKeyDown={(e) => {

@@ -89,7 +89,6 @@ export default function EmployeeDashboard({ onNavigate, onOpenNotification, refr
                           <span className="block text-sm font-semibold text-[var(--text)]">{a.booking.customerName}</span>
                           <span className="block text-[11px] text-[var(--text-muted)]">
                             <Calendar className="inline w-3 h-3 mr-1" />{eventDateLabel(a.booking.eventDate)} · {PERIOD_SHORT[a.booking.period]}
-                            {a.booking.venue ? <><MapPin className="inline w-3 h-3 mx-1" />{a.booking.venue}</> : null}
                           </span>
                         </span>
                         <AssignmentPill status={a.status} />

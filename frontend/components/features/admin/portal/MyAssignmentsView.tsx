@@ -91,7 +91,6 @@ export default function MyAssignmentsView({ title, focusId, onChanged }: { title
               </div>
               <div className="text-xs text-[var(--text-muted)] space-y-1">
                 <div className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5" /> {eventDateLabel(a.booking.eventDate)} · {a.booking.timeOfDay || PERIOD_SHORT[a.booking.period]}</div>
-                {(a.booking.venue || a.booking.city) && <div className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5" /> {[a.booking.venue, a.booking.city].filter(Boolean).join(', ')}</div>}
                 <div className="truncate">{a.booking.packageName}</div>
               </div>
               {a.booking.status !== 'confirmed' && <BookingStatusPill status={a.booking.status} />}
@@ -136,7 +135,6 @@ function AssignmentDetail({ a, onClose, onUpdated }: { a: MyAssignment; onClose:
 
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
         <Info label="Date and time"><Calendar className="w-3.5 h-3.5" /> {eventDateLabel(b.eventDate)} · {b.timeOfDay || PERIOD_SHORT[b.period]}</Info>
-        <Info label="Location"><MapPin className="w-3.5 h-3.5" /> {[b.venue, b.city].filter(Boolean).join(', ') || '—'}</Info>
         <Info label="Phone">
           <Phone className="w-3.5 h-3.5" />
           <a href={`tel:${b.phone}`} className="font-mono text-[var(--gold-text)] hover:underline">{b.phone}</a>

@@ -312,7 +312,7 @@ export default function AdminBookingForm({ onClose, onCreated, initialCustomer }
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div>
               <label className={labelClass} htmlFor="ab-notes">Notes (optional)</label>
-              <textarea id="ab-notes" rows={3} className={`${inputClass} resize-y`} value={notes} maxLength={5000} onChange={(e) => setNotes(e.target.value)} placeholder="Venue, special requests…" />
+              <textarea id="ab-notes" rows={3} className={`${inputClass} resize-y`} value={notes} maxLength={5000} onChange={(e) => setNotes(e.target.value)} placeholder="Special requests or requirements…" />
             </div>
             <div>
               <span className={labelClass}>Assign camera men / makeup artists (optional)</span>

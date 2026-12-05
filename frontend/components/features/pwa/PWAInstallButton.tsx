@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Download, X, Share2, PlusSquare } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Download, X, Share2, PlusSquare, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { usePWA } from '@/lib/use-pwa';
 import { useLanguage } from '@/lib/language-context';
 
@@ -8,10 +8,15 @@ interface PWAInstallButtonProps {
   className?: string;
 }
 
+type InstallStatus = 'idle' | 'downloading' | 'installing' | 'success' | 'failed' | 'cancelled';
+
 export default function PWAInstallButton({ variant = 'footer', className = '' }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, installApp } = usePWA();
   const { language } = useLanguage();
   const [showIOSModal, setShowIOSModal] = useState(false);
+  const [installStatus, setInstallStatus] = useState<InstallStatus>('idle');
+  const [progress, setProgress] = useState(0);
+  const [isProcessing, setIsProcessing] = useState(false);
 
   // Requirement: Hide footer install button when app is already installed (display-mode: standalone)
   if (isInstalled) {
@@ -24,11 +29,206 @@ export default function PWAInstallButton({ variant = 'footer', className = '' }:
     am: 'የሃዊ መተግበሪያን ጫን'
   };
 
+  const statusLabels = {
+    downloading: {
+      en: 'Downloading...',
+      om: 'Buufaa jira...',
+      am: 'በማውረድ ላይ...'
+    },
+    installing: {
+      en: 'Installing...',
+      om: 'Fe\'aa jira...',
+      am: 'በመጫን ላይ...'
+    },
+    success: {
+      en: 'App Installed Successfully',
+      om: 'App Milkaa\'inaan Fe\'ame',
+      am: 'መተግበሪያ በተሳካ ሁኔታ ተጭኗል'
+    },
+    failed: {
+      en: 'Installation Failed',
+      om: 'Fe\'iinsi Hin Milkoofne',
+      am: 'መጫን አልተሳካም'
+    },
+    cancelled: {
+      en: 'Installation Cancelled',
+      om: 'Fe\'iinsa Haqame',
+      am: 'መጫን ተሰርዟል'
+    }
+  };
+
+  // Reset status after success/failure
+  useEffect(() => {
+    if (installStatus === 'success' || installStatus === 'failed' || installStatus === 'cancelled') {
+      const timer = setTimeout(() => {
+        setInstallStatus('idle');
+        setProgress(0);
+        setIsProcessing(false);
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [installStatus]);
+
   const handleInstallClick = async () => {
+    // Prevent multiple simultaneous installations
+    if (isProcessing) return;
+
     if (isInstallable) {
-      await installApp();
+      setIsProcessing(true);
+      setInstallStatus('downloading');
+      setProgress(0);
+
+      // Simulate download progress (since browser doesn't provide real progress)
+      const downloadInterval = setInterval(() => {
+        setProgress((prev) => {
+          if (prev >= 90) {
+            clearInterval(downloadInterval);
+            return 90;
+          }
+          return prev + 10;
+        });
+      }, 100);
+
+      try {
+        // Transition to installing after download simulation
+        setTimeout(() => {
+          clearInterval(downloadInterval);
+          setInstallStatus('installing');
+          setProgress(95);
+        }, 1000);
+
+        // Trigger the actual install prompt
+        const installed = await installApp();
+
+        clearInterval(downloadInterval);
+
+        if (installed) {
+          setProgress(100);
+          setInstallStatus('success');
+        } else {
+          // User dismissed the prompt
+          setInstallStatus('cancelled');
+        }
+      } catch (err) {
+        clearInterval(downloadInterval);
+        setInstallStatus('failed');
+        console.error('[PWA Install]', err);
+      }
     } else {
+      // iOS or other devices without beforeinstallprompt
       setShowIOSModal(true);
+    }
+  };
+
+  // Get button content based on status
+  const getButtonContent = () => {
+    const baseIconClass = variant === 'navbar' 
+      ? 'w-3 h-3 md:w-3.5 md:h-3.5 shrink-0' 
+      : variant === 'compact' 
+      ? 'w-4 h-4 shrink-0' 
+      : 'w-3.5 h-3.5 shrink-0';
+
+    const baseTextClass = variant === 'navbar' ? '' : '';
+
+    switch (installStatus) {
+      case 'downloading':
+        return (
+          <>
+            <div className="relative">
+              <Loader2 className={`${baseIconClass} animate-spin text-[var(--gold)]`} />
+              {progress > 0 && (
+                <svg className="absolute inset-0" viewBox="0 0 24 24">
+                  <circle
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeDasharray={`${progress * 0.628} 62.8`}
+                    strokeLinecap="round"
+                    className="text-[var(--gold)] transition-all duration-300"
+                    transform="rotate(-90 12 12)"
+                  />
+                </svg>
+              )}
+            </div>
+            <span className={baseTextClass}>
+              {statusLabels.downloading[language] || statusLabels.downloading.en}
+              {progress > 0 && progress < 90 && ` ${Math.round(progress)}%`}
+            </span>
+          </>
+        );
+
+      case 'installing':
+        return (
+          <>
+            <div className="relative">
+              <Loader2 className={`${baseIconClass} animate-spin text-[var(--gold)]`} />
+              <svg className="absolute inset-0" viewBox="0 0 24 24">
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeDasharray="56.5 62.8"
+                  strokeLinecap="round"
+                  className="text-[var(--gold)] transition-all duration-300"
+                  transform="rotate(-90 12 12)"
+                />
+              </svg>
+            </div>
+            <span className={baseTextClass}>
+              {statusLabels.installing[language] || statusLabels.installing.en}
+            </span>
+          </>
+        );
+
+      case 'success':
+        return (
+          <>
+            <CheckCircle2 className={`${baseIconClass} text-emerald-500 animate-in zoom-in duration-300`} />
+            <span className={baseTextClass}>
+              {statusLabels.success[language] || statusLabels.success.en}
+            </span>
+          </>
+        );
+
+      case 'failed':
+        return (
+          <>
+            <XCircle className={`${baseIconClass} text-red-500 animate-in zoom-in duration-300`} />
+            <span className={baseTextClass}>
+              {statusLabels.failed[language] || statusLabels.failed.en}
+            </span>
+          </>
+        );
+
+      case 'cancelled':
+        return (
+          <>
+            <XCircle className={`${baseIconClass} text-orange-500 animate-in zoom-in duration-300`} />
+            <span className={baseTextClass}>
+              {statusLabels.cancelled[language] || statusLabels.cancelled.en}
+            </span>
+          </>
+        );
+
+      default:
+        return (
+          <>
+            <Download className={
+              variant === 'navbar' 
+                ? 'w-3 h-3 md:w-3.5 md:h-3.5 shrink-0 text-[#141008] md:text-[var(--gold)]' 
+                : baseIconClass
+            } />
+            <span className={baseTextClass}>
+              {variant === 'navbar' ? 'Install App' : variant === 'compact' ? 'Install App' : (buttonLabels[language] || buttonLabels.en)}
+            </span>
+          </>
+        );
     }
   };
 
@@ -37,26 +237,18 @@ export default function PWAInstallButton({ variant = 'footer', className = '' }:
       <button
         type="button"
         onClick={handleInstallClick}
+        disabled={isProcessing}
         className={
           className ||
           (variant === 'footer'
-            ? 'px-4 py-2 rounded-xl text-xs font-bold text-black bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-105 transition-all flex items-center gap-2 shadow-sm'
+            ? `px-4 py-2 rounded-xl text-xs font-bold text-black bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-105 transition-all flex items-center gap-2 shadow-sm ${isProcessing ? 'opacity-90 cursor-not-allowed' : ''}`
             : variant === 'navbar'
-            ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[var(--text)] bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] rounded-full transition-colors whitespace-nowrap'
-            : 'w-full px-4 py-3 rounded-xl text-base font-bold text-black bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-105 transition-all flex items-center justify-center gap-2 shadow-sm')
+            ? `inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[var(--text)] bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] rounded-full transition-colors whitespace-nowrap ${isProcessing ? 'opacity-90 cursor-not-allowed' : ''}`
+            : `w-full px-4 py-3 rounded-xl text-base font-bold text-black bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] hover:brightness-105 transition-all flex items-center justify-center gap-2 shadow-sm ${isProcessing ? 'opacity-90 cursor-not-allowed' : ''}`)
         }
         title="Install Hawi Progressive Web App"
       >
-        <Download className={
-          variant === 'navbar' 
-            ? 'w-3 h-3 md:w-3.5 md:h-3.5 shrink-0 text-[#141008] md:text-[var(--gold)]' 
-            : variant === 'compact' 
-            ? 'w-4 h-4 shrink-0' 
-            : 'w-3.5 h-3.5 shrink-0'
-        } />
-        <span className={variant === 'navbar' ? '' : ''}>
-          {variant === 'navbar' ? 'Install App' : variant === 'compact' ? 'Install App' : (buttonLabels[language] || buttonLabels.en)}
-        </span>
+        {getButtonContent()}
       </button>
 
       {/* iOS Safari / Manual Installation Modal */}

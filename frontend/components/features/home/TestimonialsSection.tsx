@@ -8,7 +8,6 @@ export default function TestimonialsSection() {
   const reviews = [
     {
       couple: 'Selamawit & Dawit Bekele',
-      venue: 'Ethiopian Skylight Hotel, Addis Ababa',
       package: 'Gold Royal Package',
       content:
         language === 'am'
@@ -20,19 +19,17 @@ export default function TestimonialsSection() {
     },
     {
       couple: 'Bethlehem Haile & Yonas Girma',
-      venue: 'Sheraton Addis & Kuriftu Bishoftu',
       package: 'Diamond Splendor (2-Day)',
       content:
         language === 'am'
-          ? 'ለሰርጋችንም ሆነ ለመልሳችን ሀዊ ብራይዳል ዞንን መምረጣችን ምርጥ ውሳኔ ነበር። የኩሪፍቱ ሀይቅ የድሮን ቀረጻ ልክ እንደ አለም አቀፍ የሲኒማ ፊልም ያምራል!'
+          ? 'ለሰርጋችንም ሆነ ለመልሳችን ሀዊ ብራይዳል ዞንን መምረጣችን ምርጥ ውሳኔ ነበር። የድሮን ቀረጻው ልክ እንደ አለም አቀፍ የሲኒማ ፊልም ያምራል!'
           : language === 'om'
-          ? 'Cidha keenyaafi qophii Melseetiif Hawi Bridal Zone filachuun murtoo keenya isa gaarii ture. Suuraan haroo Quriiftuu irraa kaameraa droniin waraabame akka fiilmii addunyaatti ba\'e!'
-          : 'Choosing Hawi Bridal Zone for both our wedding day and our traditional Melse was the best decision we made. The drone footage over Kuriftu lake looks like an international cinema film. We get compliments from family in the US and Europe every single day!',
+          ? 'Cidha keenyaafi qophii Melseetiif Hawi Bridal Zone filachuun murtoo keenya isa gaarii ture. Suuraan kaameraa droniin waraabame akka fiilmii addunyaatti ba\'e!'
+          : 'Choosing Hawi Bridal Zone for both our wedding day and our traditional Melse was the best decision we made. The drone footage looks like an international cinema film. We get compliments from family in the US and Europe every single day!',
       rating: 5
     },
     {
       couple: 'Meron Tadesse & Dr. Henok',
-      venue: 'Haile Grand Hotel Addis Ababa',
       package: 'Imperial Habesha Luxury',
       content:
         language === 'am'
@@ -90,9 +87,7 @@ export default function TestimonialsSection() {
                 <div className="font-serif text-base font-bold text-[var(--text)]">
                   {rev.couple}
                 </div>
-                <div className="text-xs text-[var(--text-muted)] flex flex-wrap items-center gap-1.5">
-                  <span>{rev.venue}</span>
-                  <span aria-hidden="true">·</span>
+                <div className="text-xs text-[var(--text-muted)]">
                   <span className="font-bold text-[var(--gold)]">{rev.package}</span>
                 </div>
               </div>

@@ -151,7 +151,7 @@ export default function CalendarView({ bookings, onOpenBooking }: { bookings: Bo
             <button type="button" onClick={() => onOpenBooking(b)} className="w-full text-left p-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--gold)]/50 flex flex-wrap items-center gap-3 justify-between">
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-[var(--text)]">{b.fullName} <span className="font-mono text-[11px] text-[var(--text-muted)]">{b.bookingCode}</span></span>
-                <span className="block text-xs text-[var(--text-muted)]">{b.timeOfDay} · {b.packageName}{b.venue ? ` · ${b.venue}` : ''}</span>
+                <span className="block text-xs text-[var(--text-muted)]">{b.timeOfDay} · {b.packageName}</span>
                 <span className="block text-[11px] text-[var(--text-muted)] mt-0.5"><Users className="inline w-3 h-3 mr-1" />{b.assignments?.length ? b.assignments.map((a) => `${a.employeeName} (${a.roleLabel})`).join(', ') : 'No team assigned'}</span>
               </span>
               <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${STATUS_STYLE[b.status].chip}`}>{b.status}</span>

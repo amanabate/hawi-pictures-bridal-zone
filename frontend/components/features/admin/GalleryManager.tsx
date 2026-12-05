@@ -164,7 +164,7 @@ export default function GalleryManager({ onShowToast }: GalleryManagerProps) {
 
         processedItems.push({
           title: cleanName || 'Hawi Bridal Celebration',
-          description: `Captured by Hawi Pictures at luxury wedding venue in Addis Ababa.`,
+          description: `Captured by Hawi Pictures at our professional bridal salon in Addis Ababa.`,
           category: 'Wedding',
           type: 'image',
           url: dataUrl,

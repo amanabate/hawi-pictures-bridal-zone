@@ -149,20 +149,12 @@ export function BookingDetailsEditor({ booking, onSaved }: { booking: Booking; o
 
   return (
     <form onSubmit={save} className="p-3 rounded-xl border border-[var(--border)] bg-[var(--card-subtle)] space-y-2">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 gap-2">
         <div>
-          <label className={labelClass} htmlFor="bd-venue">Venue / location</label>
-          <input id="bd-venue" className={inputClass} maxLength={255} value={form.venue} onChange={(e) => setForm({ ...form, venue: e.target.value })} />
-        </div>
-        <div>
-          <label className={labelClass} htmlFor="bd-city">City</label>
-          <input id="bd-city" className={inputClass} maxLength={255} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
-        </div>
-        <div className="sm:col-span-2">
           <label className={labelClass} htmlFor="bd-time">Time</label>
           <input id="bd-time" className={inputClass} maxLength={255} value={form.timeOfDay} onChange={(e) => setForm({ ...form, timeOfDay: e.target.value })} placeholder="e.g. Ceremony 10:00, reception 18:00" />
         </div>
-        <div className="sm:col-span-2">
+        <div>
           <label className={labelClass} htmlFor="bd-notes">Requirements (photography, makeup preferences…)</label>
           <textarea id="bd-notes" className={`${inputClass} min-h-20`} maxLength={5000} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
         </div>
