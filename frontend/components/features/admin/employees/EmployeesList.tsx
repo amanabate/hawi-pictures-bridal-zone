@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Search, ChevronLeft, ChevronRight, MoreVertical, UserRound, FilterX } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, MoreVertical, UserRound, FilterX, FileDown } from 'lucide-react';
 import { birr, dateLabel, EmployeeRow, employeesApi, EmploymentStatus, ROLE_OPTIONS } from '@/lib/employees';
 import { cardClass, EmploymentPill, ErrorBox, inputClass, plainButton, Spinner } from './ui';
 import EmployeeProfileDialog, { ProfileSection } from './EmployeeProfileDialog';
+import { exportTableToPDF } from '@/lib/pdf-export';
 
 type Counts = Record<'all' | EmploymentStatus, number>;
 
@@ -103,6 +104,38 @@ export default function EmployeesList({ reloadKey, onNotice }: { reloadKey: numb
   const first = meta.total ? (meta.page - 1) * meta.perPage + 1 : 0;
   const last = Math.min(meta.page * meta.perPage, meta.total);
 
+  const exportPdf = () => {
+    if (!rows?.length) return;
+    
+    const pdfData = rows.map(e => ({
+      name: e.fullName,
+      code: e.employeeCode,
+      role: e.roleLabel,
+      phone: e.phone,
+      salary: birr(e.monthlySalary),
+      status: e.status.charAt(0).toUpperCase() + e.status.slice(1),
+      joined: dateLabel(e.startDate)
+    }));
+    
+    exportTableToPDF({
+      title: 'Employees List',
+      subtitle: `${rows.length} employee${rows.length === 1 ? '' : 's'}`,
+      columns: [
+        { header: 'Name', key: 'name', width: 50 },
+        { header: 'Employee ID', key: 'code', width: 30 },
+        { header: 'Role', key: 'role', width: 35 },
+        { header: 'Phone', key: 'phone', width: 30 },
+        { header: 'Monthly Salary', key: 'salary', width: 30 },
+        { header: 'Status', key: 'status', width: 25 },
+        { header: 'Joined', key: 'joined', width: 25 }
+      ],
+      data: pdfData,
+      filename: `hawi_employees_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: 'landscape',
+      footerText: 'Employee Management · My Employees'
+    });
+  };
+
   return (
     <div className="space-y-4">
       <div className={`${cardClass} p-4 space-y-3`}>
@@ -127,6 +160,16 @@ export default function EmployeesList({ reloadKey, onNotice }: { reloadKey: numb
             <FilterX className="w-3.5 h-3.5" /> Clear search & filters
           </button>
         )}
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={exportPdf}
+            disabled={!rows?.length}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <FileDown className="w-4 h-4" /> Save as PDF
+          </button>
+        </div>
       </div>
 
       <ErrorBox message={error} />

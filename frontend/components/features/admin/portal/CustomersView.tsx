@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarPlus, Pencil, Phone, Search, UserPlus, Users } from 'lucide-react';
+import { CalendarPlus, Pencil, Phone, Search, UserPlus, Users, FileDown } from 'lucide-react';
 import { customersApi, CustomerDetail, CustomerRow, eventDateLabel, PERIOD_SHORT } from '@/lib/portal';
 import { isValidLocalMobile, toLocalMobileDigits } from '@/lib/phone';
 import { birr, dateLabel } from '@/lib/employees';
 import { cardClass, Dialog, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
 import { AssignmentPill, BookingStatusPill, EmptyState, PageHeader } from './parts';
+import { exportTableToPDF } from '@/lib/pdf-export';
 
 /** Customers (owner and receptionist): register, search, update contact details, booking history. */
 export default function CustomersView({ onNewBooking, onOpenBooking }: {
@@ -49,15 +50,55 @@ export default function CustomersView({ onNewBooking, onOpenBooking }: {
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
+  const exportPdf = () => {
+    if (!rows?.length) return;
+    
+    const pdfData = rows.map(c => ({
+      name: c.fullName,
+      phone: c.phone,
+      telegram: c.telegramUsername || '—',
+      email: c.email || '—',
+      bookingsCount: c.bookingsCount,
+      lastBooking: c.lastEventDate ? dateLabel(c.lastEventDate) : 'Never'
+    }));
+    
+    exportTableToPDF({
+      title: 'Customers List',
+      subtitle: `${rows.length} customer${rows.length === 1 ? '' : 's'}${query ? ` matching "${query}"` : ''}`,
+      columns: [
+        { header: 'Name', key: 'name', width: 50 },
+        { header: 'Phone', key: 'phone', width: 30 },
+        { header: 'Telegram', key: 'telegram', width: 30 },
+        { header: 'Email', key: 'email', width: 50 },
+        { header: 'Bookings', key: 'bookingsCount', width: 20 },
+        { header: 'Last Booking', key: 'lastBooking', width: 30 }
+      ],
+      data: pdfData,
+      filename: `hawi_customers_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: 'landscape',
+      footerText: 'Customer Management'
+    });
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="Customers"
         subtitle={meta ? `${meta.total} customer${meta.total === 1 ? '' : 's'}` : 'Brides, grooms and booking representatives'}
         actions={
-          <button type="button" className={goldButton} onClick={() => setRegistering(true)}>
-            <UserPlus className="w-4 h-4" /> Register customer
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={exportPdf}
+              disabled={!rows?.length}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <FileDown className="w-4 h-4" /> Save PDF
+            </button>
+            <button type="button" className={goldButton} onClick={() => setRegistering(true)}>
+              <UserPlus className="w-4 h-4" /> Register customer
+            </button>
+          </div>
         }
       />
 

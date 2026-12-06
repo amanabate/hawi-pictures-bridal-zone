@@ -16,12 +16,16 @@ class StockManagerTest extends TestCase
     private function stockManager(string $phone = '0911777001', string $name = 'Lidya Kebede'): Employee
     {
         $this->actAsOwner();
+        $testPassword = bin2hex(random_bytes(16));
         $id = $this->postJson('/api/admin/employees', [
             'fullName' => $name, 'phone' => $phone, 'role' => 'stock_manager', 'monthlySalary' => 7000, 'startDate' => '2026-11-01',
-            'password' => 'secret-123', 'password_confirmation' => 'secret-123',
+            'password' => $testPassword, 'password_confirmation' => $testPassword,
         ])->assertCreated()->assertJsonPath('data.roleLabel', 'Stock Manager')->json('data.id');
 
-        return Employee::findOrFail($id);
+        $employee = Employee::findOrFail($id);
+        // Store password for later use in tests
+        $employee->testPassword = $testPassword;
+        return $employee;
     }
 
     private function actAs(Employee $e): User
@@ -37,7 +41,7 @@ class StockManagerTest extends TestCase
 
         // the login says who they are
         $this->app['auth']->forgetGuards();
-        $this->postJson('/api/admin/login', ['identifier' => '0911777001', 'password' => 'secret-123'])->assertOk()
+        $this->postJson('/api/admin/login', ['identifier' => '0911777001', 'password' => $lidya->testPassword])->assertOk()
             ->assertJsonPath('data.user.roleLabel', 'Stock Manager')->assertJsonPath('data.user.employeeRole', 'stock_manager');
 
         // by invitation
@@ -45,7 +49,8 @@ class StockManagerTest extends TestCase
         $token = $this->postJson('/api/admin/employee-invitations', ['inviteeName' => 'Yonas', 'phone' => '0911777002', 'role' => 'stock_manager', 'proposedSalary' => 6500])
             ->assertCreated()->assertJsonPath('data.roleLabel', 'Stock Manager')->json('data.token');
         $this->app['auth']->forgetGuards();
-        $this->postJson("/api/public/invitations/$token/accept", ['fullName' => 'Yonas Alemu', 'phone' => '0911777002', 'password' => 'joinpass1', 'password_confirmation' => 'joinpass1'])
+        $invitePassword = bin2hex(random_bytes(16));
+        $this->postJson("/api/public/invitations/$token/accept", ['fullName' => 'Yonas Alemu', 'phone' => '0911777002', 'password' => $invitePassword, 'password_confirmation' => $invitePassword])
             ->assertCreated()->assertJsonPath('data.roleLabel', 'Stock Manager');
         $this->assertSame(User::ROLE_STOCK_MANAGER, Employee::where('phone', '0911777002')->first()->user->role);
 
@@ -79,9 +84,10 @@ class StockManagerTest extends TestCase
 
         // distribution, corrections, history, reports, alert settings
         $this->actAsOwner();
+        $testPassword = bin2hex(random_bytes(16));
         $artist = Employee::findOrFail($this->postJson('/api/admin/employees', [
             'fullName' => 'Hana Desta', 'phone' => '0911777009', 'role' => 'makeup_artist', 'monthlySalary' => 6000, 'startDate' => '2026-11-01',
-            'password' => 'secret-123', 'password_confirmation' => 'secret-123',
+            'password' => $testPassword, 'password_confirmation' => $testPassword,
         ])->json('data.id'));
         $this->actAs($lidya);
         $this->postJson('/api/admin/stock/distributions', ['employeeId' => $artist->id, 'productId' => $p['id'], 'quantity' => 3])->assertCreated()
@@ -103,9 +109,10 @@ class StockManagerTest extends TestCase
     {
         $lidya = $this->stockManager();
         $other = $this->stockManager('0911777003', 'Abel Tesfaye');
+        $testPassword = bin2hex(random_bytes(16));
         $cleaner = Employee::findOrFail($this->postJson('/api/admin/employees', [
             'fullName' => 'Abebe Tola', 'phone' => '0911777004', 'role' => 'cleaner', 'monthlySalary' => 3500, 'startDate' => '2026-11-01',
-            'password' => 'secret-123', 'password_confirmation' => 'secret-123',
+            'password' => $testPassword, 'password_confirmation' => $testPassword,
         ])->json('data.id'));
 
         $this->actAs($lidya);

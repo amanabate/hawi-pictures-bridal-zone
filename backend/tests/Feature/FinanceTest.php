@@ -104,7 +104,15 @@ class FinanceTest extends TestCase
         $this->actAsOwner();
         $this->getJson('/api/admin/finance')->assertOk();
 
-        $staff = User::create(['name' => 'Staff', 'username' => 'staff-fin', 'email' => 'staff-fin@example.com', 'role' => User::ROLE_STAFF, 'is_active' => true, 'password' => 'secret-pass']);
+        $randomPassword = bin2hex(random_bytes(16));
+        $staff = User::create([
+            'name' => 'Staff',
+            'username' => 'staff-fin-' . bin2hex(random_bytes(4)),
+            'email' => 'staff-fin-' . bin2hex(random_bytes(4)) . '@example.com',
+            'role' => User::ROLE_STAFF,
+            'is_active' => true,
+            'password' => $randomPassword
+        ]);
         Sanctum::actingAs($staff, ['staff']);
         $this->getJson('/api/admin/finance')->assertStatus(403);
     }

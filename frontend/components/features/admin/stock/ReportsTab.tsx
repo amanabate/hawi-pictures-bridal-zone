@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Download, FileText, Printer } from 'lucide-react';
+import { Download, FileText, Printer, FileDown } from 'lucide-react';
 import { addisToday, Product, Report, REPORTS, ReportType, StockMeta, stockApi } from '@/lib/stock';
 import { birr } from '@/lib/employees';
 import { cardClass, ErrorBox, goldButton, inputClass, labelClass, plainButton, Spinner } from '../employees/ui';
 import { EmptyState } from '../portal/parts';
 import { ProductPicker } from './parts';
+import { exportTableToPDF } from '@/lib/pdf-export';
 
 const STOCK_STATUS_TEXT: Record<string, string> = { in_stock: 'In stock', low_stock: 'Low stock', out_of_stock: 'Out of stock', active: 'Active', inactive: 'Deactivated' };
 
@@ -48,6 +49,32 @@ export default function ReportsTab({ meta }: { meta: StockMeta | null }) {
   };
 
   const exportCsv = () => stockApi.downloadReportCsv(params, `hawi_stock_${type}_${addisToday()}.csv`).catch((err) => setError(err instanceof Error ? err.message : 'Export failed.'));
+
+  const exportPdf = () => {
+    if (!report) return;
+    
+    const subtitle = has('dates') ? `${from} to ${to}` : undefined;
+    
+    exportTableToPDF({
+      title: report.title,
+      subtitle,
+      columns: report.columns.map(col => ({
+        header: col.label,
+        key: col.key,
+        width: 'auto'
+      })),
+      data: report.rows.map(row => {
+        const formatted: Record<string, any> = {};
+        report.columns.forEach(col => {
+          formatted[col.key] = cell(row[col.key], col.kind, col.key);
+        });
+        return formatted;
+      }),
+      filename: `hawi_stock_${type}_${addisToday()}.pdf`,
+      orientation: report.columns.length > 5 ? 'landscape' : 'portrait',
+      footerText: `Stock Report · ${report.title}`
+    });
+  };
 
   const cell = (v: string | number | null | undefined, kind: Report['columns'][number]['kind'], k: string) => {
     if (v === null || v === undefined || v === '') return '—';
@@ -106,7 +133,8 @@ export default function ReportsTab({ meta }: { meta: StockMeta | null }) {
           </>
         )}
         <span className="flex-1" />
-        <button type="button" className={plainButton} onClick={() => window.print()} disabled={!report}><Printer className="w-4 h-4" /> Print / PDF</button>
+        <button type="button" className={plainButton} onClick={() => window.print()} disabled={!report}><Printer className="w-4 h-4" /> Print</button>
+        <button type="button" className={plainButton} onClick={exportPdf} disabled={!report}><FileDown className="w-4 h-4" /> Save as PDF</button>
         <button type="button" className={goldButton} onClick={exportCsv} disabled={!report}><Download className="w-4 h-4" /> Export CSV</button>
       </div>
 

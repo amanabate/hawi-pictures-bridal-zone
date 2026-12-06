@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Clock, ShieldAlert, Image as ImageIcon, FileText, CheckCircle2, Trash2, Package } from 'lucide-react';
+import { Clock, ShieldAlert, Image as ImageIcon, FileText, CheckCircle2, Trash2, Package, FileDown } from 'lucide-react';
 import { useActivityLogs, clearActivityLogs } from '@/lib/data-store';
 import { useLanguage } from '@/lib/language-context';
+import { exportTableToPDF } from '@/lib/pdf-export';
 
 export default function ActivityLogView() {
   const { t, formatDate } = useLanguage();
@@ -38,6 +39,32 @@ export default function ActivityLogView() {
     }
   };
 
+  const exportPdf = () => {
+    if (!filteredLogs.length) return;
+    
+    const pdfData = filteredLogs.map(log => ({
+      timestamp: formatDate(log.timestamp),
+      category: getCategoryLabel(log.category as any),
+      action: log.action,
+      details: log.details || '—'
+    }));
+    
+    exportTableToPDF({
+      title: 'Activity Log',
+      subtitle: filter === 'all' ? 'All activities' : `${getCategoryLabel(filter)} only`,
+      columns: [
+        { header: 'Timestamp', key: 'timestamp', width: 40 },
+        { header: 'Category', key: 'category', width: 30 },
+        { header: 'Action', key: 'action', width: 50 },
+        { header: 'Details', key: 'details', width: 'auto' }
+      ],
+      data: pdfData,
+      filename: `hawi_activity_log_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: 'landscape',
+      footerText: 'Admin · Activity Log'
+    });
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -52,18 +79,29 @@ export default function ActivityLogView() {
         </div>
 
         {logs.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              if (confirm('Clear audit history log?')) {
-                clearActivityLogs();
-              }
-            }}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-red-500 border border-[var(--border)] bg-[var(--card-subtle)] flex items-center gap-1.5"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>{t('admin.activityLog.clearLogs')}</span>
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={exportPdf}
+              disabled={!filteredLogs.length}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] bg-[var(--card-subtle)] flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>Save as PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm('Clear audit history log?')) {
+                  clearActivityLogs();
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-red-500 border border-[var(--border)] bg-[var(--card-subtle)] flex items-center gap-1.5"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{t('admin.activityLog.clearLogs')}</span>
+            </button>
+          </div>
         )}
       </div>
 

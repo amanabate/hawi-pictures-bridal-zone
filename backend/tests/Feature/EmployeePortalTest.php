@@ -29,9 +29,10 @@ class EmployeePortalTest extends TestCase
             'hana' => ['Hana Desta', '0911555005', 'receptionist', 5000],
         ] as $key => [$name, $phone, $role, $salary]) {
             $this->actAsOwner();
+            $testPassword = bin2hex(random_bytes(16));
             $this->people[$key] = $this->postJson('/api/admin/employees', [
                 'fullName' => $name, 'phone' => $phone, 'role' => $role, 'monthlySalary' => $salary, 'startDate' => '2026-11-01',
-                'password' => 'secret-123', 'password_confirmation' => 'secret-123',
+                'password' => $testPassword, 'password_confirmation' => $testPassword,
             ])->assertCreated()->json('data.id');
         }
     }

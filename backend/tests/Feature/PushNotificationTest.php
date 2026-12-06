@@ -115,7 +115,15 @@ class PushNotificationTest extends TestCase
     {
         $this->postJson('/api/admin/push/subscriptions', $this->subscriptionPayload())->assertStatus(401);
 
-        $staff = User::create(['name' => 'Staff', 'username' => 'staff-push', 'email' => 'staff-push@example.com', 'role' => User::ROLE_STAFF, 'is_active' => true, 'password' => 'secret-pass']);
+        $randomPassword = bin2hex(random_bytes(16));
+        $staff = User::create([
+            'name' => 'Staff',
+            'username' => 'staff-push-' . bin2hex(random_bytes(4)),
+            'email' => 'staff-push-' . bin2hex(random_bytes(4)) . '@example.com',
+            'role' => User::ROLE_STAFF,
+            'is_active' => true,
+            'password' => $randomPassword
+        ]);
         Sanctum::actingAs($staff, ['staff']);
         $this->postJson('/api/admin/push/subscriptions', $this->subscriptionPayload())->assertOk();
         $this->assertSame($staff->id, PushSubscription::firstOrFail()->user_id);

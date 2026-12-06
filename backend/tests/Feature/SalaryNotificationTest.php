@@ -29,9 +29,10 @@ class SalaryNotificationTest extends TestCase
         config(['hawi.push.public_key' => $keys['publicKey'], 'hawi.push.private_key' => $keys['privateKey'], 'hawi.push.subject' => 'mailto:studio@example.com']);
 
         $this->actAsOwner();
+        $testPassword = bin2hex(random_bytes(16));
         $this->john = Employee::findOrFail($this->postJson('/api/admin/employees', [
             'fullName' => 'John Bekele', 'phone' => '0911555001', 'role' => 'camera_man', 'monthlySalary' => 8000, 'startDate' => '2026-11-01',
-            'password' => 'secret-123', 'password_confirmation' => 'secret-123',
+            'password' => $testPassword, 'password_confirmation' => $testPassword,
         ])->assertCreated()->json('data.id'));
         $this->novId = collect($this->getJson('/api/admin/salaries?month=2026-11')->json('data.rows'))->firstWhere('employeeId', $this->john->id)['salaryMonthId'];
     }

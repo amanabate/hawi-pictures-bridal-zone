@@ -1220,15 +1220,59 @@ function StudioDashboard() {
                       {t('admin.table.subtitle')}
                     </p>
                   </div>
-                  <a
-                    href="/api/admin/reports?export=excel"
-                    download
-                    className="px-3 py-1.5 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--surface)] text-[var(--gold)] border border-[var(--gold)]/30 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer shrink-0"
-                    title="Export all reservations to Excel / CSV"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Export Excel</span>
-                  </a>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!filteredBookings.length) return;
+                        
+                        const { exportTableToPDF } = await import('@/lib/pdf-export');
+                        const pdfData = filteredBookings.map(b => ({
+                          code: b.bookingCode || '—',
+                          customer: b.fullName,
+                          phone: b.phone,
+                          package: b.packageName,
+                          eventDate: formatDate(b.eventDate),
+                          city: b.city || '—',
+                          time: b.timeOfDay || '—',
+                          status: b.status
+                        }));
+                        
+                        exportTableToPDF({
+                          title: 'Bookings List',
+                          subtitle: statusFilter === 'All' ? 'All bookings' : `${statusFilter} bookings`,
+                          columns: [
+                            { header: 'Code', key: 'code', width: 25 },
+                            { header: 'Customer', key: 'customer', width: 40 },
+                            { header: 'Phone', key: 'phone', width: 30 },
+                            { header: 'Package', key: 'package', width: 40 },
+                            { header: 'Event Date', key: 'eventDate', width: 30 },
+                            { header: 'City', key: 'city', width: 25 },
+                            { header: 'Time', key: 'time', width: 20 },
+                            { header: 'Status', key: 'status', width: 20 }
+                          ],
+                          data: pdfData,
+                          filename: `hawi_bookings_${new Date().toISOString().slice(0, 10)}.pdf`,
+                          orientation: 'landscape',
+                          footerText: 'Bookings Management'
+                        });
+                      }}
+                      disabled={!filteredBookings.length}
+                      className="px-3 py-1.5 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Save PDF</span>
+                    </button>
+                    <a
+                      href="/api/admin/reports?export=excel"
+                      download
+                      className="px-3 py-1.5 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--surface)] text-[var(--gold)] border border-[var(--gold)]/30 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer shrink-0"
+                      title="Export all reservations to Excel / CSV"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Export Excel</span>
+                    </a>
+                  </div>
                 </div>
 
                 {/* Filter tabs */}

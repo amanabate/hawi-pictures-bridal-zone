@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Wallet, Lock } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Wallet, Lock, FileDown } from 'lucide-react';
 import { meApi, MySalary, NEW_NOTIFICATION_EVENT, StudioNotification } from '@/lib/portal';
 import { birr, dateLabel, monthLabel, shiftMonth, TX_LABEL } from '@/lib/employees';
 import { cardClass, ErrorBox, plainButton, SalaryStatusPill, Spinner } from '../employees/ui';
 import { EmptyState, PageHeader, StatCard } from './parts';
+import { exportTableToPDF } from '@/lib/pdf-export';
 
 /** My Salary: read-only view of the signed-in employee's own salary records. */
 export default function MySalaryView() {
@@ -54,12 +55,55 @@ export default function MySalaryView() {
   const canPrev = data.month > earliest;
   const canNext = data.month < data.currentMonth;
 
+  const exportPdf = () => {
+    if (!data.transactions.length && !data.history.length) return;
+    
+    const txData = data.transactions.map(t => ({
+      date: dateLabel(t.date),
+      type: TX_LABEL[t.type],
+      amount: birr(t.amount),
+      method: t.method || '—',
+      note: t.description || ''
+    }));
+    
+    exportTableToPDF({
+      title: 'My Salary Statement',
+      subtitle: `${data.employee.fullName} · ${monthLabel(data.month)}`,
+      columns: [
+        { header: 'Date', key: 'date', width: 30 },
+        { header: 'Type', key: 'type', width: 35 },
+        { header: 'Amount', key: 'amount', width: 30 },
+        { header: 'Method', key: 'method', width: 25 },
+        { header: 'Note', key: 'note', width: 'auto' }
+      ],
+      data: txData,
+      filename: `hawi_salary_${data.month}_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: 'portrait',
+      footerText: `Employee Portal · My Salary · ${data.employee.employeeCode}`
+    });
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="My Salary"
         subtitle={`${data.employee.fullName} · ${data.employee.employeeCode} · ${data.employee.roleLabel}`}
-        actions={<span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]"><Lock className="w-3.5 h-3.5" /> Read-only</span>}
+        actions={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={exportPdf}
+              disabled={!data.transactions.length}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>Save PDF</span>
+            </button>
+            <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+              <Lock className="w-3.5 h-3.5" /> Read-only
+            </span>
+          </div>
+        }
       />
 
       <div className="flex items-center gap-2">
