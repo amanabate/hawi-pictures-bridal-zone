@@ -80,15 +80,26 @@ Run `npm run api` and `npm run dev` in two terminals.
 
 ### Admin sign-in
 
-Seeded accounts (local environment, unless `ADMIN_*_PASSWORD` is set in `backend/.env` before seeding):
+Seeded accounts:
 
-| Username / email / phone | Password | Role |
-|---|---|---|
-| `admin` / `admin@hawipictures.com` / `0988018016` | `admin123` | Studio Owner |
-| `receptionist` / `reception@hawipictures.com` / `0914878007` | `reception123` | Receptionist |
+**Local development (default):**
+- Run `php artisan db:seed` to create admin accounts
+- Default credentials are set for local testing only
+- **⚠️ IMPORTANT:** Change all passwords before deploying to production
 
-Outside the local environment, seeding generates random passwords and prints them once. Change
-local passwords before going live.
+**Production/Staging:**
+- Set `ADMIN_OWNER_PASSWORD` and `ADMIN_RECEPTIONIST_PASSWORD` in `backend/.env` before seeding
+- If not set, random secure passwords are generated and printed to console during seeding
+- Save these passwords immediately - they are shown only once
+
+**Seeded roles:**
+
+| Role | Username | Email | Phone |
+|---|---|---|---|
+| Studio Owner | `admin` | `admin@hawipictures.com` | `0988018016` |
+| Receptionist | `receptionist` | `reception@hawipictures.com` | `0914878007` |
+
+> 🔒 **Security Note:** Never commit actual passwords to version control. Use environment variables for all sensitive credentials.
 
 `HAWI_DEMO_MODE=true` also seeds sample bookings and enables "Reset demo bookings" in the dashboard.
 Never enable it on a live studio: the reset deletes all bookings.

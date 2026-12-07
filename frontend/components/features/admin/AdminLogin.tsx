@@ -132,15 +132,18 @@ export default function AdminLogin() {
                 </p>
               </div>
 
-              {/* Demo Credentials Info */}
-              <div className="mb-6 p-3 bg-[var(--card-subtle)] border border-[var(--border)] rounded-xl">
-                <p className="text-xs font-semibold text-[var(--text-muted)] mb-2">Demo Credentials:</p>
-                <div className="text-xs text-[var(--text)] space-y-1">
-                  <p><strong>Owner:</strong> 0988018016 / admin123</p>
-                  <p><strong>Receptionist:</strong> 0911222001 / reception123</p>
-                  <p className="text-[var(--text-muted)] pt-1 text-[10px]">You can also use username or email</p>
+              {/* Demo Credentials Info - Only show in development */}
+              {process.env.NODE_ENV === 'development' && (
+                <div className="mb-6 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl">
+                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 mb-2">
+                    ⚠️ Development Mode - Demo Access
+                  </p>
+                  <div className="text-xs text-[var(--text-muted)] space-y-1">
+                    <p>Contact your administrator for login credentials.</p>
+                    <p className="text-[10px]">Phone number, username, or email can be used to sign in.</p>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Error Message */}
               {error && (

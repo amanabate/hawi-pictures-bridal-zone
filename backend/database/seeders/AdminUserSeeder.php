@@ -8,8 +8,12 @@ use Illuminate\Support\Str;
 
 /**
  * Studio accounts. Passwords come from ADMIN_OWNER_PASSWORD / ADMIN_RECEPTIONIST_PASSWORD.
- * Locally they default to the previous demo logins (admin/admin123, receptionist/reception123);
- * in any other environment a random password is generated and printed once.
+ * 
+ * LOCAL DEVELOPMENT (APP_ENV=local): Uses default test passwords for convenience
+ * PRODUCTION: Uses env passwords or generates secure random ones (printed once)
+ * 
+ * ⚠️ SECURITY: Default passwords are for LOCAL TESTING ONLY
+ *             Always set strong passwords in .env for production deployments
  */
 class AdminUserSeeder extends Seeder
 {
