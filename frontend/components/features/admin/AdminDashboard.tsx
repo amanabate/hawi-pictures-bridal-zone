@@ -35,7 +35,6 @@ import {
   AlertTriangle,
   AlertCircle,
   Copy,
-  UserCheck,
   Bell,
   BellOff,
   LogOut,
@@ -43,7 +42,11 @@ import {
   Plus,
   Volume2,
   VolumeX,
-  Banknote
+  Banknote,
+  UserCog,
+  ClipboardList,
+  Wallet,
+  Boxes
 } from 'lucide-react';
 import {
   Booking,
@@ -55,7 +58,6 @@ import {
   updateBooking,
   markBookingNotified,
   deleteBooking,
-  resetDemoBookings,
   refreshBookings,
   recordBookingPayment
 } from '@/lib/storage';
@@ -64,7 +66,7 @@ import {
   useManagedGallery,
   useActivityLogs
 } from '@/lib/data-store';
-import { formatTelegramMessage, formatConfirmedMessage, buildTelegramUrl, STAFF_ROSTER, TELEGRAM_TEMPLATES } from '@/lib/client-messages';
+import { formatTelegramMessage, formatConfirmedMessage, buildTelegramUrl, TELEGRAM_TEMPLATES } from '@/lib/client-messages';
 import { API_ERROR_EVENT, apiRequest, DATA_CHANGED_EVENT } from '@/lib/api-client';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
@@ -73,9 +75,25 @@ import PackagesManager from './PackagesManager';
 import GalleryManager from './GalleryManager';
 import ActivityLogView from './ActivityLogView';
 import StudioContactSettings from './StudioContactSettings';
-import ScheduleSettings from './ScheduleSettings';
+import MyProfileSettings from './MyProfileSettings';
 import AdminBookingForm from './AdminBookingForm';
 import FinanceView from './FinanceView';
+import EmployeesView from './employees/EmployeesView';
+import EmployeePortal from './portal/EmployeePortal';
+import DeskDashboard from './portal/DeskDashboard';
+import CustomersView from './portal/CustomersView';
+import CalendarView from './portal/CalendarView';
+import NotificationsView from './portal/NotificationsView';
+import MySalaryView from './portal/MySalaryView';
+import MyStockView from './portal/MyStockView';
+import AssignmentsTracker from './portal/AssignmentsTracker';
+import ProfilePanel from './portal/ProfilePanel';
+import StaffPermissionsSettings from './portal/StaffPermissionsSettings';
+import StockManagementView from './stock/StockManagementView';
+import MobileTabBar, { MobileTab } from './portal/MobileTabBar';
+import { BookingDetailsEditor, BookingTeamPanel } from './portal/BookingTeamPanel';
+import { announceUnreadChanged, NEW_NOTIFICATION_EVENT, notificationsApi, StudioNotification, useCanRecordPayments, useUnreadNotifications } from '@/lib/portal';
+import { employeesApi } from '@/lib/employees';
 import { usePaymentMethods } from '@/lib/studio-contact';
 import { isNotificationSoundEnabled, playNotificationSound, setNotificationSoundEnabled, unlockNotificationSound } from '@/lib/notification-sound';
 import { usePWA } from '@/lib/use-pwa';
@@ -84,12 +102,21 @@ import { disablePush, enablePush, isPushSupported, sendTestPush, syncPushSubscri
 type NavTab =
   | 'Dashboard'
   | 'Bookings'
+  | 'Calendar'
+  | 'Payments'
   | 'Finance'
   | 'Packages'
   | 'Gallery'
   | 'Activity Log'
   | 'Customers'
-  | 'Settings';
+  | 'Assignments'
+  | 'My Employees'
+  | 'Stock Management'
+  | 'Notifications'
+  | 'My Salary'
+  | 'My Stock'
+  | 'Settings'
+  | 'Profile';
 
 interface ToastState {
   id: string;
@@ -106,7 +133,17 @@ const COMMON_REASONS = [
   'Other reason'
 ];
 
+/**
+ * Admin area entry. Employee logins (camera man, makeup artist, cleaner) get the employee portal;
+ * the owner and receptionists get the studio dashboard, each with their own sidebar.
+ */
 export default function AdminDashboard() {
+  const { user } = useAdminAuth();
+  if (user?.role === 'Staff' || user?.role === 'Stock Manager') return <EmployeePortal />;
+  return <StudioDashboard />;
+}
+
+function StudioDashboard() {
   const navigate = useNavigate();
   const { logout, user } = useAdminAuth();
   const { t, language, formatCurrency, formatDate } = useLanguage();
@@ -130,15 +167,18 @@ export default function AdminDashboard() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [adminNoteInput, setAdminNoteInput] = useState('');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'profile' | 'system'>('profile');
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
-  // Studio Role Switcher: Studio Owner vs Receptionist
-  const [currentRole, setCurrentRole] = useState<'Studio Owner' | 'Receptionist'>(() => {
-    if (user?.role === 'Studio Owner' || user?.role === 'Receptionist') {
-      return user.role;
-    }
-    return 'Studio Owner';
-  });
+  // The signed-in role decides the sidebar (the API enforces the same limits).
+  const currentRole: 'Studio Owner' | 'Receptionist' = user?.role === 'Receptionist' ? 'Receptionist' : 'Studio Owner';
+  const isOwner = currentRole === 'Studio Owner';
+  const unreadNotifications = useUnreadNotifications(Boolean(user));
+  // Owner always; a receptionist only while the owner allows it (Settings → Staff permissions).
+  const canRecordPayments = useCanRecordPayments(Boolean(user)) ?? isOwner;
+  // Customers → New booking: the form opens prefilled with that customer.
+  const [bookingFormCustomer, setBookingFormCustomer] = useState<{ fullName: string; phone: string; telegramUsername: string | null } | null>(null);
 
   // Reason Modal State (for Rejection / Cancellation)
   const [reasonModalTarget, setReasonModalTarget] = useState<{
@@ -170,7 +210,10 @@ export default function AdminDashboard() {
   }, []);
 
   // Check and auto-expire timed out bookings on component mount
+  const userRole = user?.role;
   useEffect(() => {
+    // Expiring holds is an owner/receptionist action; staff logins skip it.
+    if (!userRole || userRole === 'Staff') return;
     let cancelled = false;
     expireStaleBookings()
       .then((expiredCount) => {
@@ -182,7 +225,7 @@ export default function AdminDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [showToast]);
+  }, [showToast, userRole]);
 
   // Background saves that the server rejected (permissions, validation, conflicts) are rolled back; say why.
   useEffect(() => {
@@ -257,12 +300,26 @@ export default function AdminDashboard() {
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; title?: string; body?: string; tag?: string | null } | null;
       if (data?.type !== 'HAWI_PUSH') return;
+      // Customer booking alerts toast here; other alerts arrive through the notifications inbox (below).
+      if (!data.tag?.startsWith('booking-')) return;
       if (isNotificationSoundEnabled()) void playNotificationSound();
       showToast(`🔔 ${data.title ?? 'New booking'}${data.body ? ` — ${data.body}` : ''}`);
-      if (data.tag?.startsWith('booking-')) void refreshBookings();
+      void refreshBookings();
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [showToast]);
+
+  // New in-app notifications (stock alerts, completed work, announcements…) pop up with a chime.
+  useEffect(() => {
+    const onNew = (e: Event) => {
+      const n = (e as CustomEvent<StudioNotification>).detail;
+      if (!n || n.kind === 'new_booking') return; // customer bookings already alerted above
+      if (isNotificationSoundEnabled()) void playNotificationSound();
+      showToast(`🔔 ${n.title} — ${n.body}`);
+    };
+    window.addEventListener(NEW_NOTIFICATION_EVENT, onNew);
+    return () => window.removeEventListener(NEW_NOTIFICATION_EVENT, onNew);
   }, [showToast]);
 
   const toggleSound = () => {
@@ -473,14 +530,6 @@ export default function AdminDashboard() {
     showToast('Internal note saved.');
   };
 
-  const handleResetDemo = () => {
-    if (confirm('Reset bookings back to demo defaults?')) {
-      resetDemoBookings();
-      setSelectedBooking(null);
-      showToast('Demo bookings restored.');
-    }
-  };
-
   // KPI Calculations
   const pendingCount = bookings.filter((b) => b.status === 'Pending').length;
   const confirmedCount = bookings.filter((b) => b.status === 'Confirmed').length;
@@ -499,10 +548,22 @@ export default function AdminDashboard() {
   const galleryTrashCount = managedGallery.filter((g) => g.deletedAt).length;
 
   // Monthly income estimate (Confirmed + Completed)
+  // Team & salaries on the dashboard (owner): from My Employees' records.
+  const [teamStats, setTeamStats] = useState<null | {
+    activeEmployees: number; pendingInvitations: number; monthExpected: number; monthPaid: number; outstandingAllMonths: number;
+  }>(null);
+  useEffect(() => {
+    if (user?.role !== 'Studio Owner') return;
+    const fetchTeam = () => employeesApi.stats().then(setTeamStats).catch(() => setTeamStats(null));
+    void fetchTeam();
+    window.addEventListener(DATA_CHANGED_EVENT, fetchTeam);
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, fetchTeam);
+  }, [user?.role]);
+
   // Revenue received this month: the same figure as Finance (verified payments − refunds, Addis time).
   const [monthlyIncome, setMonthlyIncome] = useState<number | null>(null);
   useEffect(() => {
-    if (user?.role === 'Staff') return;
+    if (user?.role !== 'Studio Owner') return;
     const fetchIncome = () =>
       apiRequest<{ periods: { month: { total: number } } }>('/api/admin/finance')
         .then((d) => setMonthlyIncome(d.periods.month.total))
@@ -539,35 +600,75 @@ export default function AdminDashboard() {
         b.phone.toLowerCase().includes(q) ||
         b.bookingCode.toLowerCase().includes(q) ||
         b.packageName.toLowerCase().includes(q) ||
-        b.venue.toLowerCase().includes(q) ||
         (b.telegramUsername && b.telegramUsername.toLowerCase().includes(q));
 
       return matchesStatus && matchesSearch;
     });
   }, [bookings, statusFilter, searchQuery]);
 
-  // Sidebar Items
-  const sidebarItems: Array<{ id: NavTab; label: string; icon: React.ElementType; badge?: number | string }> = [
+  // Sidebar: one list per role.
+  //   Receptionist: Dashboard · Customers · Bookings · Calendar · Payments · My Stock · Notifications · My Salary
+  //   Owner: everything, including Assignments, Finance & Reports, My Employees and Settings.
+  const bookingsBadge = pendingCount > 0 ? pendingCount : notNotifiedCount > 0 ? `${notNotifiedCount} unnotified` : undefined;
+  const notificationsItem = { id: 'Notifications' as NavTab, label: 'Notifications', icon: Bell, badge: unreadNotifications > 0 ? unreadNotifications : undefined };
+  const activityLogItem = { id: 'Activity Log' as NavTab, label: t('admin.nav.activityLog'), icon: History, badge: activityLogs.length > 0 ? activityLogs.length : undefined };
+  const sidebarItems: Array<{ id: NavTab; label: string; icon: React.ElementType; badge?: number | string }> = isOwner
+    ? [
+        { id: 'Dashboard', label: t('admin.nav.dashboard'), icon: LayoutDashboard },
+        { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: bookingsBadge },
+        { id: 'Calendar', label: 'Calendar', icon: CalendarIcon },
+        { id: 'Customers', label: t('admin.nav.customers'), icon: Users },
+        { id: 'Assignments', label: 'Assignments', icon: ClipboardList },
+        { id: 'Finance', label: 'Finance & Reports', icon: Banknote },
+        { id: 'Packages', label: t('admin.nav.packages'), icon: Package, badge: packagesTrashCount > 0 ? `${packagesTrashCount} in trash` : undefined },
+        { id: 'Gallery', label: t('admin.nav.gallery'), icon: ImageIcon, badge: galleryTrashCount > 0 ? `${galleryTrashCount} in trash` : undefined },
+        { id: 'My Employees', label: t('admin.nav.employees'), icon: UserCog },
+        { id: 'Stock Management', label: 'Stock Management', icon: Boxes },
+        notificationsItem,
+        activityLogItem,
+        { id: 'Settings', label: t('admin.nav.settings'), icon: Settings }
+      ]
+    : [
+        { id: 'Dashboard', label: t('admin.nav.dashboard'), icon: LayoutDashboard },
+        { id: 'Customers', label: t('admin.nav.customers'), icon: Users },
+        { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: bookingsBadge },
+        { id: 'Calendar', label: 'Calendar', icon: CalendarIcon },
+        { id: 'Payments', label: 'Payments', icon: Banknote },
+        { id: 'My Stock', label: 'My Stock', icon: Boxes },
+        notificationsItem,
+        { id: 'My Salary', label: 'My Salary', icon: Wallet },
+        { id: 'Settings', label: t('admin.nav.settings'), icon: Settings }
+      ];
+
+  // Phones: bottom bar with the pages each role opens most; everything else is under "More".
+  const mobileTabs: Array<MobileTab<NavTab>> = [
     { id: 'Dashboard', label: t('admin.nav.dashboard'), icon: LayoutDashboard },
-    { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: pendingCount > 0 ? pendingCount : notNotifiedCount > 0 ? `${notNotifiedCount} unnotified` : undefined },
-    // Revenue is not shown to staff accounts (the API refuses them too).
-    ...(user?.role !== 'Staff' ? [{ id: 'Finance' as NavTab, label: t('admin.nav.finance'), icon: Banknote }] : []),
-    {
-      id: 'Packages',
-      label: t('admin.nav.packages'),
-      icon: Package,
-      badge: packagesTrashCount > 0 ? `${packagesTrashCount} in trash` : undefined
-    },
-    {
-      id: 'Gallery',
-      label: t('admin.nav.gallery'),
-      icon: ImageIcon,
-      badge: galleryTrashCount > 0 ? `${galleryTrashCount} in trash` : undefined
-    },
-    { id: 'Activity Log', label: t('admin.nav.activityLog'), icon: History, badge: activityLogs.length > 0 ? activityLogs.length : undefined },
-    { id: 'Customers', label: t('admin.nav.customers'), icon: Users },
-    { id: 'Settings', label: t('admin.nav.settings'), icon: Settings },
+    { id: 'Bookings', label: t('admin.nav.bookings'), icon: FileText, badge: pendingCount > 0 ? pendingCount : undefined },
+    isOwner ? { id: 'Calendar', label: 'Calendar', icon: CalendarIcon } : { id: 'Customers', label: t('admin.nav.customers'), icon: Users },
+    { id: 'Notifications', label: 'Alerts', icon: Bell, badge: unreadNotifications > 0 ? unreadNotifications : undefined }
   ];
+
+  // Notification about a booking → open that booking (loading the list again if it is new).
+  const openBookingById = useCallback(
+    async (id: string) => {
+      let found = getBookings().find((b) => b.id === id);
+      if (!found) {
+        await refreshBookings();
+        found = getBookings().find((b) => b.id === id);
+      }
+      if (found) setSelectedBooking(found);
+      else showToast('That booking is no longer available.');
+    },
+    [showToast]
+  );
+  const openNotification = async (n: StudioNotification) => {
+    if (!n.readAt) {
+      await notificationsApi.read(n.id).catch(() => undefined);
+      announceUnreadChanged();
+    }
+    if (n.bookingId) void openBookingById(n.bookingId);
+    else setActiveTab('Notifications');
+  };
 
   const getStatusLabel = (st: string) => {
     switch (st) {
@@ -722,7 +823,7 @@ export default function AdminDashboard() {
       <aside
         className={`${
           mobileSidebarOpen ? 'fixed' : 'hidden'
-        } md:flex md:sticky top-0 left-0 w-full md:w-64 h-screen bg-[var(--surface)] border-r border-[var(--border)] flex-shrink-0 flex flex-col z-50 md:z-40 transition-colors duration-200`}
+        } md:flex md:sticky top-0 left-0 w-full md:w-64 h-screen bg-[var(--surface)] border-r border-[var(--border)] flex-shrink-0 flex flex-col z-50 md:z-40 transition-colors duration-200 pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0`}
       >
         <div className="flex-1 flex flex-col overflow-y-auto">
           {/* Studio Brand Header */}
@@ -790,22 +891,30 @@ export default function AdminDashboard() {
           </nav>
         </div>
 
-        {/* Sidebar Footer - Profile & Logout */}
+        {/* Sidebar Footer - Role Switcher, Profile & Logout */}
         <div className="flex-shrink-0 p-4 border-t border-[var(--border)] space-y-2 bg-[var(--surface)]">
           {/* Profile Info */}
-          <div className="flex items-center gap-3 p-3 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('Profile');
+              setMobileSidebarOpen(false);
+            }}
+            title="Profile & Password"
+            className={`w-full text-left flex items-center gap-3 p-3 rounded-xl bg-[var(--card-subtle)] border transition-colors ${activeTab === 'Profile' ? 'border-[var(--gold)]/50' : 'border-[var(--border)] hover:border-[var(--gold)]/40'}`}
+          >
             <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--gold)] to-[var(--gold-dark)] flex items-center justify-center text-white font-bold text-sm">
-              {currentRole === 'Studio Owner' ? 'SO' : currentRole === 'Receptionist' ? 'RC' : 'ST'}
+              {isOwner ? 'SO' : 'RC'}
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-xs font-bold text-[var(--text)] truncate">
-                {currentRole}
+                {user?.name ?? currentRole}
               </div>
               <div className="text-[10px] text-[var(--text-muted)] truncate">
-                Admin Access
+                {currentRole} · Profile & Password
               </div>
             </div>
-          </div>
+          </button>
 
           {/* Logout Button */}
           <button
@@ -819,7 +928,7 @@ export default function AdminDashboard() {
       </aside>
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 bg-[var(--bg)] overflow-y-auto min-h-screen transition-colors duration-200">
+      <main className="flex-1 bg-[var(--bg)] overflow-y-auto min-h-screen transition-colors duration-200 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
         
         {/* ==================== UNIVERSAL COMPACT HEADER ==================== */}
         <div className="bg-[var(--surface)] border-b border-[var(--border)]">
@@ -860,19 +969,92 @@ export default function AdminDashboard() {
 
             {/* Right: Actions */}
             <div className="flex items-center gap-2 flex-shrink-0">
-              <LanguageSwitcher />
-              <ThemeToggle />
-              {user?.role !== 'Staff' && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('Notifications')}
+                className="relative p-2 rounded-xl border border-[var(--border)] text-[var(--text)] hover:bg-[var(--card-subtle)]"
+                aria-label={`Notifications, ${unreadNotifications} unread`}
+                title="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadNotifications > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[var(--gold)] text-black text-[9px] font-bold flex items-center justify-center">{unreadNotifications}</span>
+                )}
+              </button>
+              {/* On phones these two are already in the top bar */}
+              <div className="hidden md:flex items-center gap-2">
+                <LanguageSwitcher />
+                <ThemeToggle />
+              </div>
+
+              {/* Profile Menu Dropdown - Desktop only */}
+              <div className="hidden md:block relative">
                 <button
                   type="button"
-                  onClick={() => setShowBookingForm(true)}
-                  title="Register a booking for a walk-in or phone client"
-                  className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all"
+                  onClick={() => setShowProfileMenu(!showProfileMenu)}
+                  title={user?.name}
+                  className="w-9 h-9 rounded-full bg-gradient-to-br from-[var(--gold)] to-[#AA771C] flex items-center justify-center text-white font-bold text-sm hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all border-2 border-[var(--surface)]"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span className="hidden sm:inline">New Booking</span>
+                  {user?.name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'U'}
                 </button>
-              )}
+
+                {/* Dropdown Menu */}
+                {showProfileMenu && (
+                  <>
+                    {/* Backdrop */}
+                    <div 
+                      className="fixed inset-0 z-40" 
+                      onClick={() => setShowProfileMenu(false)}
+                    />
+                    
+                    {/* Menu */}
+                    <div className="absolute right-0 top-full mt-2 w-56 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-lg z-50 overflow-hidden">
+                      {/* User Info Header */}
+                      <div className="px-4 py-3 border-b border-[var(--border)] bg-[var(--card-subtle)]">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--gold)] to-[#AA771C] flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+                            {user?.name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'U'}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-sm font-semibold text-[var(--text)] truncate">{user?.name}</div>
+                            <div className="text-[10px] text-[var(--text-muted)] truncate">{currentRole}</div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Menu Items */}
+                      <div className="py-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveTab('Settings');
+                            setSettingsTab('profile');
+                            setShowProfileMenu(false);
+                          }}
+                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-[var(--text)] hover:bg-[var(--card-subtle)] transition-colors"
+                        >
+                          <UserCog className="w-4 h-4 text-[var(--text-muted)]" />
+                          <span>My Profile</span>
+                        </button>
+
+                        <div className="my-1 border-t border-[var(--border)]" />
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowProfileMenu(false);
+                            logout();
+                          }}
+                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors"
+                        >
+                          <LogOut className="w-4 h-4" />
+                          <span>Logout</span>
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -881,7 +1063,17 @@ export default function AdminDashboard() {
         <div className="p-4 sm:p-6 lg:p-8">
 
         {/* ==================== 1. DASHBOARD VIEW ==================== */}
-        {activeTab === 'Dashboard' && (
+        {activeTab === 'Dashboard' && !isOwner && (
+          <DeskDashboard
+            name={user?.name ?? 'Receptionist'}
+            onNavigate={(tab) => setActiveTab(tab)}
+            onOpenBooking={(id) => void openBookingById(id)}
+            onOpenNotification={openNotification}
+            onToast={(m) => showToast(m)}
+          />
+        )}
+
+        {activeTab === 'Dashboard' && isOwner && (
           <div className="max-w-7xl mx-auto space-y-8">
             {/* CARDS ROW */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -988,6 +1180,34 @@ export default function AdminDashboard() {
               </div>
             </div>
 
+            {/* TEAM & SALARIES (owner) */}
+            {user?.role === 'Studio Owner' && teamStats && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-serif text-lg font-bold text-[var(--text)] flex items-center gap-2">
+                    <UserCog className="w-4 h-4 text-[var(--gold)]" /> Team &amp; salaries
+                  </h3>
+                  <button type="button" onClick={() => setActiveTab('My Employees')} className="text-xs font-semibold text-[var(--gold-text)] hover:underline">
+                    Open My Employees →
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                  {([
+                    ['Active employees', String(teamStats.activeEmployees)],
+                    ['Salary expense this month', formatCurrency(teamStats.monthExpected)],
+                    ['Salaries paid this month', formatCurrency(teamStats.monthPaid)],
+                    ['Outstanding salaries (all months)', formatCurrency(teamStats.outstandingAllMonths)],
+                    ['Pending invitations', String(teamStats.pendingInvitations)]
+                  ] as const).map(([label, value]) => (
+                    <div key={label} className="p-3 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] min-w-0">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</div>
+                      <div className="mt-1 text-base sm:text-lg font-bold text-[var(--text)] tabular-nums truncate">{value}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* RECENT BOOKINGS TABLE */}
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-sm overflow-hidden">
               <div className="p-5 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1000,15 +1220,59 @@ export default function AdminDashboard() {
                       {t('admin.table.subtitle')}
                     </p>
                   </div>
-                  <a
-                    href="/api/admin/reports?export=excel"
-                    download
-                    className="px-3 py-1.5 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--surface)] text-[var(--gold)] border border-[var(--gold)]/30 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer shrink-0"
-                    title="Export all reservations to Excel / CSV"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Export Excel</span>
-                  </a>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!filteredBookings.length) return;
+                        
+                        const { exportTableToPDF } = await import('@/lib/pdf-export');
+                        const pdfData = filteredBookings.map(b => ({
+                          code: b.bookingCode || '—',
+                          customer: b.fullName,
+                          phone: b.phone,
+                          package: b.packageName,
+                          eventDate: formatDate(b.eventDate),
+                          city: b.city || '—',
+                          time: b.timeOfDay || '—',
+                          status: b.status
+                        }));
+                        
+                        exportTableToPDF({
+                          title: 'Bookings List',
+                          subtitle: statusFilter === 'All' ? 'All bookings' : `${statusFilter} bookings`,
+                          columns: [
+                            { header: 'Code', key: 'code', width: 25 },
+                            { header: 'Customer', key: 'customer', width: 40 },
+                            { header: 'Phone', key: 'phone', width: 30 },
+                            { header: 'Package', key: 'package', width: 40 },
+                            { header: 'Event Date', key: 'eventDate', width: 30 },
+                            { header: 'City', key: 'city', width: 25 },
+                            { header: 'Time', key: 'time', width: 20 },
+                            { header: 'Status', key: 'status', width: 20 }
+                          ],
+                          data: pdfData,
+                          filename: `hawi_bookings_${new Date().toISOString().slice(0, 10)}.pdf`,
+                          orientation: 'landscape',
+                          footerText: 'Bookings Management'
+                        });
+                      }}
+                      disabled={!filteredBookings.length}
+                      className="px-3 py-1.5 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Save PDF</span>
+                    </button>
+                    <a
+                      href="/api/admin/reports?export=excel"
+                      download
+                      className="px-3 py-1.5 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--surface)] text-[var(--gold)] border border-[var(--gold)]/30 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer shrink-0"
+                      title="Export all reservations to Excel / CSV"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Export Excel</span>
+                    </a>
+                  </div>
                 </div>
 
                 {/* Filter tabs */}
@@ -1240,15 +1504,30 @@ export default function AdminDashboard() {
                 </p>
               </div>
 
-              <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
-                  type="text"
-                  placeholder={t('admin.table.searchPlaceholder')}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-xs text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
-                />
+              <div className="flex items-center gap-3">
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    type="text"
+                    placeholder={t('admin.table.searchPlaceholder')}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-xs text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
+                  />
+                </div>
+
+                {/* New Booking Button */}
+                {user?.role !== 'Staff' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowBookingForm(true)}
+                    title="Register a booking for a walk-in or phone client"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[var(--gold)] to-[#AA771C] hover:shadow-lg hover:shadow-[var(--gold)]/20 transition-all whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>New Booking</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1301,7 +1580,6 @@ export default function AdminDashboard() {
                       <div className="text-xs text-[var(--text-muted)] space-y-1">
                         <div><strong className="text-[var(--text)]">Package:</strong> {b.packageName} ({b.packagePrice})</div>
                         <div><strong className="text-[var(--text)]">Event Date:</strong> {b.eventDate} · {b.timeOfDay}</div>
-                        <div><strong className="text-[var(--text)]">Venue:</strong> {b.venue || '—'}</div>
                         <div className="flex items-center gap-2">
                           <strong className="text-[var(--text)]">Telegram:</strong>
                           {b.telegramUsername ? (
@@ -1384,7 +1662,26 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* ==================== 3. PACKAGES VIEW ==================== */}
+        {/* ==================== CALENDAR · PAYMENTS · NOTIFICATIONS · MY SALARY · ASSIGNMENTS ==================== */}
+        {activeTab === 'Calendar' && <CalendarView bookings={bookings} onOpenBooking={setSelectedBooking} />}
+
+        {activeTab === 'Payments' && <FinanceView customerPaymentsOnly canRecord={canRecordPayments} />}
+
+        {activeTab === 'Notifications' && <NotificationsView canAnnounce={isOwner} onOpenBooking={(id) => void openBookingById(id)} />}
+
+        {activeTab === 'My Salary' && <MySalaryView />}
+        {activeTab === 'My Stock' && !isOwner && <MyStockView />}
+
+        {activeTab === 'Assignments' && isOwner && <AssignmentsTracker onOpenBooking={(id) => void openBookingById(id)} />}
+
+        {activeTab === 'Stock Management' && isOwner && <StockManagementView />}
+
+        {/* ==================== 4. FINANCE & REPORTS VIEW (Admin Only) ==================== */}
+        {activeTab === 'My Employees' && <EmployeesView />}
+
+        {activeTab === 'Finance' && isOwner && <FinanceView canRecord />}
+
+        {/* ==================== 5. PACKAGES VIEW ==================== */}
         {activeTab === 'Packages' && (
           <PackagesManager onShowToast={showToast} />
         )}
@@ -1395,84 +1692,97 @@ export default function AdminDashboard() {
         )}
 
         {/* ==================== 5. ACTIVITY LOG VIEW ==================== */}
-        {activeTab === 'Finance' && <FinanceView canRecord={user?.role === 'Studio Owner' || user?.role === 'Receptionist'} />}
-
         {activeTab === 'Activity Log' && (
           <ActivityLogView />
         )}
 
         {/* ==================== 6. CUSTOMERS VIEW ==================== */}
         {activeTab === 'Customers' && (
-          <div className="space-y-6 max-w-7xl mx-auto">
-            <div className="pb-6 border-b border-[var(--border)]">
-              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
-                Customer Roster
-              </h1>
-              <p className="text-xs text-[var(--text-muted)] mt-1">
-                Directory of brides, grooms, and booking representatives.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-sm overflow-hidden">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[var(--card-subtle)] text-[var(--text-muted)] uppercase text-[10px] tracking-wider border-b border-[var(--border)]">
-                  <tr>
-                    <th className="py-3 px-4 font-semibold">Client Name</th>
-                    <th className="py-3 px-4 font-semibold">Phone Number</th>
-                    <th className="py-3 px-4 font-semibold">Telegram</th>
-                    <th className="py-3 px-4 font-semibold">Selected Package</th>
-                    <th className="py-3 px-4 font-semibold">Event Date</th>
-                    <th className="py-3 px-4 font-semibold text-right">Direct Contact</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {bookings.map((c) => (
-                    <tr key={c.id} className="hover:bg-[var(--card-subtle)] transition-colors">
-                      <td className="py-3.5 px-4 font-semibold text-[var(--text)]">{c.fullName}</td>
-                      <td className="py-3.5 px-4 font-mono text-[var(--gold-text)]">{c.phone}</td>
-                      <td className="py-3.5 px-4 font-mono text-sky-500">
-                        {c.telegramUsername ? `@${c.telegramUsername}` : 'Phone-only'}
-                      </td>
-                      <td className="py-3.5 px-4 text-[var(--text-muted)]">{c.packageName}</td>
-                      <td className="py-3.5 px-4 font-mono text-[var(--text)]">{c.eventDate}</td>
-                      <td className="py-3.5 px-4 text-right">
-                        <a
-                          href={`tel:${c.phone}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--card-subtle)] hover:bg-[var(--surface)] border border-[var(--border)] text-xs font-semibold text-[var(--text)]"
-                        >
-                          <Phone className="w-3 h-3 text-[var(--gold)]" />
-                          <span>Call</span>
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <CustomersView
+            onNewBooking={(c) => {
+              setBookingFormCustomer(c);
+              setShowBookingForm(true);
+            }}
+            onOpenBooking={(id) => void openBookingById(id)}
+          />
         )}
 
-        {/* ==================== 7. SETTINGS VIEW ==================== */}
+        {/* ==================== 7. PROFILE & PASSWORD VIEW (every role) ==================== */}
+        {activeTab === 'Profile' && user && (
+          <ProfilePanel
+            name={user.name}
+            username={user.username}
+            roleLabel={user.employeeRoleLabel ? `${currentRole} · ${user.employeeRoleLabel}` : currentRole}
+            details={[['Employee ID', user.employeeCode], ['Phone', user.phone], ['Email', user.email]]}
+            onSaved={(m) => showToast(m)}
+          />
+        )}
+
+        {/* ==================== 8. SETTINGS VIEW (All Users) ==================== */}
         {activeTab === 'Settings' && (
-          <div className="space-y-6 max-w-4xl mx-auto">
-            <div className="pb-6 border-b border-[var(--border)]">
-              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">
-                Studio & System Settings
-              </h1>
-              <p className="text-xs text-[var(--text-muted)] mt-1">
-                Manage booking days, the studio's phone numbers, deposit accounts and notifications.
-              </p>
+          <div className="space-y-6">
+            {/* Top Tab Navigation */}
+            <div className="border-b border-[var(--border)]">
+              <div className="flex gap-1" role="tablist" aria-label="Settings sections">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={settingsTab === 'profile'}
+                  onClick={() => setSettingsTab('profile')}
+                  className={`px-4 py-3 font-semibold text-sm relative ${
+                    settingsTab === 'profile'
+                      ? 'text-[var(--gold-text)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  My Profile
+                  {settingsTab === 'profile' && (
+                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--gold)]" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={settingsTab === 'system'}
+                  onClick={() => setSettingsTab('system')}
+                  className={`px-4 py-3 font-semibold text-sm relative ${
+                    settingsTab === 'system'
+                      ? 'text-[var(--gold-text)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  System Settings
+                  {settingsTab === 'system' && (
+                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--gold)]" />
+                  )}
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-6">
-              {/* Booking days: daily limit and closed days (customer calendar reads them) */}
-              <ScheduleSettings
-                canEditLimit={user?.role === 'Studio Owner'}
-                canCloseDays={user?.role === 'Studio Owner' || user?.role === 'Receptionist'}
+            {/* My Profile Tab */}
+            {settingsTab === 'profile' && user && (
+              <MyProfileSettings
+                user={{
+                  name: user.name,
+                  username: user.username,
+                  role: user.role,
+                  employeeRoleLabel: user.employeeRoleLabel,
+                  employeeCode: user.employeeCode,
+                  phone: user.phone,
+                  email: user.email
+                }}
+                currentRole={currentRole}
               />
+            )}
 
-              {/* Phone numbers & deposit accounts (owner edits; the public site reads them) */}
+            {/* System Settings Tab */}
+            {settingsTab === 'system' && (
+              <div className="space-y-6">
+              {/* Phone numbers (owner edits; the public site reads them) */}
               <StudioContactSettings canEdit={user?.role === 'Studio Owner'} />
+
+              {/* What receptionists may do with customer money */}
+              {isOwner && <StaffPermissionsSettings />}
 
               {/* Push Notifications Setting */}
               <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
@@ -1590,34 +1900,6 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
-              {/* Maintenance & Reset */}
-              <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
-                <h3 className="font-serif text-lg font-bold text-[var(--text)] flex items-center gap-2">
-                  <RotateCcw className="w-4 h-4 text-[var(--gold)]" />
-                  <span>Database & Demo Controls</span>
-                </h3>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Reset your local storage bookings to sample test data with Pending, Confirmed, Completed, and Rejected reservations.
-                </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleResetDemo}
-                    className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-[var(--card-subtle)] text-[var(--text)] hover:bg-[var(--surface)] border border-[var(--border)] transition-colors"
-                  >
-                    Reset Demo Bookings to Default
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleAdminLogout}
-                    className="px-4 py-2.5 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
-                  >
-                    Clear Session &amp; Private Caches
-                  </button>
-                </div>
-              </div>
-
               {/* PWA System & Version Footer */}
               <div className="p-5 rounded-2xl bg-[var(--card-subtle)] border border-[var(--border)] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
                 <div>
@@ -1640,18 +1922,36 @@ export default function AdminDashboard() {
                   <span>{checkingUpdate ? 'Checking...' : 'Check for updates'}</span>
                 </button>
               </div>
-            </div>
+              </div>
+            )}
           </div>
         )}
         
         </div> {/* End content wrapper */}
       </main>
 
+      <MobileTabBar
+        tabs={mobileTabs}
+        active={activeTab}
+        menuOpen={mobileSidebarOpen}
+        onToggleMenu={() => setMobileSidebarOpen((o) => !o)}
+        onSelect={(id) => {
+          setActiveTab(id);
+          setMobileSidebarOpen(false);
+          window.scrollTo({ top: 0 });
+        }}
+      />
+
       {showBookingForm && (
         <AdminBookingForm
-          onClose={() => setShowBookingForm(false)}
+          initialCustomer={bookingFormCustomer ?? undefined}
+          onClose={() => {
+            setShowBookingForm(false);
+            setBookingFormCustomer(null);
+          }}
           onCreated={(booking) => {
             setShowBookingForm(false);
+            setBookingFormCustomer(null);
             setSelectedBooking(booking);
             showToast(`Booking ${booking.bookingCode} registered for ${booking.fullName}.`);
           }}
@@ -1694,7 +1994,7 @@ export default function AdminDashboard() {
                 </select>
               </div>
 
-              {reasonModalTarget.action === 'Cancelled' && (reasonModalTarget.booking.amountReceived ?? 0) > 0 && (
+              {reasonModalTarget.action === 'Cancelled' && canRecordPayments && (reasonModalTarget.booking.amountReceived ?? 0) > 0 && (
                 <div className="space-y-1">
                   <label className="font-semibold text-[var(--text)]" htmlFor="refund-amount">Refund to client (Birr)</label>
                   <input
@@ -1985,7 +2285,6 @@ export default function AdminDashboard() {
                 </div>
                 <div><strong className="text-[var(--text)]">Event Date:</strong> {selectedBooking.eventDate}</div>
                 <div><strong className="text-[var(--text)]">Time:</strong> {selectedBooking.timeOfDay}</div>
-                <div><strong className="text-[var(--text)]">Venue:</strong> {selectedBooking.venue || '—'}</div>
                 <div className="flex items-center gap-1.5 pt-1">
                   <strong className="text-[var(--text)]">Phone:</strong>
                   <a href={`tel:${selectedBooking.phone}`} className="text-[var(--gold-text)] font-mono font-bold hover:underline">
@@ -2021,6 +2320,28 @@ export default function AdminDashboard() {
               </div>
             )}
 
+            {/* Team: camera men / makeup artists, their progress and completion */}
+            <div className="p-4 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-3">
+              <BookingTeamPanel
+                booking={selectedBooking}
+                canEdit
+                onSaved={(b, message) => {
+                  setSelectedBooking(b);
+                  showToast(message);
+                }}
+              />
+              {!['Rejected', 'Cancelled', 'Expired'].includes(selectedBooking.status) && (
+                <BookingDetailsEditor
+                  key={selectedBooking.id}
+                  booking={selectedBooking}
+                  onSaved={(b, message) => {
+                    setSelectedBooking(b);
+                    showToast(message);
+                  }}
+                />
+              )}
+            </div>
+
             {/* Payments: what was received, what is left, and recording a new payment */}
             <div className="p-4 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2051,8 +2372,11 @@ export default function AdminDashboard() {
                 </p>
               )}
 
+              {['Confirmed', 'Completed'].includes(selectedBooking.status) && !canRecordPayments && (
+                <p className="text-[11px] text-[var(--text-muted)]">Recording payments is not enabled for your account. Ask the studio owner.</p>
+              )}
               {['Confirmed', 'Completed'].includes(selectedBooking.status) &&
-                user?.role !== 'Staff' &&
+                canRecordPayments &&
                 (paymentDraft === null || paymentDraft.bookingId !== selectedBooking.id ? (
                   <button
                     type="button"

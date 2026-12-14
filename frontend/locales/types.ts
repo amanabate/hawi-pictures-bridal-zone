@@ -273,10 +273,6 @@ export interface TranslationSchema {
     packagePriceLabel: string;
     depositRequiredLabel: string;
     packageIncludedItems: string;
-    venueSectionTitle: string;
-    venueLabel: string;
-    venuePlaceholder: string;
-    venueSuggestionsTitle: string;
     notesSectionTitle: string;
     notesLabel: string;
     notesPlaceholder: string;
@@ -310,7 +306,6 @@ export interface TranslationSchema {
       morningUnavailable: string;
       afternoonUnavailable: string;
       eveningUnavailable: string;
-      enterVenue: string;
       fileTooLarge: string;
       saveFailed: string;
     };
@@ -344,6 +339,7 @@ export interface TranslationSchema {
       activityLog: string;
       reviews: string;
       customers: string;
+      employees: string;
       settings: string;
     };
     metrics: {

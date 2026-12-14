@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { TrendingUp, TrendingDown, Minus, Hourglass, Wallet, Table2, BarChart3, RefreshCw, LayoutDashboard, Clock3, CheckCircle2 } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, Hourglass, Wallet, Table2, BarChart3, RefreshCw, LayoutDashboard, Clock3, CheckCircle2, CreditCard, Plus, Trash2, ArrowUp, ArrowDown, Save, Lock, AlertCircle, CheckCircle2 as Check, Landmark, Smartphone } from 'lucide-react';
 import PaymentsLedger, { LedgerTab } from './PaymentsLedger';
 import { apiRequest, apiRequestRaw, DATA_CHANGED_EVENT } from '@/lib/api-client';
 import { PAYMENT_PROVIDERS, PaymentProvider } from '@/data/packages';
+import { useStudioContact, saveStudioContact, StudioContact } from '@/lib/studio-contact';
+import { notifyDataChanged } from '@/lib/api-client';
+import { useAdminAuth } from '@/lib/admin-auth-context';
 
 /**
  * Finance: revenue the studio actually received (verified deposit and balance
@@ -26,6 +29,13 @@ interface FinanceData {
   byMethod: { month: Array<{ method: string; total: number }>; year: Array<{ method: string; total: number }> };
   awaitingVerification: { total: number; count: number };
   toCollect: { total: number; count: number };
+  /** Money spent (e.g. stock purchases), kept apart from revenue. */
+  expenses?: {
+    month: { total: number; byCategory: Array<{ category: string; label: string; total: number; count: number }> };
+    year: { total: number; byCategory: Array<{ category: string; label: string; total: number; count: number }> };
+  };
+  /** Inventory value (an asset) and stock used up this month (not an expense: it was paid when bought). */
+  stock?: { inventoryValue: number; consumptionMonth: { value: number; count: number } };
 }
 
 type Range = 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -223,10 +233,212 @@ function RevenueChart({ range, buckets }: { range: Range; buckets: Bucket[] }) {
   );
 }
 
-type FinanceTab = 'overview' | LedgerTab;
+type FinanceTab = 'overview' | 'accounts' | LedgerTab;
 
-export default function FinanceView({ canRecord = true }: { canRecord?: boolean }) {
-  const [tab, setTab] = useState<FinanceTab>('overview');
+const PROVIDER_CODES = Object.keys(PAYMENT_PROVIDERS) as PaymentProvider[];
+const MAX_ACCOUNTS = PROVIDER_CODES.length;
+
+const inputClass =
+  'w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)] disabled:opacity-70 disabled:cursor-not-allowed';
+
+/** Deposit accounts tab content */
+function AccountSettingsTab() {
+  const { user } = useAdminAuth();
+  const canEdit = user?.role === 'Studio Owner';
+  const saved = useStudioContact();
+  const [draft, setDraft] = useState<StudioContact | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [status, setStatus] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+
+  const form = draft ?? saved;
+  const edit = (change: (current: StudioContact) => StudioContact) => {
+    setStatus(null);
+    setDraft(change(structuredClone(form)));
+  };
+
+  const unusedProviders = PROVIDER_CODES.filter((code) => !form.accounts.some((a) => a.provider === code));
+
+  const handleSave = async () => {
+    if (!draft) return;
+    setIsSaving(true);
+    setStatus(null);
+    try {
+      await saveStudioContact(draft);
+      setDraft(null);
+      notifyDataChanged();
+      setStatus({ kind: 'success', message: 'Saved. The website now shows these accounts.' });
+    } catch (err) {
+      setStatus({ kind: 'error', message: err instanceof Error ? err.message : 'Could not save. Please try again.' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {!canEdit && (
+        <div className="flex items-center gap-2 p-3 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] text-xs text-[var(--text-muted)]">
+          <Lock className="w-3.5 h-3.5 shrink-0" />
+          <span>Only the Studio Owner can change deposit accounts.</span>
+        </div>
+      )}
+
+      {/* Deposit accounts */}
+      <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
+        <div>
+          <h3 className="font-serif text-lg font-bold text-[var(--text)] flex items-center gap-2">
+            <CreditCard className="w-4 h-4 text-[var(--gold)]" />
+            <span>Deposit Bank & Mobile Accounts</span>
+          </h3>
+          <p className="text-xs text-[var(--text-muted)] mt-1">
+            Customers pay their deposit into these accounts. The booking form shows them in this order.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          {form.accounts.map((account, i) => {
+            const info = PAYMENT_PROVIDERS[account.provider];
+            return (
+              <div key={account.provider} className="p-3.5 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {info.logo ? (
+                      <img src={info.logo} alt="" className="w-8 h-8 rounded-full bg-white border border-[var(--border)] p-0.5 object-contain shrink-0" />
+                    ) : (
+                      <span
+                        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: `${info.accent}1F`, color: info.accent }}
+                      >
+                        {info.kind === 'mobile' ? <Smartphone className="w-4 h-4" /> : <Landmark className="w-4 h-4" />}
+                      </span>
+                    )}
+                    <span className="text-xs sm:text-sm font-bold text-[var(--text)] truncate">{info.name}</span>
+                  </div>
+                  {canEdit && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        title="Move up"
+                        disabled={i === 0}
+                        onClick={() => edit((c) => ([c.accounts[i - 1], c.accounts[i]] = [c.accounts[i], c.accounts[i - 1]], c))}
+                        className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-30"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Move down"
+                        disabled={i === form.accounts.length - 1}
+                        onClick={() => edit((c) => ([c.accounts[i], c.accounts[i + 1]] = [c.accounts[i + 1], c.accounts[i]], c))}
+                        className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-30"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Remove account"
+                        disabled={form.accounts.length === 1}
+                        onClick={() => edit((c) => ({ ...c, accounts: c.accounts.filter((_, j) => j !== i) }))}
+                        className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10 disabled:opacity-30"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block text-[11px] font-semibold text-[var(--text-muted)]">
+                    Account number
+                    <input
+                      className={`${inputClass} mt-1 font-mono`}
+                      inputMode="numeric"
+                      value={account.accountNumber}
+                      maxLength={40}
+                      disabled={!canEdit}
+                      onChange={(e) => edit((c) => ((c.accounts[i].accountNumber = e.target.value), c))}
+                    />
+                  </label>
+                  <label className="block text-[11px] font-semibold text-[var(--text-muted)]">
+                    Account holder name
+                    <input
+                      className={`${inputClass} mt-1`}
+                      value={account.accountName}
+                      maxLength={120}
+                      disabled={!canEdit}
+                      onChange={(e) => edit((c) => ((c.accounts[i].accountName = e.target.value), c))}
+                    />
+                  </label>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {canEdit && form.accounts.length < MAX_ACCOUNTS && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-[11px] text-[var(--text-muted)]">Add account:</span>
+            {unusedProviders.map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() =>
+                  edit((c) => ({ ...c, accounts: [...c.accounts, { provider: code, accountName: 'Hawi Pictures & Bridal Zone', accountNumber: '' }] }))
+                }
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] hover:border-[var(--gold)] transition-colors"
+              >
+                <Plus className="w-3 h-3" />
+                {PAYMENT_PROVIDERS[code].shortName}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!draft || isSaving}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-black bg-gradient-to-r from-[#D4AF37] to-[#AA771C] hover:opacity-90 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {isSaving ? 'Saving…' : 'Save Accounts'}
+          </button>
+          {draft && !isSaving && (
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(null);
+                setStatus(null);
+              }}
+              className="px-4 py-2.5 rounded-xl text-xs font-semibold border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
+            >
+              Discard changes
+            </button>
+          )}
+          {status && (
+            <span
+              className={`inline-flex items-center gap-1.5 text-xs ${
+                status.kind === 'success' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
+              }`}
+            >
+              {status.kind === 'success' ? <Check className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+              {status.message}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Owner: Overview (business revenue) plus the payment ledgers.
+ * customerPaymentsOnly (receptionist "Payments"): only the customer payment ledgers, never the revenue report.
+ */
+export default function FinanceView({ canRecord = true, customerPaymentsOnly = false }: { canRecord?: boolean; customerPaymentsOnly?: boolean }) {
+  const [tab, setTab] = useState<FinanceTab>(customerPaymentsOnly ? 'pending' : 'overview');
   // Badge counts for the two payment tabs (all records, no filters), from the database.
   const [ledgerCounts, setLedgerCounts] = useState<{ pending: number; completed: number } | null>(null);
   const fetchCounts = useCallback(
@@ -268,12 +480,13 @@ export default function FinanceView({ canRecord = true }: { canRecord?: boolean 
   };
 
   useEffect(() => {
+    if (customerPaymentsOnly) return;
     void fetchFinance();
     // refresh after confirmations, balance payments, deletions…
     const onChange = () => void fetchFinance();
     window.addEventListener(DATA_CHANGED_EVENT, onChange);
     return () => window.removeEventListener(DATA_CHANGED_EVENT, onChange);
-  }, [fetchFinance]);
+  }, [fetchFinance, customerPaymentsOnly]);
 
   const buckets = useMemo(() => data?.series[range] ?? [], [data, range]);
   const rangeTotal = useMemo(() => buckets.reduce((s, b) => s + b.total, 0), [buckets]);
@@ -284,15 +497,17 @@ export default function FinanceView({ canRecord = true }: { canRecord?: boolean 
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3 pb-4 border-b border-[var(--border)]">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">Finance</h1>
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text)]">{customerPaymentsOnly ? 'Payments' : 'Finance'}</h1>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            Revenue received: verified deposits and balance payments, minus refunds, by the day they were verified (Addis Ababa time).
+            {customerPaymentsOnly
+              ? `Customer payments: booking price, deposit, balance still due and payment history.${canRecord ? '' : ' Recording payments is not enabled for your account.'}`
+              : 'Revenue received: verified deposits and balance payments, minus refunds, by the day they were verified (Addis Ababa time).'}
           </p>
         </div>
         <button
           type="button"
           onClick={() => {
-            load();
+            if (!customerPaymentsOnly) load();
             void fetchCounts();
           }}
           disabled={loading}
@@ -306,9 +521,10 @@ export default function FinanceView({ canRecord = true }: { canRecord?: boolean 
       <div role="tablist" aria-label="Finance sections" className="flex gap-1 overflow-x-auto border-b border-[var(--border)] -mt-2">
         {([
           { id: 'overview', label: 'Overview', Icon: LayoutDashboard, count: null },
+          { id: 'accounts', label: 'Account Settings', Icon: CreditCard, count: null },
           { id: 'pending', label: 'Pending Payments', Icon: Clock3, count: ledgerCounts?.pending ?? null },
           { id: 'completed', label: 'Completed Payments', Icon: CheckCircle2, count: ledgerCounts?.completed ?? null }
-        ] as const).map(({ id, label, Icon, count }) => (
+        ] as const).filter((t) => !customerPaymentsOnly || t.id !== 'overview').filter((t) => !customerPaymentsOnly || t.id !== 'accounts').map(({ id, label, Icon, count }) => (
           <button
             key={id}
             type="button"
@@ -337,10 +553,12 @@ export default function FinanceView({ canRecord = true }: { canRecord?: boolean 
         ))}
       </div>
 
-      {tab !== 'overview' ? (
+      {tab === 'pending' || tab === 'completed' ? (
         <div role="tabpanel" id={`finance-panel-${tab}`} aria-labelledby={`finance-tab-${tab}`}>
           <PaymentsLedger key={tab} tab={tab} canRecord={canRecord} onChanged={() => void fetchCounts()} />
         </div>
+      ) : tab === 'accounts' ? (
+        <AccountSettingsTab />
       ) : (
       <div role="tabpanel" id="finance-panel-overview" aria-labelledby="finance-tab-overview" className="space-y-6">
       {error && <div role="alert" className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400">{error}</div>}
@@ -492,6 +710,36 @@ export default function FinanceView({ canRecord = true }: { canRecord?: boolean 
           </div>
         </div>
       </div>
+
+      {/* Expenses and stock: separate from revenue, and never added to each other */}
+      {data?.expenses && data.stock && (
+        <section className="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+          <div>
+            <h2 className="font-serif text-lg font-bold text-[var(--text)]">Expenses & stock</h2>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              Stock purchases are expenses (recorded once per purchase). Inventory value is what is still on the shelf, and consumption is stock
+              already paid for and used up: neither is a second expense.
+            </p>
+          </div>
+          <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              ['Expenses this month', birr(data.expenses.month.total), data.expenses.month.byCategory.map((c) => `${c.label}: ${birr(c.total)}`).join(' · ') || 'None recorded'],
+              ['Expenses this year', birr(data.expenses.year.total), data.expenses.year.byCategory.map((c) => `${c.label}: ${birr(c.total)}`).join(' · ') || 'None recorded'],
+              ['Inventory value', birr(data.stock.inventoryValue), 'Stock on hand at latest cost'],
+              ['Stock used this month', birr(data.stock.consumptionMonth.value), `${data.stock.consumptionMonth.count} usage line${data.stock.consumptionMonth.count === 1 ? '' : 's'}, at cost`]
+            ].map(([label, value, hint]) => (
+              <div key={label} className="p-3 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
+                <dt className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</dt>
+                <dd className="mt-1 text-lg font-bold text-[var(--text)] tabular-nums">{value}</dd>
+                <dd className="text-[11px] text-[var(--text-muted)]">{hint}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Revenue this month minus expenses this month: <strong className="text-[var(--text)]">{birr(data.periods.month.total - data.expenses.month.total)}</strong> (salaries are managed in My Employees and not included here).
+          </p>
+        </section>
+      )}
       </div>
       )}
     </div>

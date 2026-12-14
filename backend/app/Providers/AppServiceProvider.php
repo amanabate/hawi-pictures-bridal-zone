@@ -11,7 +11,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Stock alert settings, read once per request.
+        $this->app->scoped(\App\Support\StockSettings::class);
     }
 
     public function boot(): void

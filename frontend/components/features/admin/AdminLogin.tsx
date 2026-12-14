@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAdminAuth } from '@/lib/admin-auth-context';
-import { Lock, User, AlertCircle, Eye, EyeOff, Camera, Heart } from 'lucide-react';
+import { Lock, Phone, AlertCircle, Eye, EyeOff, Camera, Heart } from 'lucide-react';
 import { useLanguage } from '@/lib/language-context';
 
 export default function AdminLogin() {
@@ -24,7 +24,7 @@ export default function AdminLogin() {
       if (success) {
         navigate('/admin');
       } else {
-        setError('Invalid credentials. Please check your username/email/phone and password.');
+        setError('Invalid credentials. Please check your phone number and password.');
       }
     } catch (err) {
       setError('An error occurred. Please try again.');
@@ -132,14 +132,18 @@ export default function AdminLogin() {
                 </p>
               </div>
 
-              {/* Demo Credentials Info */}
-              <div className="mb-6 p-3 bg-[var(--card-subtle)] border border-[var(--border)] rounded-xl">
-                <p className="text-xs font-semibold text-[var(--text-muted)] mb-2">Demo Credentials:</p>
-                <div className="text-xs text-[var(--text)] space-y-1">
-                  <p><strong>Owner:</strong> admin / admin123</p>
-                  <p><strong>Staff:</strong> receptionist / reception123</p>
+              {/* Demo Credentials Info - Only show in development */}
+              {process.env.NODE_ENV === 'development' && (
+                <div className="mb-6 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl">
+                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 mb-2">
+                    ⚠️ Development Mode - Demo Access
+                  </p>
+                  <div className="text-xs text-[var(--text-muted)] space-y-1">
+                    <p>Contact your administrator for login credentials.</p>
+                    <p className="text-[10px]">Phone number, username, or email can be used to sign in.</p>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Error Message */}
               {error && (
@@ -151,25 +155,29 @@ export default function AdminLogin() {
 
               {/* Login Form */}
               <form onSubmit={handleSubmit} className="space-y-6">
-                {/* Username/Email/Phone Input */}
+                {/* Phone Number Input (Primary) */}
                 <div>
                   <label htmlFor="identifier" className="block text-sm font-semibold text-[var(--text)] mb-2">
-                    Username, Email, or Phone
+                    Phone Number
                   </label>
                   <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--text-muted)]" />
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--text-muted)]" />
                     <input
                       id="identifier"
                       type="text"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="Enter username, email, or phone"
+                      placeholder="09XX XXX XXX"
                       className="w-full pl-11 pr-4 py-3 bg-[var(--surface)] border border-[var(--border)] rounded-xl text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)] focus:border-transparent transition-all"
                       required
-                      autoComplete="username"
+                      autoComplete="tel"
                       disabled={isLoading}
+                      inputMode="tel"
                     />
                   </div>
+                  <p className="mt-1.5 text-[10px] text-[var(--text-muted)]">
+                    You can also use username or email
+                  </p>
                 </div>
 
                 {/* Password Input */}

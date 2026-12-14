@@ -53,6 +53,35 @@ class Booking extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(BookingAssignment::class);
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    /** Every booking belongs to a customer record (matched by phone; created on first booking). */
+    protected static function booted(): void
+    {
+        static::saving(function (Booking $booking) {
+            if (! $booking->customer_id && $booking->phone) {
+                $booking->customer_id = Customer::firstOrCreate(
+                    ['phone' => $booking->phone],
+                    ['full_name' => $booking->customer_name, 'telegram_username' => $booking->telegram_username, 'created_by' => $booking->created_by]
+                )->id;
+            }
+        });
+    }
+
+    /** Cancelled, rejected or expired: no work happens on it. */
+    public function isClosed(): bool
+    {
+        return in_array($this->status, ['cancelled', 'rejected', 'expired'], true);
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->whereIn('status', self::ACTIVE_STATUSES);

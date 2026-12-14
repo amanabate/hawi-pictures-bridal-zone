@@ -1,11 +1,7 @@
 {
   "compilerOptions": {
-    "target": "ES2017",
-    "lib": [
-      "dom",
-      "dom.iterable",
-      "esnext"
-    ],
+    "target": "ES2020",
+    "lib": ["dom", "dom.iterable", "esnext"],
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
@@ -18,44 +14,22 @@
     "jsx": "react-jsx",
     "baseUrl": ".",
     "paths": {
-      "@/*": [
-        "./*"
-      ],
-      "@/components/layout/*": [
-        "./components/layout/*"
-      ],
-      "@/components/features/*": [
-        "./components/features/*"
-      ],
-      "@/components/home/*": [
-        "./components/features/home/*"
-      ],
-      "@/components/admin/*": [
-        "./components/features/admin/*"
-      ],
-      "@/components/booking/*": [
-        "./components/features/booking/*"
-      ],
-      "@/components/packages/*": [
-        "./components/features/packages/*"
-      ],
-      "@/components/pwa/*": [
-        "./components/features/pwa/*"
-      ],
-      "@/components/ui/*": [
-        "./components/ui/*"
-      ],
+      "@/*": ["./*"],
+      "@/components/layout/*": ["./components/layout/*"],
+      "@/components/features/*": ["./components/features/*"],
+      "@/components/home/*": ["./components/features/home/*"],
+      "@/components/admin/*": ["./components/features/admin/*"],
+      "@/components/booking/*": ["./components/features/booking/*"],
+      "@/components/packages/*": ["./components/features/packages/*"],
+      "@/components/pwa/*": ["./components/features/pwa/*"],
+      "@/components/ui/*": ["./components/ui/*"],
       "@/components/*": [
         "./components/*",
         "./components/layout/*",
         "./components/features/*"
       ],
-      "@/lib/language-context": [
-        "./lib/context/language-context"
-      ],
-      "@/hooks/*": [
-        "./lib/hooks/*"
-      ],
+      "@/lib/language-context": ["./lib/context/language-context"],
+      "@/hooks/*": ["./lib/hooks/*"],
       "@/lib/*": [
         "./lib/*",
         "./lib/context/*",
@@ -63,24 +37,10 @@
         "./lib/hooks/*",
         "./lib/i18n/*"
       ],
-      "@/data/*": [
-        "./constants/*"
-      ]
+      "@/data/*": ["./constants/*"]
     },
-    "types": [
-      "vite/client"
-    ]
+    "types": ["vite/client"]
   },
-  "include": [
-    "src",
-    "components",
-    "lib",
-    "constants",
-    "locales",
-    "vite.config.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist"
-  ]
+  "include": ["src", "components", "lib", "constants", "locales", "vite.config.ts"],
+  "exclude": ["node_modules", "dist"]
 }

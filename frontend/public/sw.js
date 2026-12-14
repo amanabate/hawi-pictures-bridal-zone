@@ -9,8 +9,11 @@ const BUILD_ASSETS = [];
 const CACHE_VERSION = `hawi-${BUILD_ID}`;
 const STATIC_CACHE = `hawi-static-${CACHE_VERSION}`;
 const IMAGE_CACHE = `hawi-images-${CACHE_VERSION}`;
+const API_CACHE = `hawi-api-${CACHE_VERSION}`;
 
 const MAX_IMAGE_CACHE_ENTRIES = 60;
+const MAX_API_CACHE_ENTRIES = 50;
+const API_CACHE_TTL = 5 * 60 * 1000; // 5 minutes for API responses
 
 // The single-page app's HTML shell. Every public route is rendered from it.
 const APP_SHELL = '/';
@@ -106,7 +109,7 @@ self.addEventListener('install', (event) => {
 
 // Activation event: delete all legacy version caches and claim clients
 self.addEventListener('activate', (event) => {
-  const activeCaches = [STATIC_CACHE, IMAGE_CACHE];
+  const activeCaches = [STATIC_CACHE, IMAGE_CACHE, API_CACHE];
   event.waitUntil(
     caches
       .keys()
@@ -136,6 +139,7 @@ self.addEventListener('message', (event) => {
   // Clear private caches on user logout
   if (event.data.type === 'CLEAR_USER_DATA') {
     caches.delete(IMAGE_CACHE);
+    caches.delete(API_CACHE);
   }
 });
 
@@ -254,6 +258,77 @@ self.addEventListener('fetch', (event) => {
         }
 
         return new Response('', { status: 408, headers: { 'Content-Type': 'image/png' } });
+      })
+    );
+    return;
+  }
+
+  // 4. PUBLIC API RESPONSES (packages, availability): Cache for weak connections
+  // Only cache safe, public GET requests that don't contain sensitive data
+  const isPublicApiRequest =
+    url.origin === self.location.origin &&
+    url.pathname.startsWith('/api/public/') &&
+    request.method === 'GET';
+
+  if (isPublicApiRequest) {
+    event.respondWith(
+      caches.open(API_CACHE).then(async (cache) => {
+        try {
+          // Network-first with timeout for fast failures on weak connections
+          const networkPromise = Promise.race([
+            fetch(request),
+            new Promise((_, reject) =>
+              setTimeout(() => reject(new Error('timeout')), 5000)
+            ),
+          ]);
+
+          const networkResponse = await networkPromise;
+          
+          if (networkResponse && networkResponse.status === 200) {
+            const responseToCache = networkResponse.clone();
+            // Store response with timestamp for TTL checking
+            const headers = new Headers(responseToCache.headers);
+            headers.set('sw-cached-at', Date.now().toString());
+            const modifiedResponse = new Response(responseToCache.body, {
+              status: responseToCache.status,
+              statusText: responseToCache.statusText,
+              headers: headers,
+            });
+            cache.put(request, modifiedResponse);
+            trimCache(API_CACHE, MAX_API_CACHE_ENTRIES);
+          }
+          
+          return networkResponse;
+        } catch (error) {
+          // Network failed or timed out, try cache
+          const cachedResponse = await cache.match(request);
+          
+          if (cachedResponse) {
+            const cachedAt = cachedResponse.headers.get('sw-cached-at');
+            const age = cachedAt ? Date.now() - parseInt(cachedAt, 10) : Infinity;
+            
+            // Return cached response if within TTL
+            if (age < API_CACHE_TTL) {
+              console.log('[Hawi SW] Serving stale API response:', url.pathname);
+              return cachedResponse;
+            }
+          }
+          
+          // No valid cache, return error
+          return new Response(
+            JSON.stringify({ 
+              success: false, 
+              error: { 
+                code: 'OFFLINE', 
+                message: 'Unable to reach the server. Please check your connection.' 
+              } 
+            }),
+            { 
+              status: 503, 
+              headers: { 'Content-Type': 'application/json' } 
+            }
+          );
+        }
       })
     );
     return;

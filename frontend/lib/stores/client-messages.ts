@@ -2,24 +2,8 @@ import { translations } from '@/locales';
 import { formatPhone, getPrimaryPhone } from '@/lib/studio-contact';
 
 /**
- * Client messages the studio sends from the admin dashboard (Telegram), and the
- * staff roster used when assigning bookings.
+ * Client messages the studio sends from the admin dashboard (Telegram).
  */
-
-export interface StaffMember {
-  id: string;
-  name: string;
-  role: 'Lead Photographer' | 'Master Salon Artist' | 'Cinematographer & Drone' | 'Bridal Stylist' | 'Senior Assistant';
-  phone: string;
-}
-
-export const STAFF_ROSTER: StaffMember[] = [
-  { id: 'staff-1', name: 'Abebe Kebede', role: 'Lead Photographer', phone: '0911245892' },
-  { id: 'staff-2', name: 'Meron Tadesse', role: 'Master Salon Artist', phone: '0914878007' },
-  { id: 'staff-3', name: 'Dawit Bekele', role: 'Cinematographer & Drone', phone: '0988018016' },
-  { id: 'staff-4', name: 'Sintayehu Girma', role: 'Bridal Stylist', phone: '0922894103' },
-  { id: 'staff-5', name: 'Henok Fisseha', role: 'Lead Photographer', phone: '0930129845' }
-];
 
 /**
  * Message sent to a client when a booking's status changes, per client language.

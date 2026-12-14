@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -17,12 +18,14 @@ class User extends Authenticatable
     public const ROLE_OWNER = 'owner';
     public const ROLE_RECEPTIONIST = 'receptionist';
     public const ROLE_STAFF = 'staff';
+    public const ROLE_STOCK_MANAGER = 'stock_manager';
 
     /** Labels the admin UI uses for each role. */
     public const ROLE_LABELS = [
         self::ROLE_OWNER => 'Studio Owner',
         self::ROLE_RECEPTIONIST => 'Receptionist',
         self::ROLE_STAFF => 'Staff',
+        self::ROLE_STOCK_MANAGER => 'Stock Manager',
     ];
 
     protected $fillable = ['name', 'username', 'email', 'phone', 'role', 'is_active', 'password'];
@@ -41,6 +44,12 @@ class User extends Authenticatable
     public function pushSubscriptions(): HasMany
     {
         return $this->hasMany(PushSubscription::class);
+    }
+
+    /** The employee profile behind this login (none for the owner and the built-in accounts). */
+    public function employee(): HasOne
+    {
+        return $this->hasOne(Employee::class);
     }
 
     public function isOwner(): bool
@@ -69,6 +78,10 @@ class User extends Authenticatable
             'phone' => $this->phone,
             'role' => $this->role,
             'roleLabel' => $this->roleLabel(),
+            // Job inside the studio (camera_man, makeup_artist, receptionist, cleaner, stock_manager) when the login belongs to an employee.
+            'employeeRole' => $this->employee?->role,
+            'employeeRoleLabel' => $this->employee?->roleLabel(),
+            'employeeCode' => $this->employee?->employee_code,
         ];
     }
 }

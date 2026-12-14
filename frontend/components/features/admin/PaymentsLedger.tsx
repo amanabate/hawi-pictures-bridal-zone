@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Search, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleDashed, CheckCircle2, Info, Plus, X, FilterX, Inbox, PartyPopper
+  Search, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleDashed, CheckCircle2, Info, Plus, X, FilterX, Inbox, PartyPopper, FileDown
 } from 'lucide-react';
 import { apiRequestRaw } from '@/lib/api-client';
 import { recordBookingPayment } from '@/lib/storage';
 import { usePaymentMethods } from '@/lib/studio-contact';
 import { PAYMENT_PROVIDERS, PaymentProvider } from '@/data/packages';
+import { exportTableToPDF } from '@/lib/pdf-export';
 
 /**
  * Finance → Pending Payments / Completed Payments. Every number comes from
@@ -272,6 +273,57 @@ export default function PaymentsLedger({ tab, canRecord, onChanged }: { tab: Led
   const first = meta && meta.total > 0 ? (meta.page - 1) * meta.perPage + 1 : 0;
   const last = meta ? Math.min(meta.page * meta.perPage, meta.total) : 0;
 
+  const exportPdf = () => {
+    if (!rows.length) return;
+    
+    const columns = tab === 'pending' 
+      ? [
+          { header: 'Booking Code', key: 'bookingCode' },
+          { header: 'Customer', key: 'customerName' },
+          { header: 'Phone', key: 'phone' },
+          { header: 'Package', key: 'packageName' },
+          { header: 'Event Date', key: 'eventDate' },
+          { header: 'Total', key: 'total' },
+          { header: 'Received', key: 'received' },
+          { header: 'Remaining', key: 'remaining' },
+          { header: 'Status', key: 'state' }
+        ]
+      : [
+          { header: 'Booking Code', key: 'bookingCode' },
+          { header: 'Customer', key: 'customerName' },
+          { header: 'Phone', key: 'phone' },
+          { header: 'Package', key: 'packageName' },
+          { header: 'Event Date', key: 'eventDate' },
+          { header: 'Total', key: 'total' },
+          { header: 'Received', key: 'received' },
+          { header: 'Paid In Full', key: 'paidInFullAt' },
+          { header: 'Status', key: 'state' }
+        ];
+    
+    const pdfData = rows.map(row => ({
+      bookingCode: row.bookingCode,
+      customerName: row.customerName,
+      phone: row.phone,
+      packageName: row.packageName,
+      eventDate: fmtEventDate(row.eventDate),
+      total: birr(row.total),
+      received: birr(row.received),
+      remaining: birr(row.remaining),
+      paidInFullAt: fmtDate(row.paidInFullAt),
+      state: STATE_PILL[row.state].label
+    }));
+    
+    exportTableToPDF({
+      title: tab === 'pending' ? 'Pending Payments' : 'Completed Payments',
+      subtitle: `${rows.length} ${rows.length === 1 ? 'booking' : 'bookings'}`,
+      columns,
+      data: pdfData,
+      filename: `hawi_payments_${tab}_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: 'landscape',
+      footerText: 'Finance · Payments Ledger'
+    });
+  };
+
   const actions = (row: LedgerRow) => (
     <div className="flex items-center justify-end gap-1.5">
       {tab === 'pending' && canRecord && row.bookingStatus !== 'pending' && (
@@ -363,6 +415,16 @@ export default function PaymentsLedger({ tab, canRecord, onChanged }: { tab: Led
             <FilterX className="w-3.5 h-3.5" /> Clear search &amp; filters
           </button>
         )}
+        <div className="flex justify-end">
+          <button 
+            type="button" 
+            onClick={exportPdf} 
+            disabled={!rows.length}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <FileDown className="w-4 h-4" /> Save as PDF
+          </button>
+        </div>
       </div>
 
       {notice && (

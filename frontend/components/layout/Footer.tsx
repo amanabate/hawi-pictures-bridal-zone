@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router';
-import { Phone, MapPin, Clock, Heart, Camera, Send, MessageCircle, ExternalLink } from 'lucide-react';
+import { Phone, MapPin, Clock, Heart, Camera, Send, MessageCircle, ExternalLink, Mail, Instagram, Facebook } from 'lucide-react';
 import { OWNER_PLACEHOLDERS } from '@/data/about';
 import { useLanguage } from '@/lib/language-context';
 import PWAInstallButton from '@/components/pwa/PWAInstallButton';
@@ -12,208 +12,270 @@ export default function Footer() {
   const owner = OWNER_PLACEHOLDERS;
 
   return (
-    <footer className="bg-[var(--surface)] text-[var(--text)] border-t border-[var(--border)] pt-16 pb-24 sm:pb-16 transition-colors duration-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 mb-12">
-          {/* Col 1: Studio Brand */}
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--gold)] to-[var(--gold-dark)] flex items-center justify-center text-[#141008]">
-                <span className="font-serif font-bold leading-none text-lg text-[#141008]">H</span>
+    <footer className="bg-[var(--surface)] text-[var(--text)] border-t border-[var(--border)] transition-colors duration-200">
+      {/* Main Footer Content */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+        {/* Footer Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-8 mb-10 sm:mb-12">
+          
+          {/* Column 1: Brand & About (Spans 4 cols on desktop) */}
+          <div className="lg:col-span-4 space-y-4 sm:space-y-5">
+            {/* Logo & Brand */}
+            <Link to="/" className="inline-block group">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-[var(--gold)] to-[var(--gold-dark)] flex items-center justify-center shadow-lg group-hover:shadow-xl transition-shadow">
+                  <span className="font-serif font-bold text-xl sm:text-2xl text-[#141008]">H</span>
+                </div>
+                <div>
+                  <div className="font-serif text-lg sm:text-xl font-bold tracking-tight text-[var(--text)] group-hover:text-[var(--gold)] transition-colors">
+                    Hawi Pictures
+                  </div>
+                  <div className="text-xs sm:text-sm font-medium text-[var(--gold)]">
+                    & Bridal Zone
+                  </div>
+                </div>
               </div>
-              <div>
-                <span className="font-serif text-xl font-bold tracking-tight text-[var(--text)] block">
-                  Hawi Pictures & Bridal Zone
-                </span>
-                <span className="text-[11px] font-semibold text-[var(--gold)] block tracking-wide">
-                  {t('footer.servicesLine')}
-                </span>
-              </div>
-            </div>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+            </Link>
+
+            {/* Description */}
+            <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed max-w-sm">
               {t('footer.description')}
             </p>
-            <div className="flex items-center gap-2 text-xs text-[var(--gold)] font-medium">
+
+            {/* Stats Badge */}
+            <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--card-subtle)] border border-[var(--border)]">
               <Camera className="w-4 h-4 text-[var(--gold)]" />
-              <span>{t('footer.celebrationsCount')}</span>
+              <span className="text-xs font-semibold text-[var(--gold)]">
+                {t('footer.celebrationsCount')}
+              </span>
+            </div>
+
+            {/* Social Media Links */}
+            <div className="flex items-center gap-2 pt-2">
+              <a
+                href="https://www.facebook.com/hawipictures"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[var(--card-subtle)] hover:bg-blue-500/10 border border-[var(--border)] hover:border-blue-500/40 flex items-center justify-center text-[var(--text-muted)] hover:text-blue-500 transition-all"
+                aria-label="Facebook"
+              >
+                <Facebook className="w-4 h-4" />
+              </a>
+              <a
+                href="https://www.instagram.com/hawipictures"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[var(--card-subtle)] hover:bg-pink-500/10 border border-[var(--border)] hover:border-pink-500/40 flex items-center justify-center text-[var(--text-muted)] hover:text-pink-500 transition-all"
+                aria-label="Instagram"
+              >
+                <Instagram className="w-4 h-4" />
+              </a>
+              <a
+                href="https://t.me/hawipictures"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[var(--card-subtle)] hover:bg-sky-500/10 border border-[var(--border)] hover:border-sky-500/40 flex items-center justify-center text-[var(--text-muted)] hover:text-sky-500 transition-all"
+                aria-label="Telegram"
+              >
+                <Send className="w-4 h-4" />
+              </a>
+              <a
+                href="https://wa.me/251988018016"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[var(--card-subtle)] hover:bg-emerald-500/10 border border-[var(--border)] hover:border-emerald-500/40 flex items-center justify-center text-[var(--text-muted)] hover:text-emerald-500 transition-all"
+                aria-label="WhatsApp"
+              >
+                <MessageCircle className="w-4 h-4" />
+              </a>
             </div>
           </div>
 
-          {/* Col 2: Direct Contact & Tap-to-Call */}
-          <div className="space-y-4">
-            <h4 className="font-serif text-base font-semibold text-[var(--text)] tracking-wide">
-              {t('footer.directContactHeader')}
-            </h4>
-            <div className="space-y-3">
-              <a
-                href={`tel:${contactPhones[0].raw}`}
-                className="flex items-start gap-3 p-3 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] transition-colors group"
-              >
-                <div className="p-2 rounded-lg bg-[var(--surface)] text-[var(--gold)] group-hover:scale-110 transition-transform">
-                  <Phone className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-xs text-[var(--text-muted)]">{t('footer.mainStudioLabel')}</div>
-                  <div className="text-sm font-semibold text-[var(--text)] font-mono tabular-nums">
-                    {contactPhones[0].display}
-                  </div>
-                  <div className="text-[10px] text-[var(--gold)] mt-0.5">{t('contact.tapToCall')}</div>
-                </div>
-              </a>
-
-              <a
-                href={`tel:${contactPhones[1].raw}`}
-                className="flex items-start gap-3 p-3 rounded-xl bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] transition-colors group"
-              >
-                <div className="p-2 rounded-lg bg-[var(--surface)] text-[var(--gold)] group-hover:scale-110 transition-transform">
-                  <Heart className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-xs text-[var(--text-muted)]">{t('footer.bridalSalonLabel')}</div>
-                  <div className="text-sm font-semibold text-[var(--text)] font-mono tabular-nums">
-                    {contactPhones[1].display}
-                  </div>
-                  <div className="text-[10px] text-[var(--gold)] mt-0.5">{t('contact.tapToCall')}</div>
-                </div>
-              </a>
-            </div>
-          </div>
-
-          {/* Col 3: Quick Navigation */}
-          <div className="space-y-4">
-            <h4 className="font-serif text-base font-semibold text-[var(--text)] tracking-wide">
+          {/* Column 2: Quick Links (Spans 2 cols on desktop) */}
+          <div className="lg:col-span-2 space-y-4">
+            <h4 className="font-serif text-sm sm:text-base font-bold text-[var(--text)] tracking-wide">
               {t('footer.exploreHeader')}
             </h4>
-            <ul className="space-y-2 text-xs text-[var(--text-muted)]">
+            <ul className="space-y-2.5 text-xs sm:text-sm">
               <li>
-                <Link to="/" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/" className="text-[var(--text-muted)] hover:text-[var(--gold)] transition-colors inline-flex items-center gap-1 group">
+                  <span className="w-1 h-1 rounded-full bg-[var(--gold)] opacity-0 group-hover:opacity-100 transition-opacity" />
                   {t('nav.home')}
                 </Link>
               </li>
               <li>
-                <Link to="/#services" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/#services" className="text-[var(--text-muted)] hover:text-[var(--gold)] transition-colors inline-flex items-center gap-1 group">
+                  <span className="w-1 h-1 rounded-full bg-[var(--gold)] opacity-0 group-hover:opacity-100 transition-opacity" />
                   {t('nav.services')}
                 </Link>
               </li>
               <li>
-                <Link to="/#gallery" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/#gallery" className="text-[var(--text-muted)] hover:text-[var(--gold)] transition-colors inline-flex items-center gap-1 group">
+                  <span className="w-1 h-1 rounded-full bg-[var(--gold)] opacity-0 group-hover:opacity-100 transition-opacity" />
                   {t('nav.gallery')}
                 </Link>
               </li>
               <li>
-                <Link to="/#about" className="hover:text-[var(--gold)] transition-colors">
-                  {t('nav.about')}
-                </Link>
-              </li>
-              <li>
-                <Link to="/#contact" className="hover:text-[var(--gold)] transition-colors">
-                  {t('nav.contact')}
-                </Link>
-              </li>
-              <li>
-                <Link to="/packages" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/packages" className="text-[var(--text-muted)] hover:text-[var(--gold)] transition-colors inline-flex items-center gap-1 group">
+                  <span className="w-1 h-1 rounded-full bg-[var(--gold)] opacity-0 group-hover:opacity-100 transition-opacity" />
                   {t('nav.packages')}
                 </Link>
               </li>
               <li>
-                <Link to="/booking" className="hover:text-[var(--gold)] transition-colors">
+                <Link to="/booking" className="text-[var(--text-muted)] hover:text-[var(--gold)] transition-colors inline-flex items-center gap-1 group">
+                  <span className="w-1 h-1 rounded-full bg-[var(--gold)] opacity-0 group-hover:opacity-100 transition-opacity" />
                   {t('nav.booking')}
                 </Link>
               </li>
               <li>
-                <Link to="/admin" className="hover:text-[var(--gold)] transition-colors">
-                  {t('nav.admin')}
+                <Link to="/#contact" className="text-[var(--text-muted)] hover:text-[var(--gold)] transition-colors inline-flex items-center gap-1 group">
+                  <span className="w-1 h-1 rounded-full bg-[var(--gold)] opacity-0 group-hover:opacity-100 transition-opacity" />
+                  {t('nav.contact')}
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Col 4: Studio Location & Hours */}
-          <div className="space-y-4">
-            <h4 className="font-serif text-base font-semibold text-[var(--text)] tracking-wide">
+          {/* Column 3: Contact Info (Spans 3 cols on desktop) */}
+          <div className="lg:col-span-3 space-y-4">
+            <h4 className="font-serif text-sm sm:text-base font-bold text-[var(--text)] tracking-wide">
+              {t('footer.directContactHeader')}
+            </h4>
+            <div className="space-y-3">
+              {/* Phone 1 */}
+              <a
+                href={`tel:${contactPhones[0].raw}`}
+                className="flex items-center gap-3 p-3 rounded-lg bg-[var(--card-subtle)] hover:bg-[var(--gold)]/5 border border-[var(--border)] hover:border-[var(--gold)]/30 transition-all group"
+              >
+                <div className="w-9 h-9 rounded-lg bg-[var(--surface)] flex items-center justify-center text-[var(--gold)] group-hover:scale-110 transition-transform">
+                  <Phone className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] sm:text-xs text-[var(--text-muted)] uppercase tracking-wide font-semibold">
+                    {t('footer.mainStudioLabel')}
+                  </div>
+                  <div className="text-sm sm:text-base font-bold text-[var(--text)] font-mono tabular-nums">
+                    {contactPhones[0].display}
+                  </div>
+                </div>
+              </a>
+
+              {/* Phone 2 */}
+              <a
+                href={`tel:${contactPhones[1].raw}`}
+                className="flex items-center gap-3 p-3 rounded-lg bg-[var(--card-subtle)] hover:bg-[var(--gold)]/5 border border-[var(--border)] hover:border-[var(--gold)]/30 transition-all group"
+              >
+                <div className="w-9 h-9 rounded-lg bg-[var(--surface)] flex items-center justify-center text-[var(--gold)] group-hover:scale-110 transition-transform">
+                  <Heart className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] sm:text-xs text-[var(--text-muted)] uppercase tracking-wide font-semibold">
+                    {t('footer.bridalSalonLabel')}
+                  </div>
+                  <div className="text-sm sm:text-base font-bold text-[var(--text)] font-mono tabular-nums">
+                    {contactPhones[1].display}
+                  </div>
+                </div>
+              </a>
+            </div>
+          </div>
+
+          {/* Column 4: Location & Hours (Spans 3 cols on desktop) */}
+          <div className="lg:col-span-3 space-y-4">
+            <h4 className="font-serif text-sm sm:text-base font-bold text-[var(--text)] tracking-wide">
               {t('footer.hoursHeader')}
             </h4>
-            <div className="space-y-2.5 text-xs text-[var(--text-muted)]">
-              <div className="flex items-start gap-2.5">
-                <MapPin className="w-4 h-4 text-[var(--gold)] shrink-0 mt-0.5" />
-                <span>{owner.address}, {owner.city}, Ethiopia</span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-[var(--gold)] shrink-0 mt-0.5" />
+            
+            <div className="space-y-3 text-xs sm:text-sm">
+              {/* Address */}
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-lg bg-[var(--card-subtle)] flex items-center justify-center shrink-0">
+                  <MapPin className="w-4 h-4 text-[var(--gold)]" />
+                </div>
                 <div>
-                  <div className="text-[var(--text)] font-medium">{t('footer.hoursMonSun')}</div>
-                  <div className="text-[11px] text-[var(--text-muted)]">{t('footer.hoursNote')}</div>
+                  <div className="text-[var(--text)] font-medium leading-relaxed">
+                    {owner.address}
+                  </div>
+                  <div className="text-[var(--text-muted)] text-xs">
+                    {owner.city}, Ethiopia
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="pt-2 space-y-2">
-              <div className="text-[11px] uppercase tracking-wider font-semibold text-[var(--text-muted)]">
-                {t('footer.servicesProvidedHeader')}:
+              {/* Hours */}
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-lg bg-[var(--card-subtle)] flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4 text-[var(--gold)]" />
+                </div>
+                <div>
+                  <div className="text-[var(--text)] font-medium">
+                    {t('footer.hoursMonSun')}
+                  </div>
+                  <div className="text-[var(--text-muted)] text-xs">
+                    {t('footer.hoursNote')}
+                  </div>
+                </div>
               </div>
-              <div className="text-xs text-[var(--gold)] font-medium">
-                Photography, Bridal, Beauty, Makeup, Aadaa
-              </div>
 
-              {/* Direct App Actions (Telegram, WhatsApp, Maps) */}
-              <div className="flex flex-wrap items-center gap-2 pt-2">
-                <a
-                  href="https://t.me/hawipictures"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-2.5 py-1.5 rounded-lg bg-[var(--card-subtle)] hover:bg-sky-500/10 border border-[var(--border)] hover:border-sky-500/40 text-xs font-semibold text-sky-500 flex items-center gap-1.5 transition-colors"
-                  title="Open Telegram Channel"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Telegram</span>
-                </a>
-
-                <a
-                  href="https://wa.me/251988018016"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-2.5 py-1.5 rounded-lg bg-[var(--card-subtle)] hover:bg-emerald-500/10 border border-[var(--border)] hover:border-emerald-500/40 text-xs font-semibold text-emerald-500 flex items-center gap-1.5 transition-colors"
-                  title="Direct WhatsApp Chat"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span>WhatsApp</span>
-                </a>
-
-                <a
-                  href="https://maps.app.goo.gl/7V8wNiNob81BmDN89"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-2.5 py-1.5 rounded-lg bg-[var(--card-subtle)] hover:bg-[var(--gold)]/10 border border-[var(--border)] hover:border-[var(--gold)]/40 text-xs font-semibold text-[var(--gold-text)] flex items-center gap-1.5 transition-colors"
-                  title="Open in Google Maps"
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>Maps</span>
-                  <ExternalLink className="w-2.5 h-2.5 opacity-60" />
-                </a>
-              </div>
+              {/* Map Button */}
+              <a
+                href="https://maps.app.goo.gl/7V8wNiNob81BmDN89"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--gold)]/10 hover:bg-[var(--gold)]/20 border border-[var(--gold)]/30 text-xs sm:text-sm font-semibold text-[var(--gold)] transition-all group"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>Get Directions</span>
+                <ExternalLink className="w-3 h-3 opacity-60 group-hover:opacity-100 transition-opacity" />
+              </a>
             </div>
           </div>
         </div>
 
-        {/* Bottom divider and copyright */}
-        <div className="pt-8 border-t border-[var(--border)] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
-          <div>
-            {t('footer.copyright')}
+        {/* Services Offered Banner */}
+        <div className="mb-10 sm:mb-12 p-4 sm:p-5 rounded-xl bg-[var(--card-subtle)] border border-[var(--border)]">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex-1">
+              <div className="text-[10px] sm:text-xs uppercase tracking-wider font-bold text-[var(--text-muted)] mb-1">
+                {t('footer.servicesProvidedHeader')}
+              </div>
+              <div className="text-xs sm:text-sm text-[var(--gold)] font-semibold">
+                Wedding Photography • Bridal Gowns • Hair & Makeup • Traditional Attire
+              </div>
+            </div>
+            <div className="flex flex-col items-start sm:items-end gap-2">
+              <div className="text-[10px] sm:text-xs uppercase tracking-wider font-bold text-[var(--text-muted)]">
+                Install App
+              </div>
+              <PWAInstallButton variant="footer" />
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-            <PWAInstallButton variant="footer" />
-            <Link to="/packages" className="hover:text-[var(--gold)] transition-colors">
-              {t('footer.pricingLink')}
-            </Link>
-            <Link to="/booking" className="hover:text-[var(--gold)] transition-colors">
-              {t('footer.reservationsLink')}
-            </Link>
-            <Link to="/admin" className="hover:text-[var(--gold)] transition-colors">
-              {t('footer.adminLink')}
-            </Link>
+        </div>
+
+        {/* Bottom Bar: Copyright & Links */}
+        <div className="pt-8 border-t border-[var(--border)]">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm">
+            {/* Copyright */}
+            <div className="text-[var(--text-muted)] text-center sm:text-left">
+              {t('footer.copyright')}
+            </div>
+
+            {/* Bottom Links */}
+            <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
+              <Link to="/packages" className="text-[var(--text-muted)] hover:text-[var(--gold)] transition-colors">
+                {t('footer.pricingLink')}
+              </Link>
+              <span className="text-[var(--border)]">•</span>
+              <Link to="/booking" className="text-[var(--text-muted)] hover:text-[var(--gold)] transition-colors">
+                {t('footer.reservationsLink')}
+              </Link>
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Mobile Bottom Padding for Call Bar */}
+      <div className="h-16 sm:hidden" aria-hidden="true" />
     </footer>
   );
 }

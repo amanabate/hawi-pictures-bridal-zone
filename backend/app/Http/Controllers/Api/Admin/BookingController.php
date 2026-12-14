@@ -6,7 +6,6 @@ use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\BookingPresenter;
 use App\Models\Booking;
-use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\BookingService;
 use App\Services\MediaStorage;
@@ -26,21 +25,16 @@ class BookingController extends Controller
 
     /**
      * Filters: search, status, notNotified, startDate, endDate; paging: page, limit (max 500).
-     * Staff accounts only see bookings assigned to them.
+     * Owner and receptionist only: employees see their own work through /api/admin/me/assignments.
      */
     public function index(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
         $page = max(1, (int) $request->query('page', 1));
         $limit = min(500, max(1, (int) $request->query('limit', 50)));
         $search = trim((string) $request->query('search', ''));
         $status = strtolower((string) $request->query('status', ''));
 
         $query = Booking::query()
-            ->when($user->role === User::ROLE_STAFF, fn ($q) => $q->where(fn ($q) => $q
-                ->where('assigned_staff_id', $user->id)
-                ->orWhereJsonContains('assigned_staff_names', $user->name)))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('customer_name', 'like', "%{$search}%")
                 ->orWhere('booking_code', 'like', "%{$search}%")
@@ -53,7 +47,7 @@ class BookingController extends Controller
             ->when($request->query('endDate'), fn ($q, $d) => $q->where('event_date', '<=', $d));
 
         $total = (clone $query)->count();
-        $rows = $query->with('payments')->latest()->forPage($page, $limit)->get();
+        $rows = $query->with(['payments', 'assignments.employee', 'assignments.completer'])->latest()->forPage($page, $limit)->get();
 
         return response()->json([
             'success' => true,
@@ -84,6 +78,8 @@ class BookingController extends Controller
             'status' => ['nullable', 'in:pending,confirmed'],
             'assignedStaff' => ['nullable', 'array'],
             'assignedStaff.*' => ['string', 'max:255'],
+            'assignedEmployeeIds' => ['nullable', 'array', 'max:20'],
+            'assignedEmployeeIds.*' => ['integer'],
             'depositPaid' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
         ]);
 
@@ -92,7 +88,11 @@ class BookingController extends Controller
         return response()->json(['success' => true, 'data' => $this->presenter->present($result['booking'])]);
     }
 
-    /** Action-based update: confirm, reject, cancel, reschedule, record_balance, assign_staff, mark_notified, admin_notes, mark_completed. */
+    /**
+     * Action-based update: confirm, reject, cancel, reschedule, record_balance, assign_staff
+     * (employeeIds, or legacy staffNames), mark_notified, admin_notes, mark_completed,
+     * update_details (venue, city, timeOfDay, notes).
+     */
     public function update(Request $request, Booking $booking): JsonResponse
     {
         $request->validate([
@@ -103,6 +103,11 @@ class BookingController extends Controller
             'adminNotes' => ['nullable', 'string', 'max:5000'],
             'staffNames' => ['nullable', 'array'],
             'staffNames.*' => ['string', 'max:255'],
+            'employeeIds' => ['nullable', 'array', 'max:20'],
+            'employeeIds.*' => ['integer'],
+            'venue' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:255'],
+            'timeOfDay' => ['nullable', 'string', 'max:255'],
             'newDate' => ['nullable', 'string'],
             'newPeriod' => ['nullable', 'in:morning,afternoon,evening,full_day'],
             'amount' => ['nullable', 'numeric'],

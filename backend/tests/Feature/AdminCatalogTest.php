@@ -49,26 +49,27 @@ class AdminCatalogTest extends TestCase
         $this->assertApiError($this->postJson('/api/admin/packages', ['display_name' => 'X']), 400, 'VALIDATION_ERROR');
     }
 
-    public function test_receptionist_edits_content_but_not_prices(): void
+    public function test_only_the_owner_edits_packages(): void
     {
         $this->actAsReceptionist();
         $pkg = Package::find('paakeejii-3ffaa');
 
-        // Sending unchanged prices alongside content edits is fine.
+        // Receptionists read packages (booking form) but change neither content nor prices.
+        $this->assertApiError($this->patchJson('/api/admin/packages/paakeejii-3ffaa', ['tagline' => 'New tagline']), 403, 'FORBIDDEN');
+        $this->assertApiError($this->patchJson('/api/admin/packages/paakeejii-3ffaa', ['price_birr' => 1000]), 403, 'FORBIDDEN');
+        $this->assertApiError($this->patchJson('/api/admin/packages', ['action' => 'reorder', 'orderedIds' => ['special-package']]), 403, 'FORBIDDEN');
+
+        $this->actAsOwner();
         $this->patchJson('/api/admin/packages/paakeejii-3ffaa', [
             'tagline' => 'New tagline', 'price_birr' => 32000, 'price_display' => $pkg->price_display, 'status' => 'active',
         ])->assertOk()->assertJsonPath('data.tagline', 'New tagline');
-
-        $this->assertApiError($this->patchJson('/api/admin/packages/paakeejii-3ffaa', ['price_birr' => 1000]), 403, 'FORBIDDEN');
-
-        $this->actAsOwner();
         $this->patchJson('/api/admin/packages/paakeejii-3ffaa', ['price_birr' => 33000, 'price_display' => '33,000 Birr'])->assertOk()
             ->assertJsonPath('data.price_birr', 33000);
     }
 
     public function test_status_toggle_duplicate_and_reorder(): void
     {
-        $this->actAsReceptionist();
+        $this->actAsOwner();
 
         $this->patchJson('/api/admin/packages/paakeejii-1ffaa', ['status' => 'hidden'])->assertOk()->assertJsonPath('data.status', 'hidden');
         $this->getJson('/api/public/packages')->assertJsonCount(8, 'data');
@@ -119,6 +120,8 @@ class AdminCatalogTest extends TestCase
     {
         Storage::fake('public');
         $this->actAsReceptionist();
+        $this->assertApiError($this->postJson('/api/admin/gallery', ['category' => 'Bridal', 'url' => '/x.jpg']), 403, 'FORBIDDEN');
+        $this->actAsOwner();
 
         $item = $this->postJson('/api/admin/gallery', [
             'category' => 'Bridal', 'type' => 'image', 'url' => $this->pngDataUrl(),
@@ -142,6 +145,8 @@ class AdminCatalogTest extends TestCase
     public function test_gallery_update_and_bulk_actions(): void
     {
         $this->actAsReceptionist();
+        $this->assertApiError($this->getJson('/api/admin/gallery'), 403, 'FORBIDDEN');
+        $this->actAsOwner();
 
         $this->patchJson('/api/admin/gallery/photo-1', ['title' => 'Garden vows', 'is_featured' => false])->assertOk()
             ->assertJsonPath('data.title', 'Garden vows')->assertJsonPath('data.is_featured', false);

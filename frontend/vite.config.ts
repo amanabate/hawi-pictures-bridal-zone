@@ -51,13 +51,41 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
-    plugins: [react(), serviceWorkerBuildManifest()],
+    plugins: [
+      react({ 
+        babel: {
+          plugins: [
+            // Remove prop-types in production for smaller bundles
+            mode === 'production' && ['babel-plugin-transform-react-remove-prop-types', { removeImport: true }]
+          ].filter(Boolean)
+        }
+      }), 
+      serviceWorkerBuildManifest()
+    ],
     resolve: { tsconfigPaths: true },
     server: { host: '127.0.0.1', port: 3000, proxy },
     preview: { host: '127.0.0.1', port: 3000, proxy },
     build: {
       outDir: 'dist',
       sourcemap: false,
+      // Optimize chunk size for better caching and faster loads
+      chunkSizeWarningLimit: 1000,
+      // Enable minification optimizations
+      minify: 'terser',
+      terserOptions: {
+        compress: {
+          drop_console: mode === 'production',
+          drop_debugger: mode === 'production',
+          pure_funcs: mode === 'production' ? ['console.log', 'console.info', 'console.debug'] : [],
+          passes: 2,
+        },
+        mangle: {
+          safari10: true,
+        },
+        format: {
+          comments: false,
+        },
+      },
       rolldownOptions: {
         output: {
           // Libraries change far less often than app code: keeping them in their own chunks
@@ -69,8 +97,25 @@ export default defineConfig(({ mode }) => {
               { name: 'vendor', test: /node_modules[\\/]/ },
             ],
           },
+          // Optimize asset file names for better caching
+          manualChunks(id) {
+            // Keep large dependencies in separate chunks for better caching
+            if (id.includes('node_modules')) {
+              if (id.includes('lucide-react')) {
+                return 'icons';
+              }
+              if (id.includes('jspdf')) {
+                return 'pdf';
+              }
+            }
+          },
         },
       },
+    },
+    // Enable build optimizations
+    optimizeDeps: {
+      include: ['react', 'react-dom', 'react-router'],
+      exclude: ['motion'],
     },
   };
 });

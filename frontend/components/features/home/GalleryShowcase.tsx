@@ -8,7 +8,9 @@ import {
   ChevronRight,
   Calendar,
   Maximize2,
-  MapPin
+  MapPin,
+  Pause,
+  Play
 } from 'lucide-react';
 import {
   GALLERY_SECTION_DATA,
@@ -16,7 +18,7 @@ import {
   GalleryPhoto,
   GalleryCategoryFilter,
   getGalleryCaption
-} from '@/data/gallery';
+} from '@/constants/gallery';
 import { useLanguage } from '@/lib/language-context';
 
 export default function GalleryShowcase() {
@@ -25,12 +27,74 @@ export default function GalleryShowcase() {
 
   const [activeCategory, setActiveCategory] = useState<GalleryCategoryFilter>('All');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
+  const [isHovering, setIsHovering] = useState(false);
+  const autoPlayTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Filter photos based on active category
   const filteredPhotos = useMemo(() => {
     if (activeCategory === 'All') return photos.slice(0, 10);
     return photos.filter((p) => p.category === activeCategory).slice(0, 10);
   }, [activeCategory, photos]);
+
+  // Reset carousel index when category changes
+  useEffect(() => {
+    setCurrentIndex(0);
+  }, [activeCategory]);
+
+  // Auto-play functionality
+  useEffect(() => {
+    if (!isAutoPlaying || isHovering || filteredPhotos.length === 0) {
+      if (autoPlayTimerRef.current) {
+        clearInterval(autoPlayTimerRef.current);
+        autoPlayTimerRef.current = null;
+      }
+      return;
+    }
+
+    autoPlayTimerRef.current = setInterval(() => {
+      setCurrentIndex((prev) => (prev + 1) % filteredPhotos.length);
+    }, 3500); // Auto-advance every 3.5 seconds
+
+    return () => {
+      if (autoPlayTimerRef.current) {
+        clearInterval(autoPlayTimerRef.current);
+      }
+    };
+  }, [isAutoPlaying, isHovering, filteredPhotos.length]);
+
+  const goToPrevious = useCallback(() => {
+    setCurrentIndex((prev) => (prev === 0 ? filteredPhotos.length - 1 : prev - 1));
+  }, [filteredPhotos.length]);
+
+  const goToNext = useCallback(() => {
+    setCurrentIndex((prev) => (prev + 1) % filteredPhotos.length);
+  }, [filteredPhotos.length]);
+
+  const goToSlide = useCallback((index: number) => {
+    setCurrentIndex(index);
+  }, []);
+
+  // Touch handling for carousel swipe
+  const carouselTouchStartX = useRef<number | null>(null);
+  const handleCarouselTouchStart = (e: React.TouchEvent) => {
+    carouselTouchStartX.current = e.touches[0].clientX;
+  };
+
+  const handleCarouselTouchEnd = (e: React.TouchEvent) => {
+    if (carouselTouchStartX.current === null) return;
+    const diffX = e.changedTouches[0].clientX - carouselTouchStartX.current;
+
+    if (Math.abs(diffX) > 50) {
+      if (diffX > 0) {
+        goToPrevious();
+      } else {
+        goToNext();
+      }
+    }
+    carouselTouchStartX.current = null;
+  };
 
   // Touch tracking for mobile swipe in lightbox
   const touchStartX = useRef<number | null>(null);
@@ -161,50 +225,179 @@ export default function GalleryShowcase() {
           })}
         </div>
 
-        {/* Responsive Photo Grid: 5 cols on desktop, 2 on mobile */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
-          {filteredPhotos.map((photo, index) => {
-            const caption = getGalleryCaption(photo, language);
+        {/* 3D Coverflow Carousel */}
+        <div
+          className="relative py-6 sm:py-8 md:py-12"
+          onMouseEnter={() => setIsHovering(true)}
+          onMouseLeave={() => setIsHovering(false)}
+          onTouchStart={handleCarouselTouchStart}
+          onTouchEnd={handleCarouselTouchEnd}
+        >
+          {/* Carousel Container */}
+          <div className="relative h-[320px] sm:h-[400px] md:h-[480px] flex items-center justify-center overflow-hidden">
+            {/* Previous Button */}
+            <button
+              type="button"
+              onClick={goToPrevious}
+              className="absolute left-1 sm:left-4 md:left-8 z-30 w-10 h-10 sm:w-12 sm:h-12 md:w-14 md:h-14 rounded-full bg-black/40 hover:bg-[var(--gold)] hover:text-[#141008] active:scale-95 text-white backdrop-blur-md border border-white/20 flex items-center justify-center transition-all shadow-xl group"
+              aria-label="Previous image"
+            >
+              <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 group-hover:scale-110 transition-transform" />
+            </button>
 
-            return (
-              <div
-                key={photo.id}
-                onClick={() => handleOpenLightbox(index)}
-                className="group relative rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer bg-[var(--card-subtle)] border border-[var(--border)] shadow-sm hover:shadow-xl hover:border-[var(--gold)] transition-all duration-300 aspect-[4/5] flex flex-col"
-              >
-                {/* Image with Lazy Loading */}
-                <img
-                  src={photo.imageUrl}
-                  alt={photo.altText || caption}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out"
+            {/* Carousel Track */}
+            <div className="relative w-full h-full flex items-center justify-center perspective-1000">
+              {filteredPhotos.map((photo, index) => {
+                const offset = index - currentIndex;
+                const isCenter = offset === 0;
+                const isVisible = Math.abs(offset) <= 1;
+
+                // Calculate position and style
+                let translateX = 0;
+                let scale = 0.85;
+                let opacity = 0;
+                let zIndex = 0;
+                let rotateY = 0;
+
+                if (isCenter) {
+                  translateX = 0;
+                  scale = 1.05;
+                  opacity = 1;
+                  zIndex = 20;
+                  rotateY = 0;
+                } else if (offset === -1) {
+                  // Left image
+                  translateX = -50;
+                  scale = 0.85;
+                  opacity = 0.6;
+                  zIndex = 10;
+                  rotateY = 25;
+                } else if (offset === 1) {
+                  // Right image
+                  translateX = 50;
+                  scale = 0.85;
+                  opacity = 0.6;
+                  zIndex = 10;
+                  rotateY = -25;
+                }
+
+                const caption = getGalleryCaption(photo, language);
+
+                return (
+                  <div
+                    key={photo.id}
+                    className="absolute transition-all duration-700 ease-out"
+                    style={{
+                      transform: `translateX(${translateX}%) scale(${scale}) rotateY(${rotateY}deg)`,
+                      opacity: isVisible ? opacity : 0,
+                      zIndex,
+                      pointerEvents: isCenter ? 'auto' : 'none',
+                      transformStyle: 'preserve-3d',
+                    }}
+                  >
+                    <div
+                      className={`group relative rounded-xl sm:rounded-2xl md:rounded-3xl overflow-hidden bg-[var(--card-subtle)] border-2 shadow-2xl transition-all duration-300 w-[240px] h-[300px] sm:w-[300px] sm:h-[380px] md:w-[380px] md:h-[450px] ${
+                        isCenter
+                          ? 'border-[var(--gold)] cursor-pointer hover:shadow-[0_20px_60px_rgba(218,165,32,0.4)]'
+                          : 'border-[var(--border)]'
+                      }`}
+                      onClick={() => isCenter && handleOpenLightbox(index)}
+                    >
+                      {/* Image */}
+                      <img
+                        src={photo.imageUrl}
+                        alt={photo.altText || caption}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out"
+                      />
+
+                      {/* Gradient Overlay */}
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent opacity-70 group-hover:opacity-90 transition-opacity duration-300" />
+
+                      {/* Category Badge */}
+                      <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-1.5 rounded-full text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] shadow-md">
+                          {photo.category.toUpperCase()}
+                        </span>
+                      </div>
+
+                      {/* Hover Icon */}
+                      {isCenter && (
+                        <div className="absolute top-2 right-2 sm:top-3 sm:right-3 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-black/50 backdrop-blur-sm text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                          <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[var(--gold)]" />
+                        </div>
+                      )}
+
+                      {/* Caption */}
+                      <div className="absolute bottom-0 inset-x-0 p-3 sm:p-4 md:p-5 text-white z-10 translate-y-1 group-hover:translate-y-0 transition-transform">
+                        <p className="text-[11px] sm:text-xs md:text-sm font-medium text-white/95 line-clamp-2 leading-snug drop-shadow-md">
+                          {caption}
+                        </p>
+                        {photo.location && (
+                          <p className="text-[9px] sm:text-[10px] md:text-xs text-[var(--gold)] mt-1 flex items-center gap-1">
+                            <MapPin className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                            <span>{photo.location}</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Next Button */}
+            <button
+              type="button"
+              onClick={goToNext}
+              className="absolute right-1 sm:right-4 md:right-8 z-30 w-10 h-10 sm:w-12 sm:h-12 md:w-14 md:h-14 rounded-full bg-black/40 hover:bg-[var(--gold)] hover:text-[#141008] active:scale-95 text-white backdrop-blur-md border border-white/20 flex items-center justify-center transition-all shadow-xl group"
+              aria-label="Next image"
+            >
+              <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 group-hover:scale-110 transition-transform" />
+            </button>
+          </div>
+
+          {/* Pagination Dots & Play/Pause Control */}
+          <div className="flex flex-col items-center gap-3 sm:gap-4 mt-4 sm:mt-6">
+            {/* Dots */}
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-center px-4">
+              {filteredPhotos.map((photo, index) => (
+                <button
+                  key={photo.id}
+                  type="button"
+                  onClick={() => goToSlide(index)}
+                  className={`transition-all duration-300 rounded-full ${
+                    index === currentIndex
+                      ? 'w-8 h-2 sm:w-10 sm:h-2.5 bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] shadow-md'
+                      : 'w-2 h-2 sm:w-2.5 sm:h-2.5 bg-[var(--text-muted)]/30 hover:bg-[var(--text-muted)]/50'
+                  }`}
+                  aria-label={`Go to image ${index + 1}`}
+                  aria-current={index === currentIndex}
                 />
+              ))}
+            </div>
 
-                {/* Scrim Overlay */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent opacity-60 group-hover:opacity-90 transition-opacity duration-300" />
-
-                {/* Small Gold Pill Label in Top-Left Corner */}
-                <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-10">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-gradient-to-r from-[var(--gold)] to-[var(--gold-dark)] text-[#141008] shadow-sm">
-                    {photo.category.toUpperCase()}
-                  </span>
-                </div>
-
-                {/* Hover inspect icon top-right */}
-                <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-black/50 backdrop-blur-sm text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10">
-                  <Maximize2 className="w-3.5 h-3.5 text-[var(--gold)]" />
-                </div>
-
-                {/* Caption Preview at bottom */}
-                <div className="absolute bottom-0 inset-x-0 p-3 sm:p-4 text-white z-10 translate-y-1 group-hover:translate-y-0 transition-transform">
-                  <p className="text-[11px] sm:text-xs font-medium text-white/90 line-clamp-2 leading-snug drop-shadow-sm">
-                    {caption}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
+            {/* Play/Pause Button */}
+            <button
+              type="button"
+              onClick={() => setIsAutoPlaying(!isAutoPlaying)}
+              className="flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--card-subtle)] hover:border-[var(--gold)] transition-all"
+              aria-label={isAutoPlaying ? 'Pause autoplay' : 'Resume autoplay'}
+            >
+              {isAutoPlaying ? (
+                <>
+                  <Pause className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                  <span>Pause</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                  <span>Play</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* View Full Gallery Button */}
