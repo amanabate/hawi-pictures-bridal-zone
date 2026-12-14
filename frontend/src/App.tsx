@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router';
 import PublicLayout from './layouts/PublicLayout';
 import AdminLayout from './layouts/AdminLayout';
 import HomePage from './pages/HomePage';
+import ConnectionIndicator from '@/components/pwa/ConnectionIndicator';
 
 // Pages other than the home page load on demand; the dashboard is only used by staff.
 const PackagesPage = lazy(() => import('./pages/PackagesPage'));
@@ -34,26 +35,29 @@ function Lazy({ page }: { page: React.ReactNode }) {
 
 export default function App() {
   return (
-    <Routes>
-      <Route element={<PublicLayout />}>
-        <Route index element={<HomePage />} />
-        <Route path="packages" element={<Lazy page={<PackagesPage />} />} />
-        <Route path="booking" element={<Lazy page={<BookingPage />} />} />
-        <Route path="booking/check" element={<Lazy page={<CheckBookingPage />} />} />
-        <Route path="offline" element={<Lazy page={<OfflinePage />} />} />
-        <Route path="join/:token" element={<Lazy page={<JoinPage />} />} />
-        <Route path="*" element={<Lazy page={<NotFoundPage />} />} />
-      </Route>
-      <Route element={<AdminLayout />}>
-        <Route
-          path="admin"
-          element={
-            <Suspense fallback={<AdminLoading />}>
-              <AdminPage />
-            </Suspense>
-          }
-        />
-      </Route>
-    </Routes>
+    <>
+      <ConnectionIndicator />
+      <Routes>
+        <Route element={<PublicLayout />}>
+          <Route index element={<HomePage />} />
+          <Route path="packages" element={<Lazy page={<PackagesPage />} />} />
+          <Route path="booking" element={<Lazy page={<BookingPage />} />} />
+          <Route path="booking/check" element={<Lazy page={<CheckBookingPage />} />} />
+          <Route path="offline" element={<Lazy page={<OfflinePage />} />} />
+          <Route path="join/:token" element={<Lazy page={<JoinPage />} />} />
+          <Route path="*" element={<Lazy page={<NotFoundPage />} />} />
+        </Route>
+        <Route element={<AdminLayout />}>
+          <Route
+            path="admin"
+            element={
+              <Suspense fallback={<AdminLoading />}>
+                <AdminPage />
+              </Suspense>
+            }
+          />
+        </Route>
+      </Routes>
+    </>
   );
 }

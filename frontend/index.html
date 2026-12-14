@@ -29,8 +29,12 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Hawi" />
 
+    <!-- DNS Prefetch and Preconnect for performance -->
+    <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
+    <link rel="dns-prefetch" href="https://fonts.gstatic.com" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+    
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://picsum.photos https://images.unsplash.com; connect-src 'self' blob:; media-src 'self' blob:; worker-src 'self' blob:; child-src 'self' blob:; form-action 'self';"
@@ -50,8 +54,17 @@
         } catch (e) {}
       })();
     </script>
+    
+    <!-- Resource Hints for better performance -->
+    <link rel="preload" href="/src/main.tsx" as="script" crossorigin />
   </head>
   <body class="antialiased bg-[var(--bg)] text-[var(--text)] font-sans selection:bg-[var(--gold)]/30 selection:text-[var(--gold)] min-h-screen">
+    <noscript>
+      <div style="padding: 2rem; text-align: center; background: #FAF7F2; color: #14110E;">
+        <h1>Hawi Pictures &amp; Bridal Zone</h1>
+        <p>JavaScript is required to use this application. Please enable JavaScript in your browser.</p>
+      </div>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

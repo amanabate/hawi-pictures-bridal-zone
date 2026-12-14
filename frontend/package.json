@@ -7,7 +7,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "start": "vite preview",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "verify": "node scripts/verify-optimizations.js",
+    "build:verify": "npm run build && npm run verify"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.1",
