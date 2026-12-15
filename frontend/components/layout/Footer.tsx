@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo, useMemo } from 'react';
 import { Link } from 'react-router';
 import { Phone, MapPin, Clock, Heart, Camera, Send, MessageCircle, ExternalLink, Mail, Instagram, Facebook } from 'lucide-react';
 import { OWNER_PLACEHOLDERS } from '@/data/about';
@@ -6,10 +6,22 @@ import { useLanguage } from '@/lib/language-context';
 import PWAInstallButton from '@/components/pwa/PWAInstallButton';
 import { useContactPhones } from '@/lib/studio-contact';
 
-export default function Footer() {
+/**
+ * Footer component - memoized to prevent unnecessary re-renders
+ * Only re-renders when language or contact phones change
+ */
+const Footer = memo(() => {
   const contactPhones = useContactPhones();
   const { t } = useLanguage();
   const owner = OWNER_PLACEHOLDERS;
+
+  // Memoize social media links to prevent recreation
+  const socialLinks = useMemo(() => [
+    { href: 'https://www.facebook.com/hawipictures', label: 'Facebook', icon: Facebook, color: 'blue' },
+    { href: 'https://www.instagram.com/hawipictures', label: 'Instagram', icon: Instagram, color: 'pink' },
+    { href: 'https://t.me/hawipictures', label: 'Telegram', icon: Send, color: 'sky' },
+    { href: 'https://wa.me/251988018016', label: 'WhatsApp', icon: MessageCircle, color: 'emerald' },
+  ], []);
 
   return (
     <footer className="bg-[var(--surface)] text-[var(--text)] border-t border-[var(--border)] transition-colors duration-200">
@@ -52,42 +64,9 @@ export default function Footer() {
 
             {/* Social Media Links */}
             <div className="flex items-center gap-2 pt-2">
-              <a
-                href="https://www.facebook.com/hawipictures"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[var(--card-subtle)] hover:bg-blue-500/10 border border-[var(--border)] hover:border-blue-500/40 flex items-center justify-center text-[var(--text-muted)] hover:text-blue-500 transition-all"
-                aria-label="Facebook"
-              >
-                <Facebook className="w-4 h-4" />
-              </a>
-              <a
-                href="https://www.instagram.com/hawipictures"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[var(--card-subtle)] hover:bg-pink-500/10 border border-[var(--border)] hover:border-pink-500/40 flex items-center justify-center text-[var(--text-muted)] hover:text-pink-500 transition-all"
-                aria-label="Instagram"
-              >
-                <Instagram className="w-4 h-4" />
-              </a>
-              <a
-                href="https://t.me/hawipictures"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[var(--card-subtle)] hover:bg-sky-500/10 border border-[var(--border)] hover:border-sky-500/40 flex items-center justify-center text-[var(--text-muted)] hover:text-sky-500 transition-all"
-                aria-label="Telegram"
-              >
-                <Send className="w-4 h-4" />
-              </a>
-              <a
-                href="https://wa.me/251988018016"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[var(--card-subtle)] hover:bg-emerald-500/10 border border-[var(--border)] hover:border-emerald-500/40 flex items-center justify-center text-[var(--text-muted)] hover:text-emerald-500 transition-all"
-                aria-label="WhatsApp"
-              >
-                <MessageCircle className="w-4 h-4" />
-              </a>
+              {socialLinks.map(({ href, label, icon: Icon, color }) => (
+                <SocialLink key={href} href={href} label={label} Icon={Icon} color={color} />
+              ))}
             </div>
           </div>
 
@@ -278,4 +257,34 @@ export default function Footer() {
       <div className="h-16 sm:hidden" aria-hidden="true" />
     </footer>
   );
+});
+
+Footer.displayName = 'Footer';
+
+interface SocialLinkProps {
+  href: string;
+  label: string;
+  Icon: React.ElementType;
+  color: string;
 }
+
+/**
+ * Individual social media link - memoized
+ */
+const SocialLink = memo<SocialLinkProps>(({ href, label, Icon, color }) => {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[var(--card-subtle)] hover:bg-${color}-500/10 border border-[var(--border)] hover:border-${color}-500/40 flex items-center justify-center text-[var(--text-muted)] hover:text-${color}-500 transition-all`}
+      aria-label={label}
+    >
+      <Icon className="w-4 h-4" />
+    </a>
+  );
+});
+
+SocialLink.displayName = 'SocialLink';
+
+export default Footer;

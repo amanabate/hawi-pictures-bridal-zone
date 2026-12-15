@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, memo, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useLanguage } from '@/lib/language-context';
 import { LanguageCode } from '@/locales';
@@ -10,7 +10,10 @@ const LANGUAGES: Array<{ code: LanguageCode; label: string; short: string }> = [
   { code: 'am', label: 'አማርኛ (Amharic)', short: 'AM' },
 ];
 
-export default function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
+/**
+ * Language switcher - memoized and optimized with useCallback
+ */
+const LanguageSwitcher = memo<{ compact?: boolean }>(({ compact = false }) => {
   const { language, setLanguage } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -22,9 +25,15 @@ export default function LanguageSwitcher({ compact = false }: { compact?: boolea
     setMounted(true);
   }, []);
 
-  // Update dropdown position when opened
-  useEffect(() => {
-    if (isOpen && buttonRef.current) {
+  // Memoize current language info
+  const currentLanguage = useMemo(
+    () => LANGUAGES.find((l) => l.code === language) || LANGUAGES[0],
+    [language]
+  );
+
+  // Update dropdown position when opened - using useCallback
+  const updateDropdownPosition = useCallback(() => {
+    if (buttonRef.current) {
       const rect = buttonRef.current.getBoundingClientRect();
       setDropdownPosition({
         top: rect.bottom + 8,
@@ -32,11 +41,19 @@ export default function LanguageSwitcher({ compact = false }: { compact?: boolea
         right: window.innerWidth - rect.right,
       });
     }
-  }, [isOpen]);
+  }, []);
 
-  // Close dropdown when clicking outside, pressing Escape, or scrolling
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
+    if (isOpen) {
+      updateDropdownPosition();
+    }
+  }, [isOpen, updateDropdownPosition]);
+
+  // Close dropdown when clicking outside, pressing Escape, or scrolling - optimized
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
       if (
         dropdownRef.current &&
         !dropdownRef.current.contains(event.target as Node) &&
@@ -45,40 +62,46 @@ export default function LanguageSwitcher({ compact = false }: { compact?: boolea
       ) {
         setIsOpen(false);
       }
-    }
+    };
 
-    function handleEscape(event: KeyboardEvent) {
+    const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsOpen(false);
       }
-    }
+    };
 
-    function handleScroll() {
-      if (isOpen && buttonRef.current) {
-        const rect = buttonRef.current.getBoundingClientRect();
-        setDropdownPosition({
-          top: rect.bottom + 8,
-          left: rect.left,
-          right: window.innerWidth - rect.right,
-        });
-      }
-    }
+    // Throttle scroll handler for better performance
+    let scrollTimeout: ReturnType<typeof setTimeout> | null = null;
+    const handleScroll = () => {
+      if (scrollTimeout) return;
+      scrollTimeout = setTimeout(() => {
+        updateDropdownPosition();
+        scrollTimeout = null;
+      }, 16); // ~60fps
+    };
 
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      document.addEventListener('keydown', handleEscape);
-      window.addEventListener('scroll', handleScroll, true);
-      window.addEventListener('resize', handleScroll);
-      return () => {
-        document.removeEventListener('mousedown', handleClickOutside);
-        document.removeEventListener('keydown', handleEscape);
-        window.removeEventListener('scroll', handleScroll, true);
-        window.removeEventListener('resize', handleScroll);
-      };
-    }
-  }, [isOpen]);
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
 
-  const currentLanguage = LANGUAGES.find((lang) => lang.code === language) || LANGUAGES[0];
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+      if (scrollTimeout) clearTimeout(scrollTimeout);
+    };
+  }, [isOpen, updateDropdownPosition]);
+
+  const handleLanguageChange = useCallback((code: LanguageCode) => {
+    setLanguage(code);
+    setIsOpen(false);
+  }, [setLanguage]);
+
+  const handleToggle = useCallback(() => {
+    setIsOpen(prev => !prev);
+  }, []);
 
   const dropdown = isOpen && mounted ? (
     <div
@@ -95,27 +118,12 @@ export default function LanguageSwitcher({ compact = false }: { compact?: boolea
         {LANGUAGES.map((lang) => {
           const isActive = language === lang.code;
           return (
-            <button
+            <LanguageOption
               key={lang.code}
-              type="button"
-              onClick={() => {
-                setLanguage(lang.code);
-                setIsOpen(false);
-              }}
-              className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 transition-colors ${
-                isActive
-                  ? 'bg-[var(--gold)]/10 text-[var(--gold)] font-bold'
-                  : 'text-[var(--text)] hover:bg-[var(--card-subtle)]'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-bold w-6">{lang.short}</span>
-                <span className="text-sm">{lang.label}</span>
-              </div>
-              {isActive && (
-                <div className="w-2 h-2 rounded-full bg-[var(--gold)]" />
-              )}
-            </button>
+              lang={lang}
+              isActive={isActive}
+              onClick={handleLanguageChange}
+            />
           );
         })}
       </div>
@@ -127,7 +135,7 @@ export default function LanguageSwitcher({ compact = false }: { compact?: boolea
       <button
         ref={buttonRef}
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={handleToggle}
         className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-full bg-[var(--card-subtle)] hover:bg-[var(--border)] border border-[var(--border)] transition-colors flex-shrink-0 relative z-10"
         aria-label="Select language"
         aria-expanded={isOpen}
@@ -147,4 +155,45 @@ export default function LanguageSwitcher({ compact = false }: { compact?: boolea
       {mounted && typeof document !== 'undefined' && dropdown && createPortal(dropdown, document.body)}
     </>
   );
+});
+
+LanguageSwitcher.displayName = 'LanguageSwitcher';
+
+interface LanguageOptionProps {
+  lang: { code: LanguageCode; label: string; short: string };
+  isActive: boolean;
+  onClick: (code: LanguageCode) => void;
 }
+
+/**
+ * Individual language option - memoized
+ */
+const LanguageOption = memo<LanguageOptionProps>(({ lang, isActive, onClick }) => {
+  const handleClick = useCallback(() => {
+    onClick(lang.code);
+  }, [onClick, lang.code]);
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 transition-colors ${
+        isActive
+          ? 'bg-[var(--gold)]/10 text-[var(--gold)] font-bold'
+          : 'text-[var(--text)] hover:bg-[var(--card-subtle)]'
+      }`}
+    >
+      <div className="flex items-center gap-3">
+        <span className="text-xs font-bold w-6">{lang.short}</span>
+        <span className="text-sm">{lang.label}</span>
+      </div>
+      {isActive && (
+        <div className="w-2 h-2 rounded-full bg-[var(--gold)]" />
+      )}
+    </button>
+  );
+});
+
+LanguageOption.displayName = 'LanguageOption';
+
+export default LanguageSwitcher;
