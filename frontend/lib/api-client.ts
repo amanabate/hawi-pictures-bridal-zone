@@ -72,11 +72,31 @@ interface RequestOptions {
 
 /**
  * Generate a cache key from request parameters
+ * Includes query parameters and body for better cache discrimination
  */
 function getCacheKey(path: string, options: RequestOptions): string {
   const method = options.method ?? 'GET';
   const auth = options.auth === false ? 'noauth' : 'auth';
-  return `${method}:${auth}:${path}`;
+  
+  // Include query parameters in cache key
+  const url = new URL(path, 'http://localhost'); // Base URL doesn't matter, just for parsing
+  const searchParams = url.searchParams.toString();
+  const pathWithQuery = url.pathname + (searchParams ? `?${searchParams}` : '');
+  
+  // For POST requests with small body, include in cache key (for idempotent requests)
+  let bodyKey = '';
+  if (options.body && typeof options.body === 'object' && !(options.body instanceof FormData)) {
+    try {
+      const bodyStr = JSON.stringify(options.body);
+      if (bodyStr.length < 200) { // Only cache small body requests
+        bodyKey = `:${bodyStr}`;
+      }
+    } catch {
+      // Ignore circular references
+    }
+  }
+  
+  return `${method}:${auth}:${pathWithQuery}${bodyKey}`;
 }
 
 /**
